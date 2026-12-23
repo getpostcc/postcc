@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-12-23). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `e8200b414282` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (316)
+## Added (341)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -44,6 +44,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/api/handlers/billing_plan_change_test.go`
 - `apps/server/internal/api/handlers/collections.go`
 - `apps/server/internal/api/handlers/collections_test.go`
+- `apps/server/internal/api/handlers/deployment_features_test.go`
 - `apps/server/internal/api/handlers/instance_admin_allowance.go`
 - `apps/server/internal/api/handlers/instance_admin_allowance_test.go`
 - `apps/server/internal/api/handlers/instance_admin_user_summary.go`
@@ -122,6 +123,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/platform/authorization_language_test.go`
 - `apps/server/internal/platform/authorization_revocation.go`
 - `apps/server/internal/platform/authorization_revocation_test.go`
+- `apps/server/internal/platform/bluesky_record_key.go`
+- `apps/server/internal/platform/bluesky_record_key_test.go`
 - `apps/server/internal/platform/list_settings_test.go`
 - `apps/server/internal/platform/localized_copy_test.go`
 - `apps/server/internal/productbrand/hosted.go`
@@ -188,6 +191,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/analytics/post-performance-query.svelte.ts`
 - `apps/web/src/lib/analytics/post-performance.test.ts`
 - `apps/web/src/lib/analytics/post-performance.ts`
+- `apps/web/src/lib/build/client-files.ts`
 - `apps/web/src/lib/calendar-plan-slots.test.ts`
 - `apps/web/src/lib/calendar-plan-slots.ts`
 - `apps/web/src/lib/chart-summary.ts`
@@ -201,6 +205,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/assistant-address.svelte`
 - `apps/web/src/lib/components/color-swatch-field.svelte`
 - `apps/web/src/lib/components/color-swatch-field.svelte.test.ts`
+- `apps/web/src/lib/components/compose/full-editor-parts.ts`
 - `apps/web/src/lib/components/compose/last-choices.test.ts`
 - `apps/web/src/lib/components/compose/last-choices.ts`
 - `apps/web/src/lib/components/compose/localizations-editor.svelte`
@@ -216,6 +221,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/compose/translation-fields.test.ts`
 - `apps/web/src/lib/components/compose/translation-fields.ts`
 - `apps/web/src/lib/components/compose/validation.test.ts`
+- `apps/web/src/lib/components/composer-frame.svelte`
+- `apps/web/src/lib/components/composer.ts`
 - `apps/web/src/lib/components/fediverse-code-callback.svelte.test.ts`
 - `apps/web/src/lib/components/home/home-allowance.svelte`
 - `apps/web/src/lib/components/home/home-assistant.svelte`
@@ -234,9 +241,13 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/instance-user-allowance-dialog.svelte.test.ts`
 - `apps/web/src/lib/components/instance-user-avatar.svelte`
 - `apps/web/src/lib/components/instance-user-detail.svelte`
+- `apps/web/src/lib/components/on-demand.svelte`
+- `apps/web/src/lib/components/part-failed-notice.svelte`
+- `apps/web/src/lib/components/part-loading.svelte`
 - `apps/web/src/lib/components/post-thumb.svelte`
 - `apps/web/src/lib/components/settings/AssistantSettingsTab.svelte`
 - `apps/web/src/lib/components/settings/FreePlanSettings.svelte`
+- `apps/web/src/lib/components/settings/PaidPlansLater.svelte`
 - `apps/web/src/lib/components/settings/PlanChangeDialog.svelte`
 - `apps/web/src/lib/components/settings/PlanSettingsTab.svelte`
 - `apps/web/src/lib/components/settings/PlanUpgrade.svelte`
@@ -248,19 +259,25 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/settings/posting-plans-section.svelte`
 - `apps/web/src/lib/components/sidebar-accounts.svelte`
 - `apps/web/src/lib/components/sidebar-allowance.svelte`
+- `apps/web/src/lib/composer/load-composer.ts`
+- `apps/web/src/lib/composer/preview-column.ts`
 - `apps/web/src/lib/composer/trial-platforms.test.ts`
 - `apps/web/src/lib/composer/trial-platforms.ts`
+- `apps/web/src/lib/editor-agent/assistant-offer.test.ts`
+- `apps/web/src/lib/editor-agent/assistant-offer.ts`
 - `apps/web/src/lib/home/workbench.test.ts`
 - `apps/web/src/lib/home/workbench.ts`
 - `apps/web/src/lib/hosted-edition.ts`
 - `apps/web/src/lib/instance-setting-copy.test.ts`
 - `apps/web/src/lib/instance-user-plan.ts`
+- `apps/web/src/lib/keep-page.ts`
 - `apps/web/src/lib/language-report.test.ts`
 - `apps/web/src/lib/language-report.ts`
 - `apps/web/src/lib/localized-copy.test.ts`
 - `apps/web/src/lib/localized-copy.ts`
 - `apps/web/src/lib/navigation-presentation.ts`
 - `apps/web/src/lib/notification-presentation.test.ts`
+- `apps/web/src/lib/part-load-failed.ts`
 - `apps/web/src/lib/plan-page.ts`
 - `apps/web/src/lib/posting-plan-rows.test.ts`
 - `apps/web/src/lib/posting-plan-rows.ts`
@@ -289,6 +306,9 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/target-market-time.test.ts`
 - `apps/web/src/lib/target-market-time.ts`
 - `apps/web/src/lib/token-scopes.ts`
+- `apps/web/src/lib/workflows/step-services.test.ts`
+- `apps/web/src/routes/+page.ts`
+- `apps/web/src/routes/_components/RootSignIn.svelte`
 - `apps/web/src/routes/analytics/simple-analytics.svelte`
 - `apps/web/src/routes/collections/+page.svelte`
 - `apps/web/src/routes/home/+page.svelte`
@@ -300,6 +320,10 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `assets/brand/postcc/favicon.svg`
 - `assets/brand/postcc/symbol-dark.svg`
 - `assets/brand/postcc/symbol.svg`
+- `changes/closed-features-stay-out-of-sight.md`
+- `changes/composer-loads-in-parts.md`
+- `changes/first-script-recovery.md`
+- `changes/launch-walk-on-the-real-address.md`
 - `docs/development/server-text.md`
 - `packages/query-catalog/src/posting-plans.ts`
 - `packages/query-catalog/src/recommended-times.ts`
@@ -315,13 +339,14 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `scripts/postcc/sync-theme-tokens.ts`
 - `scripts/server-text.mjs`
 - `tests/app/admin-pages.spec.ts`
+- `tests/app/closed-features.spec.ts`
 - `tests/app/inbox-quick-replies.spec.ts`
 - `tests/app/simple-calendar.spec.ts`
 - `tests/app/simple-composer.spec.ts`
 - `tests/app/simple-results.spec.ts`
 - `tests/app/workspace-webhooks.spec.ts`
 
-## Modified (511)
+## Modified (559)
 
 - `.env.example`
 - `.fallowrc.jsonc`
@@ -332,6 +357,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/cli/internal/api/accounts.go`
 - `apps/cli/internal/api/publications.go`
 - `apps/cli/internal/api/roundtrip_test.go`
+- `apps/cli/internal/api/workspaces.go`
 - `apps/cli/internal/commands/billing.go`
 - `apps/cli/internal/commands/instance.go`
 - `apps/cli/internal/commands/instance_test.go`
@@ -361,6 +387,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/cmd/openpost/main.go`
 - `apps/server/cmd/openpost/process_role.go`
 - `apps/server/cmd/openpost/web.go`
+- `apps/server/cmd/openpost/web_test.go`
 - `apps/server/internal/ai/ai.go`
 - `apps/server/internal/ai/openrouter.go`
 - `apps/server/internal/api/config_test.go`
@@ -392,6 +419,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/api/handlers/mcp_media.go`
 - `apps/server/internal/api/handlers/mcp_oauth_test.go`
 - `apps/server/internal/api/handlers/mcp_post_variant_tools_test.go`
+- `apps/server/internal/api/handlers/mcp_prompts_resources.go`
 - `apps/server/internal/api/handlers/mcp_publications.go`
 - `apps/server/internal/api/handlers/mcp_test.go`
 - `apps/server/internal/api/handlers/mcp_tool_calls.go`
@@ -415,6 +443,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/api/handlers/oauth_direct_logins.go`
 - `apps/server/internal/api/handlers/oauth_flow.go`
 - `apps/server/internal/api/handlers/oauth_grants.go`
+- `apps/server/internal/api/handlers/oauth_mastodon_dynamic_test.go`
 - `apps/server/internal/api/handlers/oauth_normalization_test.go`
 - `apps/server/internal/api/handlers/organizations_delete_test.go`
 - `apps/server/internal/api/handlers/passwords.go`
@@ -425,6 +454,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/api/handlers/public_discovery.go`
 - `apps/server/internal/api/handlers/publication_application.go`
 - `apps/server/internal/api/handlers/publication_batch_schedule.go`
+- `apps/server/internal/api/handlers/publication_builds.go`
 - `apps/server/internal/api/handlers/publication_events_test.go`
 - `apps/server/internal/api/handlers/publication_history.go`
 - `apps/server/internal/api/handlers/publication_list.go`
@@ -448,6 +478,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/api/openapi.go`
 - `apps/server/internal/api/review_only_sweep_test.go`
 - `apps/server/internal/api/routes.go`
+- `apps/server/internal/api/workspace_role_settings_test.go`
 - `apps/server/internal/automationcatalog/catalog.go`
 - `apps/server/internal/bundledpg/bundledpg.go`
 - `apps/server/internal/bundledpg/bundledpg_test.go`
@@ -472,6 +503,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/platform/content_url.go`
 - `apps/server/internal/platform/content_url_deterministic_test.go`
 - `apps/server/internal/platform/discord.go`
+- `apps/server/internal/platform/discord_bot.go`
+- `apps/server/internal/platform/discord_mentions_test.go`
 - `apps/server/internal/platform/discord_test.go`
 - `apps/server/internal/platform/engagement_social.go`
 - `apps/server/internal/platform/facebook.go`
@@ -519,6 +552,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/services/identity/service_test.go`
 - `apps/server/internal/services/lifecycle/retry.go`
 - `apps/server/internal/services/lifecycle/retry_test.go`
+- `apps/server/internal/services/mastodonapps/service.go`
 - `apps/server/internal/services/mcpoauth/service.go`
 - `apps/server/internal/services/mcpoauth/service_test.go`
 - `apps/server/internal/services/medialifecycle/service.go`
@@ -539,6 +573,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/server/internal/services/providerreadiness/repository_test.go`
 - `apps/server/internal/services/providerreadiness/runtime.go`
 - `apps/server/internal/services/providerreadiness/service.go`
+- `apps/server/internal/services/providerwrite/service.go`
+- `apps/server/internal/services/providerwrite/service_test.go`
 - `apps/server/internal/services/proxyauth/middleware.go`
 - `apps/server/internal/services/publications/contract.go`
 - `apps/server/internal/services/publications/errors.go`
@@ -584,7 +620,9 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/messages/tr.json`
 - `apps/web/messages/zh.json`
 - `apps/web/openapi.json`
+- `apps/web/src/app.d.ts`
 - `apps/web/src/app.html`
+- `apps/web/src/hooks.client.test.ts`
 - `apps/web/src/hooks.client.ts`
 - `apps/web/src/hooks.server.ts`
 - `apps/web/src/lib/account-management-route.ts`
@@ -608,14 +646,18 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/analytics-performance-chart.svelte`
 - `apps/web/src/lib/components/app-error-state.svelte`
 - `apps/web/src/lib/components/batch-schedule-dialog.svelte`
+- `apps/web/src/lib/components/command-palette/app-commands.ts`
+- `apps/web/src/lib/components/command-palette/command-palette.svelte`
 - `apps/web/src/lib/components/compose-shell.svelte`
 - `apps/web/src/lib/components/compose-text-post.svelte`
 - `apps/web/src/lib/components/compose/capability-resolver.svelte.ts`
+- `apps/web/src/lib/components/compose/composer-host.ts`
 - `apps/web/src/lib/components/compose/composer-settings-sheet.svelte`
 - `apps/web/src/lib/components/compose/destination-readiness.test.ts`
 - `apps/web/src/lib/components/compose/media.svelte.ts`
 - `apps/web/src/lib/components/compose/setting-rules.ts`
 - `apps/web/src/lib/components/compose/text-shortening.svelte.ts`
+- `apps/web/src/lib/components/compose/tracked-links-button.svelte`
 - `apps/web/src/lib/components/compose/validation.ts`
 - `apps/web/src/lib/components/composer-delivery-feedback.svelte`
 - `apps/web/src/lib/components/composer-required-fields.svelte`
@@ -639,12 +681,15 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/components/notification-preferences.svelte`
 - `apps/web/src/lib/components/organization-audit-settings.svelte`
 - `apps/web/src/lib/components/post-builder/ideate-dialog.svelte`
+- `apps/web/src/lib/components/post-builder/post-option-card.svelte`
 - `apps/web/src/lib/components/post-import-settings.svelte`
+- `apps/web/src/lib/components/project-storage-status.svelte`
 - `apps/web/src/lib/components/publication-delivery-card.svelte`
 - `apps/web/src/lib/components/publication-history.svelte`
 - `apps/web/src/lib/components/publication-review-preview.svelte`
 - `apps/web/src/lib/components/publication-view-switch.svelte`
 - `apps/web/src/lib/components/pwa-manager.svelte`
+- `apps/web/src/lib/components/repost-stage-editor.svelte`
 - `apps/web/src/lib/components/settings-navigation.svelte`
 - `apps/web/src/lib/components/settings/BillingSettingsTab.svelte`
 - `apps/web/src/lib/components/settings/CommentTriageSettings.svelte`
@@ -674,9 +719,14 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/errors.test.ts`
 - `apps/web/src/lib/errors.ts`
 - `apps/web/src/lib/i18n.ts`
+- `apps/web/src/lib/image-caption.ts`
+- `apps/web/src/lib/image-editor/components/image-ai-studio.svelte`
+- `apps/web/src/lib/image-editor/components/image-editor-shell.svelte`
+- `apps/web/src/lib/image-editor/portable-project.ts`
 - `apps/web/src/lib/instance-setting-copy.ts`
 - `apps/web/src/lib/media-upload-client.test.ts`
 - `apps/web/src/lib/media-upload-client.ts`
+- `apps/web/src/lib/meme-generator/browser.svelte`
 - `apps/web/src/lib/notification-presentation.ts`
 - `apps/web/src/lib/notification-topics.ts`
 - `apps/web/src/lib/offline-translations.ts`
@@ -709,8 +759,19 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/lib/tracked-links/breakdown.svelte`
 - `apps/web/src/lib/tracked-links/click-report.svelte`
 - `apps/web/src/lib/tracked-links/link-domains-dialog.svelte`
+- `apps/web/src/lib/tracked-links/link-library.svelte`
 - `apps/web/src/lib/tracked-links/publication-results.svelte`
+- `apps/web/src/lib/video-editor/components/shell/editor-assets-panel.svelte`
+- `apps/web/src/lib/video-editor/components/shell/editor-top-bar.svelte`
+- `apps/web/src/lib/video-editor/project-bundle/snapshot-service.test.ts`
+- `apps/web/src/lib/video-editor/project-bundle/snapshot-service.ts`
+- `apps/web/src/lib/video-editor/project/project-operations.ts`
+- `apps/web/src/lib/video-editor/workspace-fs/bootstrap.ts`
 - `apps/web/src/lib/video/errors.ts`
+- `apps/web/src/lib/workflows/build-test-preview.svelte`
+- `apps/web/src/lib/workflows/catalog.ts`
+- `apps/web/src/lib/workflows/editor.svelte`
+- `apps/web/src/lib/workflows/node-picker.svelte`
 - `apps/web/src/lib/workflows/readiness.ts`
 - `apps/web/src/lib/workspace-color.ts`
 - `apps/web/src/routes/+layout.svelte`
@@ -723,11 +784,13 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/routes/analytics/analytics-dashboard.svelte`
 - `apps/web/src/routes/calendar/+page.svelte`
 - `apps/web/src/routes/checkout/+page.svelte`
+- `apps/web/src/routes/cli/authorize/cli-authorize-page.svelte`
 - `apps/web/src/routes/draft-import/+page.svelte`
 - `apps/web/src/routes/forgot-password/+page.svelte`
 - `apps/web/src/routes/ideate/+page.svelte`
 - `apps/web/src/routes/image-editor/+page.svelte`
 - `apps/web/src/routes/image-editor/new/+page.svelte`
+- `apps/web/src/routes/impersonate/+page.svelte`
 - `apps/web/src/routes/inbox/engagement/engagement-inbox.svelte`
 - `apps/web/src/routes/inbox/inbox-toolbar.svelte`
 - `apps/web/src/routes/inbox/messages/messages-inbox.svelte`
@@ -741,17 +804,24 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `apps/web/src/routes/oauth/authorize/oauth-authorize-page.svelte`
 - `apps/web/src/routes/oauth/authorize/page.svelte.test.ts`
 - `apps/web/src/routes/onboarding/+page.svelte`
+- `apps/web/src/routes/ownership-transfer/+page.svelte`
 - `apps/web/src/routes/publications/+page.svelte`
 - `apps/web/src/routes/publications/[id]/+page.svelte`
+- `apps/web/src/routes/publications/[id]/+page.ts`
 - `apps/web/src/routes/query-session-races.svelte.test.ts`
 - `apps/web/src/routes/register/+page.svelte`
 - `apps/web/src/routes/reset-password/+page.svelte`
+- `apps/web/src/routes/review/+page.svelte`
 - `apps/web/src/routes/settings/+page.svelte`
+- `apps/web/src/routes/studio/+page.svelte`
 - `apps/web/src/routes/u/[username]/+page.svelte`
 - `apps/web/src/routes/verify-email/+page.svelte`
 - `apps/web/src/routes/video-editor/+page.svelte`
 - `apps/web/src/routes/video-editor/new/+page.svelte`
+- `apps/web/src/routes/voice-profiles/+page.svelte`
+- `apps/web/src/routes/workflows/+page.svelte`
 - `apps/web/static/offline.html`
+- `apps/web/vite.config.ts`
 - `assets/brand/apple-touch-icon.png`
 - `assets/brand/icon.svg`
 - `assets/brand/pwa-192.png`
@@ -790,6 +860,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `packages/query-catalog/src/tracked-links.ts`
 - `packages/sdk/src/types.ts`
 - `packages/social-images/src/comparisons.js`
+- `packages/social-preview/package.json`
 - `packages/social-preview/src/PinterestPreview.svelte`
 - `packages/social-preview/src/PreviewAvatar.svelte`
 - `packages/social-preview/src/PreviewMedia.svelte`
@@ -816,6 +887,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `tests/app/auth-account.spec.ts`
 - `tests/app/billing.spec.ts`
 - `tests/app/calendar-draft-planning.spec.ts`
+- `tests/app/composer-authoring.spec.ts`
 - `tests/app/composer-destinations.spec.ts`
 - `tests/app/composer-media.spec.ts`
 - `tests/app/editor-agent-mcp.spec.ts`
@@ -827,6 +899,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `53f0345f928b` (2026-
 - `tests/app/posts.spec.ts`
 - `tests/app/settings.spec.ts`
 - `tests/app/shell.spec.ts`
+- `tests/app/startup-performance.spec.ts`
 - `tests/app/theme.spec.ts`
 - `tests/app/tracked-links.spec.ts`
 - `tests/app/video-editor.spec.ts`

@@ -10,7 +10,8 @@
 		imageEditorConfigQueryOptions,
 		imageEditorDesignCatalogQueryOptions,
 		imageEditorPublicTemplatesQueryOptions,
-		imageEditorTemplatesQueryOptions
+		imageEditorTemplatesQueryOptions,
+		PRODUCT_NAME
 	} from '@openpost/query-catalog';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
@@ -360,9 +361,9 @@
 	<title>{appBranding.title(m.image_editor_public_meta_title())}</title>
 	<meta name="description" content={m.image_editor_public_meta_description()} />
 	<link rel="canonical" href="{productSite.app}/image-editor" />
-	<meta property="og:site_name" content="OpenPost" />
+	<meta property="og:site_name" content={PRODUCT_NAME} />
 	<meta property="og:type" content="website" />
-	<meta property="og:title" content="Free social media image editor - OpenPost Image Editor" />
+	<meta property="og:title" content="Free social media image editor - {PRODUCT_NAME}" />
 	<meta
 		property="og:description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
@@ -373,15 +374,15 @@
 	<meta property="og:image:type" content="image/png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="Image Editor OpenPost editor social preview." />
+	<meta property="og:image:alt" content="The {PRODUCT_NAME} image editor." />
 	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="Free social media image editor - OpenPost Image Editor" />
+	<meta name="twitter:title" content="Free social media image editor - {PRODUCT_NAME}" />
 	<meta
 		name="twitter:description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
 	/>
 	<meta name="twitter:image" content="{productSite.app}/og/app-image-editor.png" />
-	<meta name="twitter:image:alt" content="Image Editor OpenPost editor social preview." />
+	<meta name="twitter:image:alt" content="The {PRODUCT_NAME} image editor." />
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background text-foreground">

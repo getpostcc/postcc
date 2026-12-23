@@ -840,7 +840,7 @@
 				);
 
 				if (retryError) {
-					throw new Error(retryError.detail || m.activity_delivery_failed());
+					throw new Error(serverText(retryError.detail ?? '') || m.activity_delivery_failed());
 				}
 
 				if (
@@ -1055,7 +1055,7 @@
 			});
 			if (response.error) {
 				if (activityViewIsCurrent(operation)) {
-					error = response.error.detail || m.activity_dismiss_failed_error();
+					error = serverText(response.error.detail ?? '') || m.activity_dismiss_failed_error();
 				}
 				return;
 			}
@@ -1073,7 +1073,8 @@
 						});
 						if (restored.error) {
 							if (activityViewIsCurrent(operation)) {
-								error = restored.error.detail || m.activity_dismiss_failed_error();
+								error =
+									serverText(restored.error.detail ?? '') || m.activity_dismiss_failed_error();
 							}
 							return;
 						}

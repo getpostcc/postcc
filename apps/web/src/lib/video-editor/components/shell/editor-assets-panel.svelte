@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
 	import { Button } from '@openpost/ui/components/button';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { EditorTabs, LazyPanel } from '#lib/components/editor-density/index.ts';
 	import { List as TabsList, Trigger as TabsTrigger } from '@openpost/ui/components/tabs';
 	import * as Tooltip from '@openpost/ui/components/tooltip';
@@ -48,6 +49,7 @@
 
 	const shell = getEditorShell();
 	const { layout } = shell;
+	const aiWriting = createAIAvailability();
 	const sidebarShortcut = $derived(
 		formatShortcutBinding(keyboardShortcuts.bindings.TOGGLE_LEFT_SIDEBAR)
 	);
@@ -428,7 +430,9 @@
 						onsequenceopen={shell.syncTabSelection}
 						onsourceopen={(mediaId) => layout.openSourceMonitor(mediaId)}
 						onextractsubtitles={(media) => shell.dialogs.openEmbeddedSubtitles(media)}
-						onfindclips={(media) => shell.dialogs.openFindClips(media)}
+						onfindclips={aiWriting.available
+							? (media) => shell.dialogs.openFindClips(media)
+							: undefined}
 						onimport={() => shell.run('media.import')}
 						onrecord={() => shell.run('media.record')}
 						importProjectAsset={importAsset}

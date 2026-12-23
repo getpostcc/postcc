@@ -6,6 +6,7 @@ import {
   createWorkspace,
   markHostedEdition,
   registerUser,
+  setDeploymentFeatures,
   expectPostText,
 } from "./helpers";
 import { expectNoSeriousAccessibilityViolations } from "./accessibility";
@@ -404,6 +405,8 @@ test.describe("home", () => {
     await authenticatePage(page, auth.token, { interfaceMode: "simple" });
     // The plan page belongs to hosted instances; the test server is not one.
     await markHostedEdition(page);
+    const features = { paid_plans_enabled: false };
+    await setDeploymentFeatures(page, features);
     const item = (key: string, limit: number, used: number, more = {}) => ({
       key,
       unlimited: false,
@@ -482,10 +485,7 @@ test.describe("home", () => {
     );
     // Nothing to buy yet, so there is no upgrade or checkout action.
     await expect(page.getByRole("button", { name: /upgrade|checkout|subscribe/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "See plans and prices" })).toHaveAttribute(
-      "href",
-      "https://getpostcc.com/pricing",
-    );
+    await expect(page.getByTestId("paid-plans-later")).toHaveText("Paid plans go on sale later");
     // Skipped tasks drop out of the count.
     const tasks = page.getByTestId("plan-tasks");
     await expect(tasks.getByRole("listitem")).toHaveCount(4);
@@ -552,9 +552,10 @@ test.describe("home", () => {
         json: { title: "Bad Request", status: 400, detail: "stopped" },
       }),
     );
+    features.paid_plans_enabled = true;
     await page.reload();
     await expect(upgrade.locator("[data-plan]")).toHaveCount(3);
-    await expect(page.getByRole("link", { name: "See plans and prices" })).toHaveCount(0);
+    await expect(page.getByTestId("paid-plans-later")).toHaveCount(0);
     // Someone who cannot pay for the organization sees the plans and why they cannot choose one.
     await expect(upgrade.getByRole("button", { name: "Choose Pro", exact: true })).toBeDisabled();
     await expect(upgrade).toContainText("Only an owner or admin of the organization can upgrade.");
@@ -981,6 +982,37 @@ test.describe("chunk recovery navigation", () => {
 });
 
 test.describe("load recovery", () => {
+  test("a first script lost on the way is fetched again", async ({ page }) => {
+    let lost = 0;
+    await page.route("**/_app/immutable/entry/start.*", (route) =>
+      lost++ === 0 ? route.abort("connectionreset") : route.continue(),
+    );
+    await page.goto("/login");
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+    expect(lost).toBe(2);
+    // A later failure gets its own second chance.
+    expect(await page.evaluate(() => sessionStorage.getItem("postcc-entry-retried"))).toBeNull();
+  });
+
+  test("a page whose first script never arrives says so instead of staying blank", async ({
+    page,
+  }) => {
+    let offline = true;
+    let attempts = 0;
+    await page.route("**/_app/immutable/entry/start.*", (route) => {
+      if (!offline) return route.continue();
+      attempts++;
+      return route.abort("connectionreset");
+    });
+    await page.goto("/login");
+    const failure = page.getByTestId("app-entry-error");
+    await expect(failure).toContainText("This page did not finish loading.");
+    expect(attempts).toBe(2);
+    offline = false;
+    await failure.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
+  });
+
   test("accepted invitations retry workspace refresh without consuming the token again", async ({
     page,
     request,

@@ -19,6 +19,7 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	type Transfer = components['schemas']['OwnershipTransferResponse'];
 	const authState = $derived($auth);
 	const transferID = $derived(page.url.searchParams.get('id') ?? '');
@@ -72,7 +73,7 @@
 		if (loadedTransferID !== expectedTransferID) return;
 		loading = false;
 		if (result.error || !result.data) {
-			error = result.error?.detail || m.ownership_transfer_load_failed();
+			error = serverText(result.error?.detail ?? '') || m.ownership_transfer_load_failed();
 			return;
 		}
 		transfer = result.data;
@@ -94,7 +95,7 @@
 		if (result.error || !result.data) {
 			if (loadedTransferID === expectedTransferID) {
 				busy = false;
-				error = result.error?.detail || m.ownership_transfer_action_failed();
+				error = serverText(result.error?.detail ?? '') || m.ownership_transfer_action_failed();
 			}
 			return;
 		}

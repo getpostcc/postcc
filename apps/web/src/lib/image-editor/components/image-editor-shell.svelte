@@ -31,7 +31,11 @@
 	import FeedbackDialog from '#lib/components/feedback-dialog.svelte';
 	import ImageEditorGuideDialog from './image-editor-guide-dialog.svelte';
 	import ImageEditorAssistant from './image-editor-assistant.svelte';
+	import { createImageAIAvailability } from '#lib/ai-availability.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { createAssistantOffer } from '#lib/editor-agent/assistant-offer.ts';
 	import ImageAIStudio from './image-ai-studio.svelte';
+	const imageAI = createImageAIAvailability(() => $auth.user?.id ?? '');
 	let imageAIStudioOpen = $state(false);
 	let imageAIStudio = $state<{ openFor: (operation: 'generate' | 'edit' | 'fill') => void }>();
 	import ImageEditorVersionsDialogs from './image-editor-versions-dialogs.svelte';
@@ -184,6 +188,9 @@
 		new ImageEditorController({
 			textAppearance: () => (coverHandoff ? 'over-image' : 'standard')
 		})
+	);
+	const assistant = createAssistantOffer(() =>
+		workspaceCtx.workspaces.find((workspace) => workspace.id === editor.workspaceID)
 	);
 
 	let agentConnectionStatus = $state<'connected' | 'disconnected' | 'working'>('disconnected');
@@ -2778,7 +2785,7 @@
 			/>
 		{/snippet}
 		{#snippet actions()}
-			{#if $auth.user && editor.canEdit}
+			{#if imageAI.available && editor.canEdit}
 				<ImageAIStudio
 					bind:this={imageAIStudio}
 					bind:open={imageAIStudioOpen}
@@ -2786,7 +2793,7 @@
 					onSaveToOpenPost={saveToOpenPost}
 				/>
 			{/if}
-			{#if !guestMode && editor.canEdit}
+			{#if !guestMode && editor.canEdit && assistant.offered}
 				<ImageEditorAssistant
 					workspaceId={editor.workspaceID}
 					projectId={editor.id}
@@ -3374,7 +3381,7 @@
 				></div>
 				<div class="min-h-0 min-w-0 overflow-hidden">
 					<PropertiesPanel
-						onAIEdit={$auth.user && editor.canEdit
+						onAIEdit={imageAI.available && editor.canEdit
 							? () => {
 									mobileSheet = null;
 									imageAIStudio?.openFor('edit');
@@ -3391,7 +3398,7 @@
 				class="image-editor-mobile-color min-h-0 min-w-0 overflow-hidden border-t bg-card lg:hidden"
 			>
 				<PropertiesPanel
-					onAIEdit={$auth.user && editor.canEdit
+					onAIEdit={imageAI.available && editor.canEdit
 						? () => {
 								mobileSheet = null;
 								imageAIStudio?.openFor('edit');
@@ -3535,7 +3542,7 @@
 				{/snippet}
 			</Sheet.Close>
 			<PropertiesPanel
-				onAIEdit={$auth.user && editor.canEdit
+				onAIEdit={imageAI.available && editor.canEdit
 					? () => {
 							mobileSheet = null;
 							imageAIStudio?.openFor('edit');

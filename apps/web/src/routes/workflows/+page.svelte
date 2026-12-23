@@ -16,6 +16,7 @@
 		workflowRunQueryOptions,
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
@@ -28,7 +29,7 @@
 		type Definition
 	} from '#lib/workflows/api.ts';
 	import {
-		templates,
+		offeredTemplates,
 		commentTemplates,
 		findStep,
 		sourceLabel,
@@ -147,6 +148,7 @@
 		if (from?.url.pathname === to?.url.pathname && !to?.url.searchParams.has('run'))
 			selectedRun = '';
 	});
+	const aiWriting = createAIAvailability();
 	const accountsQuery = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, workspaceID),
 		enabled: Boolean(
@@ -364,7 +366,11 @@
 					/>
 				{/key}
 			{:else}
-				{@const all = templates()}
+				{@const all = offeredTemplates({
+					writing: aiWriting.available,
+					decisions: aiWriting.decisions,
+					shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled)
+				})}
 				{#each [{ id: 'publishing', label: m.notifications_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
 					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
 						<h2 id={`templates-${group.id}`} class="text-sm font-medium text-muted-foreground">

@@ -30,6 +30,7 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 
 	interface AuthorizationAuthState {
 		user: { id: string } | null;
@@ -234,7 +235,7 @@
 					{ body }
 				);
 				if (apiError || !data?.redirect_url) {
-					throw new Error(apiError?.detail ?? m.oauth_authorize_failed());
+					throw new Error(serverText(apiError?.detail ?? '') || m.oauth_authorize_failed());
 				}
 				redirecting = true;
 				window.location.href = data.redirect_url;
@@ -250,7 +251,7 @@
 				body
 			});
 			if (apiError || !data?.redirect_url) {
-				throw new Error(apiError?.detail ?? m.oauth_authorize_failed());
+				throw new Error(serverText(apiError?.detail ?? '') || m.oauth_authorize_failed());
 			}
 			redirecting = true;
 			window.location.href = data.redirect_url;

@@ -27,6 +27,16 @@ type appReadModel struct {
 	db            bun.IDB
 	accountPolicy AccountPolicy
 	identity      *identity.Service
+	features      DeploymentFeatures
+}
+
+// DeploymentFeatures says which optional parts of the product this deployment
+// is set up for. Clients leave out the entries of a part that is not.
+type DeploymentFeatures struct {
+	// ShortLinks: there is a shared short-link host or a target for own domains.
+	ShortLinks bool
+	// PaidPlans: the payment provider is set up, so a plan can be bought.
+	PaidPlans bool
 }
 
 type workspaceSettingsRead struct {
@@ -117,12 +127,15 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 		Role             string    `bun:"role"`
 		OrganizationRole string    `bun:"organization_role"`
 		CreatedAt        time.Time `bun:"created_at"`
+		HasLinkDomain    bool      `bun:"has_link_domain"`
 	}
 	query := r.db.NewSelect().
 		TableExpr("workspaces AS w").
 		ColumnExpr("w.id, w.organization_id, w.name, w.avatar_url, w.color, w.created_at, wm.role").
 		ColumnExpr("COALESCE(o.name, '') AS organization_name").
 		ColumnExpr("COALESCE(om.role, ?) AS organization_role", models.OrganizationRoleMember).
+		ColumnExpr("EXISTS (?) AS has_link_domain", r.db.NewSelect().Model((*models.TrackedLinkDomain)(nil)).ColumnExpr("1").
+			Where("link_domain.workspace_id = w.id AND link_domain.status = ?", models.LinkDomainActive)).
 		Join("JOIN workspace_members AS wm ON wm.workspace_id = w.id").
 		Join("LEFT JOIN organizations AS o ON o.id = w.organization_id").
 		Join("LEFT JOIN organization_members AS om ON om.organization_id = w.organization_id AND om.user_id = wm.user_id").
@@ -168,6 +181,8 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 			CanConnect:           decision.Allowed && !decision.ReviewOnly && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelConnect),
 			ReviewOnlyAccess:     decision.ReviewOnly,
 			ClientReviewsEnabled: config.ClientReviewsEnabled(),
+			ShortLinksEnabled:    r.features.ShortLinks || workspace.HasLinkDomain,
+			PaidPlansEnabled:     r.features.PaidPlans,
 			CanApprove:           decision.Allowed && workspaceaccess.RoleMeetsLevel(workspace.Role, workspaceaccess.LevelApprove),
 			SSORequired:          decision.SSORequired,
 			SSOAuthenticated:     decision.Allowed,

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
+	import EmptyState from '#lib/components/empty-state.svelte';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import VoiceProfiles from '#lib/components/post-builder/voice-profiles.svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -8,6 +10,7 @@
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
 
+	const aiWriting = createAIAvailability();
 	let voices = $state<VoiceProfiles>();
 </script>
 
@@ -17,14 +20,16 @@
 
 <PageContainer title={m.ideate_voice_profiles()} themeIconRole="user" headerActionLayout="inline">
 	{#snippet actions()}
-		{#if workspaceCtx.currentWorkspace?.can_edit}
+		{#if aiWriting.available && workspaceCtx.currentWorkspace?.can_edit}
 			<Button variant="outline" onclick={() => voices?.newVoice()}>
 				<ThemeIcon role="add" class="size-4" />
 				{m.ideate_new_voice()}
 			</Button>
 		{/if}
 	{/snippet}
-	{#if workspaceCtx.currentWorkspace?.id}
+	{#if aiWriting.off}
+		<EmptyState themeIconRole="sparkles" title={m.ideate_unavailable_title()} variant="muted" />
+	{:else if workspaceCtx.currentWorkspace?.id}
 		{#key `${$auth.user?.id}:${workspaceCtx.currentWorkspace.id}`}
 			<VoiceProfiles bind:this={voices} workspaceId={workspaceCtx.currentWorkspace.id} />
 		{/key}

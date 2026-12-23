@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { m } from '#lib/paraglide/messages.js';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	let {
 		storage,
@@ -26,7 +27,7 @@
 	const description = $derived(
 		storage === 'local' && syncStatus === 'synced' && !reason
 			? label
-			: `${storage === 'local' ? m.video_editor_local_only() : syncStatus === 'synced' ? m.video_editor_saved_cloud() : 'OpenPost'} · ${label}${reason ? ` · ${reason}` : ''}`
+			: `${storage === 'local' ? m.video_editor_local_only() : syncStatus === 'synced' ? m.video_editor_saved_cloud() : PRODUCT_NAME} · ${label}${reason ? ` · ${reason}` : ''}`
 	);
 </script>
 

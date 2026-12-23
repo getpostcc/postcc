@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/netguard"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/uptrace/bun"
 )
@@ -21,7 +22,7 @@ import (
 const (
 	defaultScopes             = "read write"
 	registrationStatusActive  = "registered"
-	defaultRegistrationClient = "OpenPost"
+	defaultRegistrationClient = productbrand.Name
 )
 
 type URLValidator func(context.Context, *url.URL) error

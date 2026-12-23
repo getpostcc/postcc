@@ -9,6 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
+	import { composerIntent } from '#lib/composer/load-composer.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
@@ -400,6 +401,7 @@
 						class="w-full gap-2 group-data-[collapsible=icon]:px-0"
 						aria-label={m.common_new_post()}
 						data-testid="sidebar-new-post"
+						{@attach composerIntent}
 						onclick={handleNewPostClick}
 					>
 						<ThemeIcon role="compose" class="size-4" />

@@ -128,6 +128,8 @@ export interface ComposerHost {
 		mediaIds: string[],
 		force?: boolean
 	) => Promise<void>;
+	/** Known that this server cannot describe images, so it is not asked to. */
+	readonly imageCaptionsOff: boolean;
 	readonly generateMissingMediaAltText: (mediaIds: string[], postContext: string) => Promise<void>;
 	readonly sessionFor: (
 		workspaceId: string,

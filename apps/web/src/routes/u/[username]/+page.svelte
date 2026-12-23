@@ -17,7 +17,8 @@
 	import {
 		authConfigurationQueryOptions,
 		OpenPostQueryError,
-		publicProfileQueryOptions
+		publicProfileQueryOptions,
+		PRODUCT_NAME
 	} from '@openpost/query-catalog';
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { publicProfileQueryAPI } from '#lib/query/public-profiles.ts';
@@ -52,7 +53,7 @@
 				? (readQueryErrorMessage(authConfigurationQuery.error) ?? '')
 				: ''
 	);
-	const profileName = $derived(profile?.display_name || profile?.username || 'OpenPost');
+	const profileName = $derived(profile?.display_name || profile?.username || PRODUCT_NAME);
 	const title = $derived(
 		profile ? `${profileName} (@${profile.username})` : m.common_public_profile()
 	);
@@ -133,7 +134,7 @@
 			>
 				<Logo width={34} height={27} decorative />
 				<span class="font-brand text-sm leading-none font-semibold tracking-[-0.02em]"
-					>OpenPost</span
+					>{PRODUCT_NAME}</span
 				>
 			</a>
 			{#if $auth.isAuthenticated}

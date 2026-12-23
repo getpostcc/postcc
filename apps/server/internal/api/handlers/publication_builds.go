@@ -63,6 +63,8 @@ type PublicationBuildHandler struct {
 	capabilityResolver *CapabilityResolverHandler
 	voices             *voiceprofiles.Service
 	limiter            *ratelimit.Limiter
+	decisions          bool
+	imageCaptions      bool
 	now                func() time.Time
 }
 
@@ -72,6 +74,11 @@ func (h *PublicationBuildHandler) SetPublicationApplication(application publicat
 
 func (h *PublicationBuildHandler) SetCapabilityResolver(resolver *CapabilityResolverHandler) {
 	h.capabilityResolver = resolver
+}
+
+// SetAIAvailability records which AI services besides writing are set up.
+func (h *PublicationBuildHandler) SetAIAvailability(decisions, imageCaptions bool) {
+	h.decisions, h.imageCaptions = decisions, imageCaptions
 }
 
 func (h *PublicationBuildHandler) SetPlanningRuns(runs *planningruns.Service) {
@@ -178,7 +185,9 @@ type SavePublicationOptionInput struct {
 // whether this server can generate posts, so they never fail late.
 type PublicationBuilderConfigOutput struct {
 	Body struct {
-		Available bool `json:"available" doc:"Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it."`
+		Available              bool `json:"available" doc:"Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it."`
+		DecisionsAvailable     bool `json:"decisions_available" doc:"Whether this server can judge text with AI, for example whether an old post still fits before it is reposted."`
+		ImageCaptionsAvailable bool `json:"image_captions_available" doc:"Whether this server can describe an uploaded image with AI."`
 	}
 }
 
@@ -668,6 +677,8 @@ func (h *PublicationBuildHandler) loadAuthorizedBuild(
 func (h *PublicationBuildHandler) config(context.Context, *struct{}) (*PublicationBuilderConfigOutput, error) {
 	output := &PublicationBuilderConfigOutput{}
 	output.Body.Available = h.requireRuntime() == nil
+	output.Body.DecisionsAvailable = h.decisions
+	output.Body.ImageCaptionsAvailable = h.imageCaptions
 	return output, nil
 }
 

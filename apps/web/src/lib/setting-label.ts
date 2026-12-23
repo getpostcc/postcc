@@ -3,19 +3,23 @@ import { m } from '#lib/paraglide/messages.js';
 import { serverOptionText, serverText } from '#lib/server-text.svelte.ts';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
-type MessageFunction = () => string;
 
-function asGeneratedMessageRegistry<Module extends object>(module: Module) {
-	// SAFETY: Paraglide generates callable exports. Destination setting message keys identify the
-	// zero-input publishing-setting subset, but arrive as server metadata rather than static keys.
-	return module as Module & Record<string, MessageFunction | undefined>;
-}
-
-const messageRegistry = asGeneratedMessageRegistry(m);
+// The labels written in the message catalog; the others come from the server's
+// text. Each is named here: looking a message up in `m` by a computed name
+// would put every message of the app, in every language, into the page.
+export const settingMessages = {
+	publishing_setting_cta_link: m.publishing_setting_cta_link,
+	publishing_setting_default_language: m.publishing_setting_default_language,
+	publishing_setting_first_comment: m.publishing_setting_first_comment,
+	publishing_setting_link_description: m.publishing_setting_link_description,
+	publishing_setting_link_title: m.publishing_setting_link_title,
+	publishing_setting_localizations: m.publishing_setting_localizations
+};
+const messageByKey = new Map<string, () => string>(Object.entries(settingMessages));
 
 export function settingLabel(setting: SettingDefinition): string {
 	const messageKey = setting.message_key.replaceAll('.', '_');
-	return messageRegistry[messageKey]?.() ?? serverText(setting.label);
+	return messageByKey.get(messageKey)?.() ?? serverText(setting.label);
 }
 
 // The name shown for one fixed choice of a select setting.

@@ -490,7 +490,7 @@ func TestOrganizationTeamIsHiddenFromWorkspaceClients(t *testing.T) {
 	require.NoError(t, err)
 
 	created := srv.postJSON(t, "/api/v1/workspaces/ws-1/invitations", map[string]string{
-		"email": "client@example.com", "role": models.WorkspaceRoleApprover,
+		"email": "client@example.com", "role": models.WorkspaceRoleViewer,
 	}, "owner-token")
 	require.Equal(t, http.StatusOK, created.Code, created.Body.String())
 	var invitation WorkspaceInvitationResponse

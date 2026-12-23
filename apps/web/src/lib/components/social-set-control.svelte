@@ -23,11 +23,11 @@
 		mergeDestinationOptions
 	} from './compose/destination-options';
 	import type { ComposerSettingValue, ComposerSettings } from './compose/modes';
-	import DestinationSettingsDialog from './destination-settings-dialog.svelte';
 	import AppSelect from './app-select.svelte';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
+	import OnDemand from './on-demand.svelte';
 	import SocialAccountAvatar from './social-account-avatar.svelte';
 	import SocialAccountIdentity from './social-account-identity.svelte';
 	import AccountPickerRow from './account-picker/row.svelte';
@@ -1128,30 +1128,49 @@
 	</Dialog.Root>
 </div>
 
-<DestinationSettingsDialog
-	bind:open={settingsEditorOpen}
-	formatValue={editorOutputProfiles[settingsEditorAccountId] ?? ''}
-	account={settingsEditorAccount}
-	settings={settingsEditorFields}
-	values={settingsEditorValues}
-	optionGroups={settingsOptions}
-	optionNextCursors={settingsOptionCursors}
-	optionsLoading={settingsOptionsLoading}
-	optionsError={settingsOptionsError}
-	scopeLabel={editorName.trim()}
-	onChange={updateEditorSetting}
-	onOptionSearch={(setting, search) => {
-		if (settingsEditorAccount)
-			void loadSettingsOptions(settingsEditorAccount, true, setting.options_source ?? '', search);
-	}}
-	onOptionLoadMore={(setting) => {
-		if (settingsEditorAccount)
-			void loadSettingsOptions(settingsEditorAccount, true, setting.options_source ?? '', '', true);
-	}}
-	onRetry={() => {
-		if (settingsEditorAccount) void loadSettingsOptions(settingsEditorAccount, true);
-	}}
-/>
+<OnDemand
+	when={settingsEditorOpen}
+	load={() => import('./destination-settings-dialog.svelte')}
+	onfailed={() => (settingsEditorOpen = false)}
+>
+	{#snippet children({ default: DestinationSettingsDialog })}
+		<DestinationSettingsDialog
+			bind:open={settingsEditorOpen}
+			formatValue={editorOutputProfiles[settingsEditorAccountId] ?? ''}
+			account={settingsEditorAccount}
+			settings={settingsEditorFields}
+			values={settingsEditorValues}
+			optionGroups={settingsOptions}
+			optionNextCursors={settingsOptionCursors}
+			optionsLoading={settingsOptionsLoading}
+			optionsError={settingsOptionsError}
+			scopeLabel={editorName.trim()}
+			onChange={updateEditorSetting}
+			onOptionSearch={(setting, search) => {
+				if (settingsEditorAccount)
+					void loadSettingsOptions(
+						settingsEditorAccount,
+						true,
+						setting.options_source ?? '',
+						search
+					);
+			}}
+			onOptionLoadMore={(setting) => {
+				if (settingsEditorAccount)
+					void loadSettingsOptions(
+						settingsEditorAccount,
+						true,
+						setting.options_source ?? '',
+						'',
+						true
+					);
+			}}
+			onRetry={() => {
+				if (settingsEditorAccount) void loadSettingsOptions(settingsEditorAccount, true);
+			}}
+		/>
+	{/snippet}
+</OnDemand>
 
 <DestructiveConfirmDialog
 	bind:open={customAccountConfirmOpen}

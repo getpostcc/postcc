@@ -28,6 +28,7 @@
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { destinationPlatformName } from '#lib/components/account-presentation.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { previewColumnQuery } from '#lib/composer/preview-column.ts';
 	import { settingLabel } from '#lib/setting-label.ts';
 	import type { SettingDefinition } from './composer-host';
 	import { issuesAt, type PlacedSimpleIssue } from './simple-issues';
@@ -229,7 +230,7 @@
 	// Links on this page are ink with an underline: the accent colour is kept for the
 	// publish button and for what is selected.
 	// The preview sits beside the form when there is room for a second column.
-	const sideColumn = new MediaQuery('min-width: 1024px');
+	const sideColumn = new MediaQuery(previewColumnQuery);
 
 	const selectedIds = $derived(new Set(selectedAccounts.map((account) => account.id)));
 	// An account the plan paused cannot be posted to, so "Select all" leaves it out.

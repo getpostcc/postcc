@@ -56,7 +56,7 @@
 </script>
 
 <!-- Without a model to label comments there is nothing to choose here. -->
-{#if settings.data?.available !== false || settings.data.enabled}
+{#if settings.data?.available || settings.data?.enabled || settings.isError}
 	<section class="mt-10 space-y-4">
 		<SectionHeader title={m.common_inbox()} />
 		{#if settings.data}

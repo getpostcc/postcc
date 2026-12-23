@@ -492,6 +492,10 @@ test.describe("simple publish page", () => {
     await expect(page.getByTestId("simple-composer-status")).toHaveText(
       "Connect an account to post it.",
     );
+    // Saving does not ask for an account that is not there to choose.
+    await form.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(page.getByText("Draft saved", { exact: true })).toBeVisible();
+    await expect(form.getByText("Choose at least one account.")).toHaveCount(0);
     await primary.click();
     await expect(page.getByTestId("composer-connect-dialog")).toBeVisible();
     await page.keyboard.press("Escape");

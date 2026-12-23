@@ -5,10 +5,10 @@ import {
 	prefersInlineURLForLinkCard
 } from '#lib/components/compose/links.ts';
 import { pollDurationLabel } from '#lib/components/compose/polls.ts';
+// Only the preview's rules: its components load where a preview is shown.
 import {
 	createPreviewModel,
 	normalizePreviewPlatform,
-	richTextTokens,
 	supportsPreviewFormat,
 	type PreviewBusinessPost,
 	type PreviewCard,
@@ -18,7 +18,8 @@ import {
 	type PreviewModel,
 	type PreviewPoll,
 	type PreviewSegment
-} from '@openpost/social-preview';
+} from '@openpost/social-preview/model';
+import { richTextTokens } from '@openpost/social-preview/rich-text';
 import {
 	readMentionMetadata,
 	validTextMentions,

@@ -8,6 +8,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 
 	let authState = $derived($auth);
 	let loading = $state(true);
@@ -42,7 +43,7 @@
 			body: { code }
 		});
 		if (apiError || !data) {
-			error = apiError?.detail || m.impersonation_link_invalid();
+			error = serverText(apiError?.detail ?? '') || m.impersonation_link_invalid();
 			loading = false;
 			return;
 		}

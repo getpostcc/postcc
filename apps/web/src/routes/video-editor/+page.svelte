@@ -12,6 +12,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -566,9 +567,9 @@
 		content="Record or import footage, edit for four social formats, and export without a watermark."
 	/>
 	<link rel="canonical" href="{productSite.app}/video-editor" />
-	<meta property="og:site_name" content="OpenPost" />
+	<meta property="og:site_name" content={PRODUCT_NAME} />
 	<meta property="og:type" content="website" />
-	<meta property="og:title" content="Free social media video editor - OpenPost Video Editor" />
+	<meta property="og:title" content="Free social media video editor - {PRODUCT_NAME}" />
 	<meta
 		property="og:description"
 		content="Record or import footage, edit for four social formats, and export without a watermark."
@@ -579,15 +580,15 @@
 	<meta property="og:image:type" content="image/png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="Video Editor OpenPost editor social preview." />
+	<meta property="og:image:alt" content="The {PRODUCT_NAME} video editor." />
 	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="Free social media video editor - OpenPost Video Editor" />
+	<meta name="twitter:title" content="Free social media video editor - {PRODUCT_NAME}" />
 	<meta
 		name="twitter:description"
 		content="Record or import footage, edit for four social formats, and export without a watermark."
 	/>
 	<meta name="twitter:image" content="{productSite.app}/og/app-video-editor.png" />
-	<meta name="twitter:image:alt" content="Video Editor OpenPost editor social preview." />
+	<meta name="twitter:image:alt" content="The {PRODUCT_NAME} video editor." />
 </svelte:head>
 
 <div

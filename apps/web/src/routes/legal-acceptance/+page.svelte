@@ -15,6 +15,7 @@
 	import { client } from '#lib/api/client.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { page } from '$app/state';
 	import { policyURL } from '#lib/product-site.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
@@ -58,7 +59,7 @@
 		if (responseError || !data) {
 			if (isCurrentRequest()) {
 				loading = false;
-				error = responseError?.detail ?? m.auth_login_failed();
+				error = serverText(responseError?.detail ?? '') || m.auth_login_failed();
 			}
 			return;
 		}
@@ -133,7 +134,7 @@
 					rel="noreferrer"
 					class="font-medium text-primary underline-offset-4 hover:underline"
 					>{m.public_home_privacy()}</a
-				>.
+				>{m.auth_register_legal_end()}
 			</Label>
 		</div>
 

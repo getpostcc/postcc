@@ -38,6 +38,8 @@ type Control struct {
 	// entered records that this control committed the sending fence. Only
 	// the owner of the fence may persist the attempt's send outcome.
 	entered bool
+	// startedAt is when the first attempt of the operation was prepared.
+	startedAt time.Time
 }
 
 // BindPublishRequest attaches the persisted logical identity and durable
@@ -49,6 +51,7 @@ func (c *Control) BindPublishRequest(req *platform.PublishRequest) {
 	}
 	req.OperationID = c.attempt.OperationID
 	req.IdempotencyKey = c.attempt.IdempotencyKey
+	req.OperationStartedAt = c.startedAt
 	req.ResumeProviderState = c.attempt.ProviderState
 	req.ResumeProviderReference = c.attempt.ProviderReference
 	req.ResumeExternalID = c.attempt.ExternalID
@@ -330,7 +333,11 @@ func (s *Service) resumeDefiniteFailure(
 
 //nolint:gocyclo // Every provider outcome remains visible in this durable state-machine boundary.
 func (s *Service) sendPrepared(ctx context.Context, attempt *models.ProviderWriteAttempt, send SendFunc) (platform.PublishResult, error) {
-	control := &Control{service: s, attempt: attempt, ctx: ctx}
+	startedAt, err := s.operationStartedAt(ctx, attempt)
+	if err != nil {
+		return platform.PublishResult{}, err
+	}
+	control := &Control{service: s, attempt: attempt, ctx: ctx, startedAt: startedAt}
 	result, sendErr := send(platform.WithWriteKey(ctx, attempt.IdempotencyKey), control)
 	current, loadErr := s.loadAttempt(context.WithoutCancel(ctx), attempt.ID)
 	if loadErr != nil {
@@ -644,6 +651,20 @@ func (s *Service) createNextAttempt(ctx context.Context, input Input, number int
 		return nil, fmt.Errorf("create provider write attempt: %w", err)
 	}
 	return attempt, nil
+}
+
+// operationStartedAt answers the same time for every attempt of an operation.
+func (s *Service) operationStartedAt(ctx context.Context, attempt *models.ProviderWriteAttempt) (time.Time, error) {
+	if attempt.AttemptNumber <= 1 {
+		return attempt.CreatedAt, nil
+	}
+	var first models.ProviderWriteAttempt
+	if err := s.db.NewSelect().Model(&first).Column("created_at").
+		Where("operation_id = ?", attempt.OperationID).
+		Order("attempt_number ASC").Limit(1).Scan(ctx); err != nil {
+		return time.Time{}, fmt.Errorf("load the first provider write attempt: %w", err)
+	}
+	return first.CreatedAt, nil
 }
 
 func (s *Service) loadAttempt(ctx context.Context, id string) (*models.ProviderWriteAttempt, error) {

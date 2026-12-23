@@ -143,7 +143,7 @@ export function createSnapshotService(runtime: SnapshotServiceRuntime) {
 		const migrated = migrateProjectDocument(validated.project);
 		if (migrated.warnings.some((warning) => warning.code === 'FUTURE_SCHEMA')) {
 			throw new Error(
-				`This project uses schema ${migrated.fromVersion}. Update OpenPost before importing it.`
+				`This project uses schema ${migrated.fromVersion}. Reload the page to get the latest editor, then import it again.`
 			);
 		}
 		warnings.push(...migrated.warnings.map((warning) => warning.message));

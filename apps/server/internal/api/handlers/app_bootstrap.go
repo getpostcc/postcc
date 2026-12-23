@@ -54,6 +54,7 @@ type AppBootstrapHandler struct {
 	auth          middleware.Authenticator
 	accountPolicy AccountPolicy
 	identity      *identity.Service
+	features      DeploymentFeatures
 }
 
 func NewAppBootstrapHandler(
@@ -68,6 +69,10 @@ func NewAppBootstrapHandler(
 		accountPolicy: accountPolicy.normalized(),
 		identity:      identityService,
 	}
+}
+
+func (h *AppBootstrapHandler) SetDeploymentFeatures(features DeploymentFeatures) {
+	h.features = features
 }
 
 func (h *AppBootstrapHandler) RegisterRoutes(api huma.API) {
@@ -94,7 +99,7 @@ func (h *AppBootstrapHandler) handleBootstrap(
 		return out, nil
 	}
 
-	reads := appReadModel{db: h.db, accountPolicy: h.accountPolicy, identity: h.identity}
+	reads := appReadModel{db: h.db, accountPolicy: h.accountPolicy, identity: h.identity, features: h.features}
 	profile, err := reads.userProfile(ctx, userID)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

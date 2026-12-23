@@ -1,9 +1,12 @@
+import { preloadCode } from '$app/navigation';
+import { match } from '$app/paths';
 import type { HandleClientError } from '@sveltejs/kit/hooks';
 
 import { captureXMessagingCallback } from '#lib/auth/x-messaging.ts';
 
 import { installMaintainerDiagnosticsCapture } from '#lib/diagnostics-report.ts';
 import { installCryptoRandomUUID } from '#lib/crypto-random-uuid.ts';
+import { pageIsKept } from '#lib/keep-page.ts';
 import { configureProfiling } from '#lib/performance/profiling.ts';
 import { documentLanguage } from '#lib/i18n.ts';
 import { getLocale, getTextDirection } from '#lib/paraglide/runtime.js';
@@ -21,9 +24,11 @@ function createAppChunkRecovery() {
 	return createChunkRecovery({
 		// Editors must never silently discard work: while the layout reports
 		// unsaved changes, chunk failures fall back to the error boundary's
-		// explicit retry instead of an automatic reload.
+		// explicit retry instead of an automatic reload. So does a page that
+		// asked to stay, such as the composer with a post in it.
 		canAutoReload: () =>
-			typeof document === 'undefined' || document.documentElement.dataset.unsavedChanges !== '1',
+			!pageIsKept() &&
+			(typeof document === 'undefined' || document.documentElement.dataset.unsavedChanges !== '1'),
 		scheduleReload: (delayMs) => {
 			window.setTimeout(() => {
 				const doReload = () => window.location.reload();
@@ -129,7 +134,29 @@ export function markHealthyNavigation() {
  * is pending. Service-worker updates wait for open windows to close, so an
  * update cannot interrupt an edit or export.
  */
+/** The first scripts arrived, so the fallback in app.html has nothing left to watch. */
+function retireEntryRecovery() {
+	window.removeEventListener('unhandledrejection', window.appEntryRecovery);
+	try {
+		sessionStorage.removeItem('postcc-entry-retried');
+	} catch {
+		// Without session storage there is no mark to clear.
+	}
+}
+
+/**
+ * SvelteKit asks for the page's own file only once the error page's file has arrived. It knows its
+ * routes right after `init`, so a call at that moment brings both in one wait. A failure is left to
+ * SvelteKit's own request.
+ */
+function fetchOpeningPage() {
+	void match(new URL(location.href))
+		.then((page) => page && preloadCode(page.id))
+		.catch(() => undefined);
+}
+
 async function init() {
+	retireEntryRecovery();
 	captureXMessagingCallback();
 	const locale = getLocale();
 	document.documentElement.lang = documentLanguage(locale);
@@ -137,6 +164,7 @@ async function init() {
 	configureProfiling({ enabled: new URLSearchParams(location.search).get('profile') === '1' });
 	installCryptoRandomUUID();
 	initializeClientErrors(installGlobalErrorCapture);
+	setTimeout(fetchOpeningPage);
 	// Maintainer diagnostics ride a separate channel to the viewer's own
 	// instance: uncaught failures arrive as normalized codes and locations,
 	// never message text, and only when the instance switch is on and no

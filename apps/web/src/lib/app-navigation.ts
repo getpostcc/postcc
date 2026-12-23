@@ -292,15 +292,20 @@ export function isBrowserHandledClick(event: MouseEvent): boolean {
 	);
 }
 
+/** What this server is set up for. A part that is not has no entry anywhere. */
+type DeploymentFeatures = { client_reviews_enabled?: boolean; short_links_enabled?: boolean };
+
 /** Members who decide client reviews in this Workspace see the Review destination. */
 export function canReviewInWorkspace(
-	workspace: { role: string; can_approve: boolean } | null | undefined
+	workspace: ({ role: string; can_approve: boolean } & DeploymentFeatures) | null | undefined
 ) {
-	return Boolean(workspace?.can_approve && workspace.role === 'approver');
+	return Boolean(
+		workspace?.client_reviews_enabled && workspace.can_approve && workspace.role === 'approver'
+	);
 }
 
 type NavigationWorkspace =
-	| { role: string; can_approve: boolean; review_only_access?: boolean }
+	| ({ role: string; can_approve: boolean; review_only_access?: boolean } & DeploymentFeatures)
 	| null
 	| undefined;
 
@@ -317,6 +322,11 @@ const confinedApproverNavigationIds: readonly PrimaryNavigationItem['id'][] = [
 	'publications',
 	'review'
 ];
+
+/** Where a client who only reviews starts: Posts while this server has no reviews. */
+function reviewStart(workspace: DeploymentFeatures): '/review' | '/publications' {
+	return workspace.client_reviews_enabled ? '/review' : '/publications';
+}
 
 export type InterfaceMode = 'simple' | 'full';
 
@@ -346,7 +356,7 @@ export function isNavigationItemInMode(
 }
 
 type SidebarWorkspace =
-	| { role: string; can_approve: boolean; can_edit: boolean; review_only_access?: boolean }
+	| (Exclude<NavigationWorkspace, null | undefined> & { can_edit: boolean })
 	| null
 	| undefined;
 
@@ -355,11 +365,16 @@ function isSidebarDestinationAvailable(
 	workspace: SidebarWorkspace
 ): boolean {
 	if (isConfinedApprover(workspace)) {
-		return confinedApproverNavigationIds.some((id) => id === item.id);
+		return (
+			confinedApproverNavigationIds.some((id) => id === item.id) &&
+			(item.id !== 'review' || canReviewInWorkspace(workspace))
+		);
 	}
 	switch (item.id) {
 		case 'review':
 			return canReviewInWorkspace(workspace);
+		case 'links':
+			return Boolean(workspace?.short_links_enabled);
 		case 'ideate':
 			return Boolean(workspace?.can_edit);
 		// Only an admin sets the Workspace's posting schedule.
@@ -414,8 +429,9 @@ export function isNavigationItemAvailable(
 	item: PrimaryNavigationItem,
 	workspace: NavigationWorkspace
 ): boolean {
+	if (item.id === 'review') return canReviewInWorkspace(workspace);
 	if (isConfinedApprover(workspace)) return confinedApproverNavigationIds.includes(item.id);
-	return item.id !== 'review' || canReviewInWorkspace(workspace);
+	return item.id !== 'links' || Boolean(workspace?.short_links_enabled);
 }
 
 const confinedApproverSettingsTabs = [
@@ -440,11 +456,12 @@ export function confinedApproverRedirect(
 	workspace: NavigationWorkspace,
 	pathname: string,
 	settingsTab: string | null
-): '/review' | null {
-	if (!isConfinedApprover(workspace)) return null;
-	if (pathname === '/calendar' || pathname.startsWith('/calendar/')) return '/review';
+): '/review' | '/publications' | null {
+	if (!workspace || !isConfinedApprover(workspace)) return null;
+	const start = reviewStart(workspace);
+	if (pathname === '/calendar' || pathname.startsWith('/calendar/')) return start;
 	if (isAppRouteInFamily(pathname, 'settings')) {
-		return settingsTab && isSettingsTabAvailable(workspace, settingsTab) ? null : '/review';
+		return settingsTab && isSettingsTabAvailable(workspace, settingsTab) ? null : start;
 	}
 	const allowed = primaryNavigation.some(
 		(item) =>
@@ -460,15 +477,20 @@ export function confinedApproverRedirect(
 		(Object.keys(appRouteFamilies) as AppRouteFamily[]).some(
 			(family) => family !== 'communications' && isAppRouteInFamily(pathname, family)
 		);
-	return blocked ? '/review' : null;
+	return blocked ? start : null;
 }
 
 /** Where opening the app lands when the composer is not requested. */
 export function appEntryPath(
-	workspace: { role: string } | null | undefined,
+	workspace:
+		| ({ role: string; review_only_access?: boolean } & DeploymentFeatures)
+		| null
+		| undefined,
 	mode: InterfaceMode = 'full'
 ): '/review' | '/publications' | '/home' {
-	if (workspace?.role === 'approver') return '/review';
+	if (workspace?.role === 'approver' && workspace.client_reviews_enabled) return '/review';
+	// Home is not one of the pages a client who only reviews can open.
+	if (workspace?.review_only_access) return reviewStart(workspace);
 	return mode === 'simple' ? homeNavigation.href : '/publications';
 }
 

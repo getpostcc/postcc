@@ -3,7 +3,9 @@ package platform
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -560,7 +562,14 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 		return PublishResult{}, err
 	}
 
-	body, err := json.Marshal(discordBotMessagePayload(req, content, media, embeds, mentions))
+	payload := discordBotMessagePayload(req, content, media, embeds, mentions)
+	retryFor := discordRetryWindowLeft(req, time.Now())
+	if retryFor > 0 {
+		// Discord answers with the first message when it sees the nonce again.
+		payload["nonce"] = discordNonce(req.IdempotencyKey)
+		payload["enforce_nonce"] = true
+	}
+	body, err := json.Marshal(payload)
 	if err != nil {
 		return PublishResult{}, fmt.Errorf("encoding discord bot message: %w", err)
 	}
@@ -568,6 +577,10 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 		SubmissionState: PublishSubmissionUnknown,
 		ProviderState:   "execute_bot_message",
 		RetrySafety:     PublishRetryNever,
+	}
+	if retryFor > 0 {
+		prepared.RetrySafety = PublishRetryIdempotent
+		prepared.IdempotencyTTL = retryFor
 	}
 	if err := req.BeginWrite(prepared); err != nil {
 		return PublishResult{}, err
@@ -581,6 +594,23 @@ func (d *DiscordBotAdapter) publish(ctx context.Context, guildID string, req *Pu
 		return result, err
 	}
 	return result, nil
+}
+
+// discordRetryWindow stays inside the "past few minutes" for which Discord
+// remembers a nonce. Every retry is counted from the first attempt.
+const discordRetryWindow = 2 * time.Minute
+
+func discordRetryWindowLeft(req *PublishRequest, now time.Time) time.Duration {
+	if req.IdempotencyKey == "" || req.OperationStartedAt.IsZero() {
+		return 0
+	}
+	return max(0, req.OperationStartedAt.Add(discordRetryWindow).Sub(now))
+}
+
+// discordNonce shortens the operation key to the 25 characters Discord takes.
+func discordNonce(key string) string {
+	digest := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(digest[:])[:25]
 }
 
 func discordBotMessagePayload(req *PublishRequest, content string, media []UploadMediaRequest, embeds []discordEmbed, mentions discordMentionAllowance) map[string]any {

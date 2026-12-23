@@ -1,5 +1,6 @@
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
+import { PRODUCT_NAME } from '@openpost/query-catalog';
 
 export type ImageCaptionResult = components['schemas']['GenerateMediaAltTextOutputBody'];
 
@@ -41,7 +42,7 @@ export async function generateImageAltText(
 		return null;
 	}
 	if (error || !data) {
-		throw new Error(error?.detail ?? 'OpenPost could not generate image alt text.');
+		throw new Error(error?.detail ?? `${PRODUCT_NAME} could not generate image alt text.`);
 	}
 	return data;
 }

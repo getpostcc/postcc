@@ -20,6 +20,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { onDestroy } from 'svelte';
@@ -387,7 +388,9 @@
 				themeIconRole="link"
 				title={m.links_connect_domain()}
 				description={!library.cname
-					? m.links_domain_unavailable()
+					? isHostedEdition()
+						? m.links_domain_not_offered()
+						: m.links_domain_unavailable()
 					: library.can_administer
 						? m.links_connect_domain_body()
 						: m.links_domain_admin_only()}

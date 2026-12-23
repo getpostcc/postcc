@@ -3,6 +3,7 @@
 	import * as Command from '@openpost/ui/components/command';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatShortcut } from '#lib/shortcuts.ts';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { createAppCommandProvider } from './app-commands';
@@ -23,12 +24,14 @@
 	let { shellDialogs, isInstanceAdmin, showHostedBilling }: Props = $props();
 
 	const unsavedChanges = getOptionalUnsavedChanges();
+	const aiWriting = createAIAvailability();
 	const appCommands = createAppCommandProvider({
 		shellDialogs: () => shellDialogs,
 		isInstanceAdmin: () => isInstanceAdmin,
 		// The edition does not change while the app runs.
 		// svelte-ignore state_referenced_locally
 		showHostedBilling,
+		aiWriting: () => aiWriting.available,
 		unsavedChanges
 	});
 	$effect(() => registerCommandProvider('app', appCommands));

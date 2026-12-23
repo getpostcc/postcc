@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type Page } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 
 // Cold downloads and network failures must reach the network, not a service worker.
 test.use({ serviceWorkers: "block" });
@@ -16,6 +16,130 @@ async function downloadedScriptBytes(page: Page): Promise<number> {
       .reduce((total, entry) => total + entry.decodedBodySize, 0),
   );
 }
+
+/** Files the page asked the server for, with the document itself. */
+async function downloadedFiles(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      performance.getEntriesByType("navigation").length +
+      performance.getEntriesByType("resource").length,
+  );
+}
+
+/** Text that only the publish page's own script holds, whatever that file is called. */
+const COMPOSER_SCRIPT = "simple-composer-sheet";
+
+/** Settles when the publish page's script has arrived. */
+function composerDownload(page: Page) {
+  return page.waitForResponse(
+    async (response) =>
+      new URL(response.url()).pathname.endsWith(".js") &&
+      (await response.text()).includes(COMPOSER_SCRIPT),
+  );
+}
+
+async function signInToNewWorkspace(page: Page, request: APIRequestContext, name: string) {
+  const { token } = await registerUser(request, `${name}-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, name);
+  await authenticatePage(page, token, { interfaceMode: "simple" });
+  return { token, workspace };
+}
+
+test("a visitor's home page leaves the publish page on the server", async ({ page }) => {
+  const scripts: Array<Promise<string>> = [];
+  page.on("response", (response) => {
+    if (new URL(response.url()).pathname.endsWith(".js")) scripts.push(response.text());
+  });
+  await page.goto("/");
+  await expect(page.locator('a[href="/login"]').first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const bodies = await Promise.all(scripts);
+  expect(bodies.length).toBeGreaterThan(0);
+  expect(bodies.filter((body) => body.includes(COMPOSER_SCRIPT))).toHaveLength(0);
+});
+
+test("the publish page and a saved draft each open with at most 150 files", async ({
+  page,
+  request,
+}) => {
+  const { token, workspace } = await signInToNewWorkspace(page, request, "publish-page-files");
+  const draft = await createPublication(request, token, workspace.id, "Saved for later");
+  for (const address of ["/", `/publications/${draft.id}`]) {
+    await page.goto(address);
+    await expect(page.getByTestId("simple-composer-sheet")).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const files = await downloadedFiles(page);
+    expect(files, address).toBeGreaterThan(20);
+    expect(files, address).toBeLessThanOrEqual(150);
+  }
+});
+
+test("New post opens from Home with files Home already fetched", async ({ page, request }) => {
+  await signInToNewWorkspace(page, request, "publish-page-ready");
+  const fetched = composerDownload(page);
+  await page.goto("/home");
+  await expect(page.getByTestId("home-workbench")).toBeVisible();
+  await fetched;
+  await page.waitForLoadState("networkidle");
+  const late: string[] = [];
+  await page.route("**/*.js", (route) => {
+    late.push(route.request().url());
+    return route.abort("failed");
+  });
+  await page.getByTestId("sidebar-new-post").click();
+  await expect(page.getByTestId("simple-composer-sheet")).toBeVisible();
+  expect(late).toEqual([]);
+});
+
+test("the publish page shows its frame while its files are on their way", async ({
+  page,
+  request,
+}) => {
+  await signInToNewWorkspace(page, request, "publish-page-frame");
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_app/immutable/**/*.js", async (route) => {
+    const response = await route.fetch();
+    if ((await response.text()).includes(COMPOSER_SCRIPT)) await held;
+    await route.fulfill({ response });
+  });
+  await page.goto("/");
+  const frame = page.getByTestId("composer-frame");
+  await expect(frame).toBeVisible();
+  await expect(frame).toContainText("New post");
+  await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
+  release();
+  await expect(page.getByTestId("simple-composer-sheet")).toBeVisible();
+  await expect(frame).toHaveCount(0);
+});
+
+test("a release that removed a dialog's files does not cost the post being written", async ({
+  page,
+  request,
+}) => {
+  await signInToNewWorkspace(page, request, "publish-page-release");
+  await page.goto("/");
+  const editor = page.getByTestId("simple-composer-sheet").locator('[contenteditable="true"]');
+  await editor.first().fill("Half a thought");
+  await page.waitForLoadState("networkidle");
+  // The files of parts that were never opened are gone from the server.
+  await page.route("**/*.js", (route) => route.fulfill({ status: 404, body: "" }));
+  let reloads = 0;
+  page.on("load", () => (reloads += 1));
+  await page.getByTestId("simple-composer-add-media").click();
+  await expect(page.getByText("This part of the page could not load.")).toBeVisible();
+  // Nothing reloads under the writer's hands, also after the moment it takes elsewhere.
+  await page.waitForTimeout(1_000);
+  expect(reloads).toBe(0);
+  await expect(editor.first()).toContainText("Half a thought");
+
+  await page.unroute("**/*.js");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page).toHaveURL(/\/publications\/[^/]+$/);
+  await expect(editor.first()).toContainText("Half a thought");
+  await page.getByTestId("simple-composer-add-media").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
 
 test("Appearance does not download every settings panel", async ({ page, request }) => {
   const { token } = await registerUser(request, `settings-budget-${randomUUID()}@example.com`);

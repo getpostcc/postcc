@@ -5,6 +5,10 @@ import './lib/browser-capabilities';
 import '@webgpu/types';
 
 declare global {
+	interface Window {
+		/** Set by app.html: recovers when one of the app's first scripts fails to load. */
+		appEntryRecovery: (event: PromiseRejectionEvent) => void;
+	}
 	namespace App {
 		// interface Error {}
 		// interface Locals {}

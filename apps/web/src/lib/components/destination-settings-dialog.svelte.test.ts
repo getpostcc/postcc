@@ -2,7 +2,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import type { SocialAccount } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
+import { queryClient } from '#lib/query/client.ts';
+import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 import DestinationSettingsDialog from './destination-settings-dialog.svelte';
+
+/** What the server answers about its AI, so no request is needed. */
+function serverWritesWithAI(available: boolean) {
+	queryClient.setQueryData(publicationBuilderConfigQuery().queryKey, {
+		available,
+		decisions_available: available,
+		image_captions_available: available
+	});
+}
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 
@@ -713,6 +724,7 @@ it('counts the store link YouTube receives after the description', async () => {
 });
 
 it('edits and adds other-language versions as one stored setting', async () => {
+	serverWritesWithAI(false);
 	const onChange = vi.fn();
 	const stored = [{ language: 'zh-Hans', title: '旧标题' }];
 	const screen = await render(DestinationSettingsDialog, {
@@ -734,6 +746,7 @@ it('edits and adds other-language versions as one stored setting', async () => {
 
 	await expect.element(screen.getByTestId('localization-entry')).toBeVisible();
 	expect(document.querySelectorAll('[data-testid="localization-entry"]')).toHaveLength(1);
+	expect(document.body.textContent).not.toContain('Fill in with AI translation');
 	await screen.getByRole('textbox', { name: 'Title' }).fill('新标题');
 	expect(onChange).toHaveBeenLastCalledWith(
 		'localizations',
@@ -749,6 +762,7 @@ it('edits and adds other-language versions as one stored setting', async () => {
 });
 
 it('fills a language version with a translation of the main title and description', async () => {
+	serverWritesWithAI(true);
 	const onChange = vi.fn();
 	const requests: unknown[] = [];
 	const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {

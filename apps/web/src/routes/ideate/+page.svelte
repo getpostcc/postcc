@@ -6,12 +6,14 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { ideate } from '#lib/post-builder/ideate.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 
+	const aiWriting = createAIAvailability();
 	const workspaceId = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 
 	const buildId = $derived(page.url.searchParams.get('build') || undefined);
@@ -51,8 +53,10 @@
 		{#if buildId}<Button variant="outline" size="sm" href={resolveAppPath('/ideate')}
 				>{m.scratchpad_back()}</Button
 			>
-		{:else}<Button variant="outline" size="sm" href={resolveAppPath('/voice-profiles')}
-				>{m.ideate_voice_profiles()}</Button
+		{:else if aiWriting.available}<Button
+				variant="outline"
+				size="sm"
+				href={resolveAppPath('/voice-profiles')}>{m.ideate_voice_profiles()}</Button
 			>{/if}
 	{/snippet}
 	{#if buildId}

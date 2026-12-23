@@ -9,6 +9,7 @@ import {
   registerUser,
   openComposerPlatformSettings,
   createPublication,
+  setDeploymentAI,
 } from "./helpers";
 import { readFile } from "node:fs/promises";
 import { type components } from "@openpost/api-contract";
@@ -419,6 +420,8 @@ test.describe("alt text failure", () => {
       renditions: [{ social_account_id: accountID }],
     });
     let captionAttempts = 0;
+    // The test server describes no images; one that does is what can fail here.
+    await setDeploymentAI(page, true);
     await page.route("**/api/v1/media/*/alt-text/generate", (route) => {
       captionAttempts += 1;
       if (captionAttempts === 1) {

@@ -6,7 +6,9 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/posttext"
 	"github.com/stretchr/testify/require"
@@ -201,4 +203,35 @@ func TestDiscordBotChecksCombinedMentionLimitBeforeWrite(t *testing.T) {
 	var providerErr *HTTPError
 	require.ErrorAs(t, err, &providerErr)
 	require.Equal(t, "discord_mentions_limit", providerErr.Code)
+}
+
+func TestDiscordBotMessageCarriesOneNonceWhileDiscordRemembersIt(t *testing.T) {
+	original := httpClient
+	t.Cleanup(func() { httpClient = original })
+	var sent map[string]any
+	httpClient = &http.Client{Transport: discordMentionTestTransport(t, discordTestSendPermissions, func(payload map[string]any) { sent = payload })}
+	publish := func(startedAgo time.Duration) (map[string]any, PublishResult) {
+		var fence PublishResult
+		req := &PublishRequest{
+			Content: "Hello", Settings: map[string]any{"channel_id": "channel-1"},
+			IdempotencyKey: "pw_" + strings.Repeat("0", 32), OperationStartedAt: time.Now().Add(-startedAgo),
+		}
+		req.SetWriteFence(func(result PublishResult) error { fence = result; return nil }, func(PublishResult) error { return nil })
+		_, err := NewDiscordBotAdapter("app", "secret", "bot-token", "https://openpost.test/callback").Publish(t.Context(), "ignored", "100", req)
+		require.NoError(t, err)
+		return sent, fence
+	}
+
+	first, fence := publish(0)
+	require.Equal(t, true, first["enforce_nonce"])
+	require.Len(t, first["nonce"], 25)
+	require.Equal(t, PublishRetryIdempotent, fence.RetrySafety)
+	require.LessOrEqual(t, fence.IdempotencyTTL, discordRetryWindow)
+
+	second, _ := publish(30 * time.Second)
+	require.Equal(t, first["nonce"], second["nonce"])
+
+	late, fence := publish(discordRetryWindow)
+	require.NotContains(t, late, "nonce")
+	require.Equal(t, PublishRetryNever, fence.RetrySafety)
 }

@@ -17,6 +17,7 @@ import {
 	WORKSPACE_SCHEMA_VERSION
 } from '@openpost/editor-shared/workspace';
 import { exists, writeBlob, writeJsonAtomic } from '@openpost/editor-shared/workspace';
+import { PRODUCT_NAME } from '@openpost/query-catalog';
 
 const logger = createLogger('WorkspaceBootstrap');
 
@@ -25,7 +26,7 @@ export type WorkspaceMarker = {
 	createdAt: number;
 };
 
-const README_TEMPLATE = `# OpenPost Video Editor workspace
+const README_TEMPLATE = `# ${PRODUCT_NAME} video editor workspace
 
 This folder holds your video editing projects. Everything here stays on your
 machine — nothing is uploaded.

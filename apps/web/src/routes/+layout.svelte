@@ -14,7 +14,6 @@
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { markHealthyNavigation } from '../hooks.client';
 	import { captureClientException, captureTelemetryPageView } from '@openpost/telemetry';
-	import { resolve } from '$app/paths';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { page } from '$app/state';
 	import LanguageSwitcher from '#lib/components/language-switcher.svelte';
@@ -23,6 +22,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import RootSignIn from './_components/RootSignIn.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { provideUiMessages } from '@openpost/ui/messages';
 	import { onboardingPathForPlan, paddleTransactionIDFromSearchParams } from '#lib/billing.ts';
@@ -241,8 +241,12 @@
 	>(null);
 	let shellLoadFailed = $state(false);
 	let shellLoadRequested = false;
+	// A device that remembers a team belongs to somebody who is most likely still signed in, so the
+	// frame of the app loads while the session is checked, not after it.
+	const remembersTeam = Boolean(workspaceCtx.preferredWorkspaceID());
 	$effect(() => {
-		if (!authState.isAuthenticated || isStandaloneRoute || shellLoadRequested) return;
+		if (!authState.isAuthenticated && !remembersTeam) return;
+		if (isStandaloneRoute || shellLoadRequested) return;
 		shellLoadRequested = true;
 		void import('#lib/components/workspace-shell.svelte')
 			.then((module) => {
@@ -797,13 +801,7 @@
 						description={m.landing_tagline()}
 						logoHref="/"
 					>
-						<div class="grid gap-2 sm:grid-cols-2">
-							<Button href={resolve('login')} class="min-h-11 w-full">{m.common_sign_in()}</Button>
-
-							<Button href={resolve('register')} variant="outline" class="min-h-11 w-full"
-								>{m.common_create_account()}</Button
-							>
-						</div>
+						<RootSignIn />
 					</StandaloneShell>
 				{:else}
 					{@render children()}

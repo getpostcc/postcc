@@ -4,6 +4,7 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import { Label } from '@openpost/ui/components/label';
 	import * as Select from '@openpost/ui/components/select';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
@@ -19,6 +20,10 @@
 	}
 
 	let { rule = $bindable(), idPrefix, disabled = false, onChange }: Props = $props();
+
+	const aiWriting = createAIAvailability();
+	// A rule that already asks for the check keeps the switch, to turn it off.
+	const freshnessOffered = $derived(aiWriting.decisions || Boolean(rule.check_freshness));
 
 	const delayOptions = [
 		{ value: 0, label: m.repost_delay_immediately() },
@@ -160,25 +165,27 @@
 		<ThemeIcon role="add" class="size-4" />
 		{m.repost_add_stage()}
 	</Button>
-	<label class="flex min-h-11 items-start gap-3 text-sm">
-		<Checkbox
-			class="mt-0.5"
-			{disabled}
-			checked={rule.check_freshness ?? false}
-			aria-labelledby={`${idPrefix}-freshness`}
-			aria-describedby={`${idPrefix}-freshness-hint`}
-			onCheckedChange={(checked) => {
-				rule.check_freshness = checked;
-				onChange?.();
-			}}
-		/>
-		<span class="min-w-0">
-			<span id={`${idPrefix}-freshness`} class="block font-medium"
-				>{m.repost_check_freshness()}</span
-			>
-			<span id={`${idPrefix}-freshness-hint`} class="mt-1 block text-xs text-muted-foreground"
-				>{m.repost_check_freshness_hint()}</span
-			>
-		</span>
-	</label>
+	{#if freshnessOffered}
+		<label class="flex min-h-11 items-start gap-3 text-sm">
+			<Checkbox
+				class="mt-0.5"
+				{disabled}
+				checked={rule.check_freshness ?? false}
+				aria-labelledby={`${idPrefix}-freshness`}
+				aria-describedby={`${idPrefix}-freshness-hint`}
+				onCheckedChange={(checked) => {
+					rule.check_freshness = checked;
+					onChange?.();
+				}}
+			/>
+			<span class="min-w-0">
+				<span id={`${idPrefix}-freshness`} class="block font-medium"
+					>{m.repost_check_freshness()}</span
+				>
+				<span id={`${idPrefix}-freshness-hint`} class="mt-1 block text-xs text-muted-foreground"
+					>{m.repost_check_freshness_hint()}</span
+				>
+			</span>
+		</label>
+	{/if}
 </fieldset>

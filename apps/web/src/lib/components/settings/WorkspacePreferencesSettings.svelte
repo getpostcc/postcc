@@ -291,12 +291,14 @@
 			</div>
 		</section>
 
-		<section id="link-domains" class="flex scroll-mt-24 items-center justify-between gap-3">
-			<SectionHeader title={m.links_domains()} />
-			<Button variant="outline" size="sm" href={resolveAppPath('/analytics/links?domains')}>
-				{m.links_manage()}
-			</Button>
-		</section>
+		{#if workspaceCtx.currentWorkspace?.short_links_enabled}
+			<section id="link-domains" class="flex scroll-mt-24 items-center justify-between gap-3">
+				<SectionHeader title={m.links_domains()} />
+				<Button variant="outline" size="sm" href={resolveAppPath('/analytics/links?domains')}>
+					{m.links_manage()}
+				</Button>
+			</section>
+		{/if}
 
 		{#if isAdmin && (workspaceCtx.currentWorkspace?.client_reviews_enabled || workspaceCtx.savedSettings.require_client_review || workspaceCtx.savedSettings.approver_review_only)}
 			<section id="client-review" class="scroll-mt-24 space-y-4">

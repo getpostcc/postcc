@@ -10,6 +10,7 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { imageEditorQueryAPI, type WebImageEditorQueryData } from '#lib/query/image-editor.ts';
 	import { screenshotTemplateAPI } from '#lib/query/screenshot-templates.ts';
@@ -93,6 +94,7 @@
 			.slice(0, RECENT_LIMIT);
 	});
 
+	const aiWriting = createAIAvailability();
 	const createTools = $derived<StudioTool[]>([
 		{
 			href: '/image-editor',
@@ -121,11 +123,16 @@
 			icon: 'layout',
 			title: m.common_templates()
 		},
-		{
-			href: '/voice-profiles',
-			icon: 'user',
-			title: m.ideate_voice_profiles()
-		},
+		// A voice profile is what the AI writes in.
+		...(aiWriting.available
+			? [
+					{
+						href: '/voice-profiles',
+						icon: 'user',
+						title: m.ideate_voice_profiles()
+					} satisfies StudioTool
+				]
+			: []),
 		{
 			href: '/prompts',
 			icon: 'idea',

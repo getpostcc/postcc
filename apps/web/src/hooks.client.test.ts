@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handleError, initializeClientErrors } from './hooks.client';
+import { keepPage } from './lib/keep-page';
 
 const capturedExceptions = vi.fn();
 
@@ -136,5 +137,38 @@ describe('client error initialization', () => {
 		await Promise.resolve();
 		expect(fetchMock).not.toHaveBeenCalled();
 		expect(runtime.setTimeout).not.toHaveBeenCalled();
+	});
+
+	it('refuses automatic reloads while a page asked to stay', async () => {
+		const runtime = testRuntime();
+		vi.stubGlobal('window', runtime);
+		vi.stubGlobal('navigator', { onLine: true });
+		vi.stubGlobal('sessionStorage', {
+			getItem: vi.fn(() => null),
+			setItem: vi.fn(),
+			removeItem: vi.fn()
+		});
+		const fetchMock = vi.fn(async () => ({ status: 404 }));
+		vi.stubGlobal('fetch', fetchMock);
+		const failure = {
+			kind: 'unknown',
+			error: new Error(
+				'Failed to fetch dynamically imported module: /_app/immutable/chunks/dialog.js'
+			)
+		};
+
+		const letGo = keepPage();
+		initializeClientErrors(installTestErrorCapture);
+		// SAFETY: handleError only reads kind and error; the navigation event is unused here.
+		handleError(failure as Parameters<typeof handleError>[0]);
+		await Promise.resolve();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(runtime.setTimeout).not.toHaveBeenCalled();
+
+		letGo();
+		initializeClientErrors(installTestErrorCapture);
+		// SAFETY: as above.
+		handleError(failure as Parameters<typeof handleError>[0]);
+		await vi.waitFor(() => expect(runtime.setTimeout).toHaveBeenCalledOnce());
 	});
 });

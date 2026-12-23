@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { z } from 'zod';
-	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview';
+	import { createPreviewModel, normalizePreviewPlatform } from '@openpost/social-preview/model';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import * as Sheet from '@openpost/ui/components/sheet';
-	import { recipes } from './recipes';
-	import { actionCatalog, sources, sourceLabel } from './catalog';
+	import { recipes, recipeSteps } from './recipes';
+	import { actionCatalog, sources, sourceLabel, stepOffered, type StepServices } from './catalog';
 	import NodeIcon from './node-icon.svelte';
 	import type { Step, Source } from './api';
 	import { Input } from '@openpost/ui/components/input';
@@ -11,12 +11,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	let {
 		sourceKind,
+		services,
 		onrecipe,
 		onadd,
 		onsource,
 		onclose
 	}: {
 		sourceKind: Source['kind'];
+		services: StepServices;
 		onrecipe: (id: string) => void;
 		onadd: (kind: Step['kind']) => void;
 		onsource: (kind: Source['kind']) => void;
@@ -31,7 +33,9 @@
 		{ id: 'recipes', label: m.workflows_recipes() },
 		{ id: 'triggers', label: m.workflows_triggers_group() },
 		{ id: 'content', label: m.settings_instance_content() },
-		{ id: 'ai', label: m.workflows_ai_group() },
+		...(services.writing || services.decisions
+			? [{ id: 'ai', label: m.workflows_ai_group() }]
+			: []),
 		{ id: 'flow', label: m.workflows_flow_group() },
 		{ id: 'data', label: m.workflows_data() },
 		{ id: 'tools', label: m.common_tools() }
@@ -62,6 +66,7 @@
 		actionCatalog()
 			.filter(
 				(item) =>
+					stepOffered(item.kind, services) &&
 					(sourceKind === 'comment_received' || !commentKinds.has(item.kind)) &&
 					(group === 'all' || item.category === group) &&
 					`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
@@ -73,8 +78,10 @@
 			)
 	);
 	const recipeEntries = $derived(
-		recipes().filter((item) =>
-			`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
+		recipes().filter(
+			(item) =>
+				recipeSteps(item.id).every((step) => stepOffered(step.kind, services)) &&
+				`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
 		)
 	);
 	// SAFETY: The source catalogue is an exhaustive object literal checked against Source['kind'].

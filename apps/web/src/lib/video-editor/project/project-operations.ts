@@ -93,7 +93,7 @@ const cloudRepositories = new Map<string, CloudVideoProjectRepository<Project>>(
 
 /** One repository per Workspace, so every caller shares its mutation outbox. */
 export function cloudProjectRepository(workspaceId: string): CloudVideoProjectRepository<Project> {
-	if (!workspaceId) throw new Error('Cloud projects need an OpenPost Workspace.');
+	if (!workspaceId) throw new Error('Cloud projects need a Workspace.');
 	let repository = cloudRepositories.get(workspaceId);
 	if (!repository) {
 		repository = new CloudVideoProjectRepository<Project>(workspaceId);

@@ -172,6 +172,59 @@ export async function markHostedEdition(page: Page): Promise<void> {
   });
 }
 
+type DeploymentFeatures = Partial<
+  Pick<
+    components["schemas"]["WorkspaceResponse"],
+    "client_reviews_enabled" | "short_links_enabled" | "paid_plans_enabled"
+  >
+>;
+
+/**
+ * Makes the app read this server as one with, or without, the named parts. The
+ * suites share one server that has client reviews, link domains and an AI key,
+ * and no payment provider.
+ */
+export async function setDeploymentFeatures(page: Page, features: DeploymentFeatures) {
+  await page.route(
+    (url) => ["/api/v1/app/bootstrap", "/api/v1/workspaces"].includes(url.pathname),
+    async (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const response = await route.fetch();
+      if (!response.ok()) return route.fulfill({ response });
+      const body = await response.json();
+      const workspaces = Array.isArray(body) ? body : (body.workspaces ?? body.items);
+      for (const workspace of workspaces) Object.assign(workspace, features);
+      await route.fulfill({ response, json: body });
+    },
+  );
+}
+
+/** Makes the app read this server as one with, or without, any AI provider. */
+export async function setDeploymentAI(page: Page, available: boolean) {
+  const answers: Record<string, unknown> = {
+    "/api/v1/publication-builds/config": {
+      available,
+      decisions_available: available,
+      image_captions_available: available,
+    },
+    "/api/v1/memes/templates": { ai_configured: available },
+    "/api/v1/image-generations/config": { available },
+    "/api/v1/editor-agent/assistant/status": available
+      ? { available: true }
+      : { available: false, reason: "not_configured" },
+  };
+  await page.route(
+    (url) => url.pathname in answers,
+    async (route) => {
+      const response = await route.fetch();
+      const body = response.ok() ? await response.json() : {};
+      Object.assign(body, answers[new URL(route.request().url()).pathname]);
+      if (!available) delete body.model;
+      await route.fulfill({ status: 200, json: body });
+    },
+  );
+}
+
 export async function authenticatePage(
   page: Page,
   token: string,

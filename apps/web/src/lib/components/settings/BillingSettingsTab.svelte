@@ -42,6 +42,7 @@
 	} from '@openpost/query-catalog';
 	import { workspaceAllowanceQuery } from '#lib/query/allowance.ts';
 	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
+	import PaidPlansLater from './PaidPlansLater.svelte';
 	import PlanUsageBars from './PlanUsageBars.svelte';
 	import PlanChangeDialog from './PlanChangeDialog.svelte';
 	import { addOnForPlan } from '@openpost/plan-catalog';
@@ -353,7 +354,13 @@
 	const hasBillingSubscription = $derived(
 		Boolean(billingStatus?.provider && billingStatus.plan_id)
 	);
+	// A plan given by an administrator has no payment, invoices or portal.
+	const hasProviderSubscription = $derived(
+		hasBillingSubscription && billingStatus?.provider === 'paddle'
+	);
 	const billingRecoveryRequired = $derived(requiresBillingRecovery(billingStatus));
+	// Without a payment provider there is no plan to choose or move to.
+	const plansOnSale = $derived(Boolean(workspaceCtx.currentWorkspace?.paid_plans_enabled));
 	const currentPeriod = $derived(billingStatus?.billing_period ?? 'monthly');
 	const shownPeriod = $derived(comparePeriod ?? currentPeriod);
 	// A plan bought through the payment provider is changed on the same subscription.
@@ -407,6 +414,7 @@
 	$effect(() => {
 		if (
 			requestedBillingPlan &&
+			plansOnSale &&
 			workspaceCtx.currentWorkspace &&
 			billingStatus?.can_manage_billing &&
 			handledCheckoutPlan !== requestedBillingPlan &&
@@ -422,7 +430,7 @@
 
 <SectionHeader title={m.settings_billing()} class="mb-4">
 	{#snippet actions()}
-		{#if billingStatus?.can_manage_billing && hasBillingSubscription}
+		{#if billingStatus?.can_manage_billing && hasProviderSubscription}
 			<AsyncActionButton
 				variant="outline"
 				label={m.settings_customer_portal()}
@@ -509,7 +517,7 @@
 						{#if billingStatus.cancel_at_period_end}
 							· {m.settings_billing_cancels_after_period()}
 						{/if}
-					{:else if !hasActiveBillingPlan}
+					{:else if !hasActiveBillingPlan && plansOnSale}
 						{m.settings_start_checkout()}
 					{/if}
 				</p>
@@ -590,56 +598,58 @@
 			</div>
 		{/if}
 
-		<div class="mb-4 rounded-lg border bg-background p-4" data-testid="billing-provider-boundary">
-			<div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-				<h3 class="font-semibold">{m.settings_paddle_manages()}</h3>
-				{#if billingStatus.billing_contact_email}
-					<p class="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-						{m.settings_billing_contact()}: {billingStatus.billing_contact_email}
-					</p>
+		{#if hasProviderSubscription}
+			<div class="mb-4 rounded-lg border bg-background p-4" data-testid="billing-provider-boundary">
+				<div class="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
+					<h3 class="font-semibold">{m.settings_paddle_manages()}</h3>
+					{#if billingStatus.billing_contact_email}
+						<p class="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+							{m.settings_billing_contact()}: {billingStatus.billing_contact_email}
+						</p>
+					{/if}
+				</div>
+				{#if billingStatus.can_manage_billing}
+					<div class="mt-3 flex flex-wrap items-center gap-2">
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => void openBillingPortal('update_payment_method')}
+							disabled={billingPortalBusy}
+						>
+							{m.common_update_payment_method()}
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => void openBillingPortal('invoices')}
+							disabled={billingPortalBusy}
+						>
+							{m.settings_view_invoices_receipts()}
+						</Button>
+						<Button
+							variant="outline"
+							size="sm"
+							onclick={() => void openBillingPortal('billing_details')}
+							disabled={billingPortalBusy}
+						>
+							{m.settings_update_billing_details()}
+						</Button>
+						<Button
+							variant="ghost"
+							size="sm"
+							class="text-destructive hover:text-destructive sm:ms-auto"
+							onclick={() => void openBillingPortal('cancel_subscription')}
+							disabled={billingPortalBusy}
+						>
+							{m.settings_cancel_subscription()}
+						</Button>
+					</div>
+				{:else}
+					<p class="mt-3 text-sm font-medium">{m.settings_billing_owner_action()}</p>
 				{/if}
 			</div>
-			{#if billingStatus.can_manage_billing && hasBillingSubscription}
-				<div class="mt-3 flex flex-wrap items-center gap-2">
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => void openBillingPortal('update_payment_method')}
-						disabled={billingPortalBusy}
-					>
-						{m.common_update_payment_method()}
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => void openBillingPortal('invoices')}
-						disabled={billingPortalBusy}
-					>
-						{m.settings_view_invoices_receipts()}
-					</Button>
-					<Button
-						variant="outline"
-						size="sm"
-						onclick={() => void openBillingPortal('billing_details')}
-						disabled={billingPortalBusy}
-					>
-						{m.settings_update_billing_details()}
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						class="text-destructive hover:text-destructive sm:ms-auto"
-						onclick={() => void openBillingPortal('cancel_subscription')}
-						disabled={billingPortalBusy}
-					>
-						{m.settings_cancel_subscription()}
-					</Button>
-				</div>
-			{:else if hasBillingSubscription}
-				<p class="mt-3 text-sm font-medium">{m.settings_billing_owner_action()}</p>
-			{/if}
-		</div>
-	{:else}
+		{/if}
+	{:else if plansOnSale}
 		<InlineNotice tone="info" message={m.settings_start_checkout()} class="mb-4" />
 	{/if}
 
@@ -746,94 +756,102 @@
 	{/if}
 {/if}
 
-<Disclosure
-	class="border-t pt-4"
-	open={!hasActiveBillingPlan}
-	summary={hasActiveBillingPlan ? m.settings_compare_plan() : m.settings_choose_plan()}
->
-	<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-		<p class="min-w-0 text-sm text-muted-foreground">
-			{m.settings_plan_price_estimate_note()}
-		</p>
-		<div class="flex rounded-lg bg-muted p-1" role="group" aria-label={m.checkout_billing_period()}>
-			{#each ['monthly', 'annual'] as const as option (option)}
-				<Button
-					type="button"
-					variant={shownPeriod === option ? 'default' : 'ghost'}
-					size="sm"
-					class="min-h-11 md:min-h-8"
-					aria-pressed={shownPeriod === option}
-					onclick={() => (comparePeriod = option)}
+{#if plansOnSale}
+	<Disclosure
+		class="border-t pt-4"
+		open={!hasActiveBillingPlan}
+		summary={hasActiveBillingPlan ? m.settings_compare_plan() : m.settings_choose_plan()}
+	>
+		<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+			<p class="min-w-0 text-sm text-muted-foreground">
+				{m.settings_plan_price_estimate_note()}
+			</p>
+			<div
+				class="flex rounded-lg bg-muted p-1"
+				role="group"
+				aria-label={m.checkout_billing_period()}
+			>
+				{#each ['monthly', 'annual'] as const as option (option)}
+					<Button
+						type="button"
+						variant={shownPeriod === option ? 'default' : 'ghost'}
+						size="sm"
+						class="min-h-11 md:min-h-8"
+						aria-pressed={shownPeriod === option}
+						onclick={() => (comparePeriod = option)}
+					>
+						{option === 'annual' ? m.checkout_annual() : m.checkout_monthly()}
+					</Button>
+				{/each}
+			</div>
+		</div>
+		<div class="mt-3 grid gap-3 lg:grid-cols-3" data-testid="billing-plan-cards">
+			{#each billingPlans as plan (plan.id)}
+				{@const isCurrent =
+					hasActiveBillingPlan &&
+					billingStatus?.plan_id === plan.id &&
+					(!canChangePlan || shownPeriod === currentPeriod)}
+				{@const checkoutLabel = isCurrent
+					? m.settings_current_plan()
+					: canChangePlan
+						? m.plan_change_switch({ plan: plan.name })
+						: hasActiveBillingPlan
+							? m.settings_use_portal()
+							: m.settings_choose_named_plan({ plan: plan.name })}
+				<article
+					class={`flex flex-col rounded-lg border p-4 ${isCurrent ? 'border-primary bg-primary/5 shadow-sm' : 'bg-background'}`}
+					data-plan={plan.id}
 				>
-					{option === 'annual' ? m.checkout_annual() : m.checkout_monthly()}
-				</Button>
+					<div class="mb-3 flex items-start justify-between gap-3">
+						<div>
+							<h3 class="font-semibold">{plan.name}</h3>
+							<p class="text-sm text-muted-foreground">{plan.description}</p>
+						</div>
+						<div class="text-end">
+							<div class="text-xl font-semibold">
+								{formatPlanPrice(
+									shownPeriod === 'annual' ? plan.annualPriceUSD / 12 : plan.monthlyPriceUSD
+								)}
+							</div>
+							<div class="text-xs text-muted-foreground">
+								{m.settings_price_per_month()}
+							</div>
+						</div>
+					</div>
+					{#if shownPeriod === 'annual'}
+						<p class="mb-3 text-xs text-muted-foreground">
+							{m.plan_upgrade_yearly({
+								amount: formatPlanPrice(plan.annualPriceUSD),
+								percent: Math.round((1 - plan.annualPriceUSD / (plan.monthlyPriceUSD * 12)) * 100)
+							})}
+						</p>
+					{/if}
+					<p class="mb-3 text-sm">{plan.workspaceLabel}</p>
+					<ul class="mb-4 space-y-1 text-sm text-muted-foreground">
+						{#each plan.limits as limit (limit)}
+							<li>{limit}</li>
+						{/each}
+					</ul>
+					<AsyncActionButton
+						class="mt-auto w-full"
+						variant={isCurrent ? 'outline' : 'default'}
+						label={checkoutLabel}
+						pendingLabel={checkoutLabel}
+						state={billingBusyPlan === plan.id ? 'pending' : 'idle'}
+						disabled={Boolean(billingBusyPlan) ||
+							isCurrent ||
+							(hasActiveBillingPlan && !canChangePlan) ||
+							billingRecoveryRequired ||
+							Boolean(billingStatus && !billingStatus.can_manage_billing)}
+						onclick={() => choosePlan(plan.id)}
+					/>
+				</article>
 			{/each}
 		</div>
-	</div>
-	<div class="mt-3 grid gap-3 lg:grid-cols-3" data-testid="billing-plan-cards">
-		{#each billingPlans as plan (plan.id)}
-			{@const isCurrent =
-				hasActiveBillingPlan &&
-				billingStatus?.plan_id === plan.id &&
-				(!canChangePlan || shownPeriod === currentPeriod)}
-			{@const checkoutLabel = isCurrent
-				? m.settings_current_plan()
-				: canChangePlan
-					? m.plan_change_switch({ plan: plan.name })
-					: hasActiveBillingPlan
-						? m.settings_use_portal()
-						: m.settings_choose_named_plan({ plan: plan.name })}
-			<article
-				class={`flex flex-col rounded-lg border p-4 ${isCurrent ? 'border-primary bg-primary/5 shadow-sm' : 'bg-background'}`}
-				data-plan={plan.id}
-			>
-				<div class="mb-3 flex items-start justify-between gap-3">
-					<div>
-						<h3 class="font-semibold">{plan.name}</h3>
-						<p class="text-sm text-muted-foreground">{plan.description}</p>
-					</div>
-					<div class="text-end">
-						<div class="text-xl font-semibold">
-							{formatPlanPrice(
-								shownPeriod === 'annual' ? plan.annualPriceUSD / 12 : plan.monthlyPriceUSD
-							)}
-						</div>
-						<div class="text-xs text-muted-foreground">
-							{m.settings_price_per_month()}
-						</div>
-					</div>
-				</div>
-				{#if shownPeriod === 'annual'}
-					<p class="mb-3 text-xs text-muted-foreground">
-						{m.plan_upgrade_yearly({
-							amount: formatPlanPrice(plan.annualPriceUSD),
-							percent: Math.round((1 - plan.annualPriceUSD / (plan.monthlyPriceUSD * 12)) * 100)
-						})}
-					</p>
-				{/if}
-				<p class="mb-3 text-sm">{plan.workspaceLabel}</p>
-				<ul class="mb-4 space-y-1 text-sm text-muted-foreground">
-					{#each plan.limits as limit (limit)}
-						<li>{limit}</li>
-					{/each}
-				</ul>
-				<AsyncActionButton
-					class="mt-auto w-full"
-					variant={isCurrent ? 'outline' : 'default'}
-					label={checkoutLabel}
-					pendingLabel={checkoutLabel}
-					state={billingBusyPlan === plan.id ? 'pending' : 'idle'}
-					disabled={Boolean(billingBusyPlan) ||
-						isCurrent ||
-						(hasActiveBillingPlan && !canChangePlan) ||
-						billingRecoveryRequired ||
-						Boolean(billingStatus && !billingStatus.can_manage_billing)}
-					onclick={() => choosePlan(plan.id)}
-				/>
-			</article>
-		{/each}
-	</div>
-</Disclosure>
+	</Disclosure>
+{:else}
+	<PaidPlansLater />
+{/if}
 
 {#if addOn && canChangePlan && addOnValid && billingStatus?.plan_id}
 	<PlanChangeDialog

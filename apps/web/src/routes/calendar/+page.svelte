@@ -78,6 +78,7 @@
 	import { formatSocialAccountName, getPlatformKey } from '#lib/utils.ts';
 	import { workspaceColor } from '#lib/workspace-color.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { postingPlansQueryOptions } from '@openpost/query-catalog';
 	import { openPlanSlots, slotClock, type PlanSlot } from '#lib/calendar-plan-slots.ts';
@@ -1248,7 +1249,8 @@
 					}
 				});
 				if (!settleQueryMutationSession(view.session, response)) return;
-				if (error) throw new Error(error.detail || m.calendar_reschedule_failed());
+				if (error)
+					throw new Error(serverText(error.detail ?? '') || m.calendar_reschedule_failed());
 				const reconciled = await reconcileQueryMutation(queryClient, view.session, {
 					reconcile: () => {
 						if (data) seedPublicationDetail(queryClient, data, view.workspaceID);

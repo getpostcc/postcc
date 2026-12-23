@@ -231,6 +231,23 @@ func (s *Service) BrowserCheckoutConfig() (BrowserCheckoutConfig, error) {
 	return BrowserCheckoutConfig{ClientToken: clientToken, Environment: environment}, nil
 }
 
+// CheckoutAvailable reports whether the payment provider is set up far enough
+// for somebody to buy a plan. It asks the provider nothing.
+func (s *Service) CheckoutAvailable() bool {
+	if s == nil || strings.TrimSpace(s.paddle.APIKey) == "" {
+		return false
+	}
+	if _, err := s.BrowserCheckoutConfig(); err != nil {
+		return false
+	}
+	for _, plan := range s.paddle.Plans {
+		if plan.PaddlePriceIDs.Monthly != "" || plan.PaddlePriceIDs.Annual != "" {
+			return true
+		}
+	}
+	return false
+}
+
 type ConfirmFirstWorkspaceInput struct {
 	UserID, CustomerEmail, WorkspaceName, ReturnPath, ConfirmationKey string
 	Choice                                                            PurchaseChoice

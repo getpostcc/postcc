@@ -57,7 +57,6 @@
 		...imageGenerationConfigQuery(actorId),
 		enabled: !guestMode && Boolean(actorId)
 	}));
-	const unavailable = $derived(!guestMode && Boolean(config.data) && !config.data?.available);
 	const history = createQuery(() => ({
 		...imageGenerationHistoryQuery(editor.workspaceID, actorId, editor.id),
 		enabled: open && Boolean(editor.workspaceID && actorId),
@@ -207,32 +206,19 @@
 	}
 </script>
 
-<IconTooltip label={unavailable ? m.image_ai_unconfigured() : m.image_ai_title()}>
+<!-- The editor shows this only where pictures can be made. -->
+<IconTooltip label={m.image_ai_title()}>
 	{#snippet trigger(props)}
-		{#if unavailable}
-			<span {...props} class="inline-flex">
-				<Button
-					variant="ghost"
-					size="sm"
-					disabled
-					class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-					aria-label={`${m.image_ai_title()}: ${m.image_ai_unconfigured()}`}
-				>
-					<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
-				</Button>
-			</span>
-		{:else}
-			<Button
-				{...props}
-				variant={open ? 'secondary' : 'ghost'}
-				size="sm"
-				class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
-				onclick={openStudio}
-				aria-label={m.image_ai_title()}
-			>
-				<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
-			</Button>
-		{/if}
+		<Button
+			{...props}
+			variant={open ? 'secondary' : 'ghost'}
+			size="sm"
+			class="h-8 shrink-0 px-2 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+			onclick={openStudio}
+			aria-label={m.image_ai_title()}
+		>
+			<ThemeIcon role="image-add" /><span class="hidden 2xl:inline">{m.image_ai_title()}</span>
+		</Button>
 	{/snippet}
 </IconTooltip>
 <Sheet.Root bind:open>

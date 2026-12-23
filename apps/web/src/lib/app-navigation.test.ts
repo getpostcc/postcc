@@ -13,30 +13,18 @@ import {
 	type InterfaceMode
 } from './app-navigation.ts';
 
+// Everything a server can be set up with is on, unless a test turns it off.
+const everythingOn = { client_reviews_enabled: true, short_links_enabled: true };
 const admin = {
+	...everythingOn,
 	role: 'admin',
 	can_approve: false,
 	can_edit: true,
 	review_only_access: false
 };
-const editor = {
-	role: 'editor',
-	can_approve: false,
-	can_edit: true,
-	review_only_access: false
-};
-const viewer = {
-	role: 'viewer',
-	can_approve: false,
-	can_edit: false,
-	review_only_access: false
-};
-const approver = {
-	role: 'approver',
-	can_approve: true,
-	can_edit: false,
-	review_only_access: false
-};
+const editor = { ...admin, role: 'editor' };
+const viewer = { ...admin, role: 'viewer', can_edit: false };
+const approver = { ...admin, role: 'approver', can_approve: true, can_edit: false };
 const confinedApprover = { ...approver, review_only_access: true };
 
 function availableIDs(workspace: typeof admin) {
@@ -262,4 +250,43 @@ describe('sidebar groups', () => {
 		// The same tab name elsewhere means nothing.
 		expect(activeIDs('full', '/media', 'members')).toEqual(['media']);
 	});
+});
+
+describe('a server without client reviews or link domains', () => {
+	const off = { client_reviews_enabled: false, short_links_enabled: false };
+
+	function sidebarIDs(workspace: typeof admin) {
+		return sidebarNavigationGroups('full', workspace).flatMap((group) =>
+			group.items.map((item) => item.id)
+		);
+	}
+
+	it('lists Review and Links nowhere', () => {
+		expect(sidebarIDs(approver)).toContain('review');
+		expect(sidebarIDs(admin)).toContain('links');
+		for (const member of [admin, editor, viewer, approver, confinedApprover]) {
+			const workspace = { ...member, ...off };
+			expect(sidebarIDs(workspace)).not.toContain('review');
+			expect(sidebarIDs(workspace)).not.toContain('links');
+			expect(availableIDs(workspace)).not.toContain('review');
+			expect(availableIDs(workspace)).not.toContain('links');
+		}
+	});
+
+	it('reads a server that does not say as one without them', () => {
+		const { client_reviews_enabled: _, short_links_enabled: __, ...silent } = approver;
+		expect(isNavigationItemAvailable(item('review'), silent)).toBe(false);
+		expect(isNavigationItemAvailable(item('links'), silent)).toBe(false);
+	});
+
+	it('takes a client who only reviews to Posts instead of the closed page', () => {
+		const workspace = { ...confinedApprover, ...off };
+		expect(appEntryPath(workspace, 'simple')).toBe('/publications');
+		expect(confinedApproverRedirect(workspace, '/media', null)).toBe('/publications');
+		expect(appEntryPath({ ...approver, ...off }, 'full')).toBe('/publications');
+	});
+
+	function item(id: (typeof primaryNavigation)[number]['id']) {
+		return primaryNavigation.find((candidate) => candidate.id === id)!;
+	}
 });

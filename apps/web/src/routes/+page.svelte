@@ -4,7 +4,9 @@
 	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import ComposeShell from '#lib/components/compose-shell.svelte';
+	import ComposerFrame from '#lib/components/composer-frame.svelte';
+	import PartFailedNotice from '#lib/components/part-failed-notice.svelte';
+	import { loadComposer } from '#lib/composer/load-composer.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { appEntryPath } from '#lib/app-navigation.ts';
@@ -34,16 +36,22 @@
 
 <div class="flex flex-1 flex-col overflow-hidden">
 	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}
-		<ComposeShell
-			onHandoffSelected={() =>
-				showToast(m.accounts_callback_composer_selection_success(), 'success', {
-					// Reloading the accounts reports the same connection again: one message.
-					id: 'account-connected',
-					// The publish button is at the bottom of a phone; leave it free. At the
-					// top it covers the page's title, so it does not stay long.
-					position: 'top-center',
-					duration: 2_000
-				})}
-		/>
+		{#await loadComposer()}
+			<ComposerFrame />
+		{:then { ComposeShell }}
+			<ComposeShell
+				onHandoffSelected={() =>
+					showToast(m.accounts_callback_composer_selection_success(), 'success', {
+						// Reloading the accounts reports the same connection again: one message.
+						id: 'account-connected',
+						// The publish button is at the bottom of a phone; leave it free. At the
+						// top it covers the page's title, so it does not stay long.
+						position: 'top-center',
+						duration: 2_000
+					})}
+			/>
+		{:catch}
+			<PartFailedNotice />
+		{/await}
 	{/if}
 </div>

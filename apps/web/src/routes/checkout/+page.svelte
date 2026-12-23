@@ -26,13 +26,15 @@
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { initializePaddle, type Paddle, type PaddleEventData } from '@paddle/paddle-js';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import {
 		billingCheckoutConfigQueryOptions,
 		OpenPostQueryError,
 		organizationQueryKeys,
-		workspaceSettingsQueryKeys
+		workspaceSettingsQueryKeys,
+		PRODUCT_NAME
 	} from '@openpost/query-catalog';
 	import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billing.ts';
 	import { queryClient } from '#lib/query/client.ts';
@@ -373,15 +375,10 @@
 	}
 
 	// A server without a billing provider answers 501. That is how this server
-	// is set up, not a failure to retry: instance admins learn why, everyone
-	// else goes to their plan, which says that paid plans are not open yet.
+	// is set up, not a failure to retry.
 	function failCheckout(status: number | undefined, message: string) {
 		if (status === 501) {
 			paddle?.Checkout.close();
-			if (!$auth.user?.is_admin) {
-				void goto(resolveAppPath('/settings?tab=billing'), { replaceState: true });
-				return;
-			}
 			checkoutState = 'unavailable';
 			return;
 		}
@@ -491,6 +488,11 @@
 					await goto(resolveAppPath(`${target.pathname}${target.search}`));
 					return;
 				}
+				// The server says beforehand that it cannot take payment, so nothing is asked of it.
+				if (!workspaceCtx.currentWorkspace.paid_plans_enabled) {
+					checkoutState = 'unavailable';
+					return;
+				}
 				if (page.url.searchParams.get('status') === 'success') {
 					void confirmSubscription();
 					return;
@@ -528,7 +530,7 @@
 			<a
 				href={resolveAppPath('/')}
 				class="rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
-				aria-label="OpenPost"
+				aria-label={PRODUCT_NAME}
 			>
 				<Logo width={132} height={30} showText />
 			</a>
@@ -578,7 +580,7 @@
 					</div>
 					<div class="space-y-2" data-testid="checkout-billing-unavailable">
 						<h1 class="text-2xl font-semibold tracking-tight">
-							{m.checkout_billing_unavailable_heading()}
+							{isHostedEdition() ? m.plan_more_paid() : m.checkout_billing_unavailable_heading()}
 						</h1>
 					</div>
 					<Button href={resolveAppPath('/')} size="lg"

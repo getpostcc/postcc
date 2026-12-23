@@ -22,6 +22,7 @@
 	import { appBranding } from '#lib/app-branding.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { accountPublishingReadiness } from '#lib/components/account-publishing-readiness.ts';
+	import { preloadComposerWhenIdle } from '#lib/composer/load-composer.ts';
 	import HomeAllowance from '#lib/components/home/home-allowance.svelte';
 	import HomeAssistant from '#lib/components/home/home-assistant.svelte';
 	import HomeAttention from '#lib/components/home/home-attention.svelte';
@@ -40,6 +41,7 @@
 	import { planPageHref } from '#lib/plan-page.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { starterTaskTitle } from '#lib/starter-task-title.ts';
 	import { recentPosts } from '#lib/analytics/post-performance.ts';
 	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
@@ -93,12 +95,16 @@
 	// The goal, the pause and skipped tasks are the team's; only its admins change them.
 	const canManage = $derived(workspace?.role === 'admin');
 
+	const aiWriting = createAIAvailability();
+
 	function rewardLabel(reward: StarterTask['reward']): string {
 		if (!reward) return '';
 		if (reward.limit_key === 'social_accounts') {
 			return m.home_task_reward_accounts({ amount: reward.amount });
 		}
 		if (reward.limit_key === 'ai_actions_monthly') {
+			// Not a reward anybody can use where the server has no AI.
+			if (!aiWriting.available) return '';
 			return m.home_task_reward_ai({ amount: reward.amount });
 		}
 		if (reward.limit_key === 'team_members') {
@@ -175,7 +181,8 @@
 		void claimStarterRewards(workspaceId)
 			.then((paid) => {
 				for (const task of paid) {
-					showToast(m.home_task_reward_paid({ reward: rewardLabel(task.reward) }), 'success');
+					const reward = rewardLabel(task.reward);
+					if (reward) showToast(m.home_task_reward_paid({ reward }), 'success');
 				}
 			})
 			// The reward stays pending and the next visit asks again.
@@ -350,6 +357,11 @@
 	const loading = $derived(
 		Boolean(workspaceId) && (scheduledQuery.isPending || (guideWanted && tasksQuery.isPending))
 	);
+
+	// Most visits go on to a post, so the publish page's files come in once this page has settled.
+	$effect(() => {
+		if (canEdit && !loading) return preloadComposerWhenIdle();
+	});
 
 	// `/` is the composer only when a new post was asked for.
 	function open(href: string) {

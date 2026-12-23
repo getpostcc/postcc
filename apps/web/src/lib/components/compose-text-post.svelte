@@ -38,8 +38,6 @@
 		type LinkChoice
 	} from './compose/links';
 	import { settingLabel } from '#lib/setting-label.ts';
-	import PreviewLinkEditor from './compose/preview-link-editor.svelte';
-	import PreviewPollEditor from './compose/preview-poll-editor.svelte';
 	import type {
 		PreviewCard,
 		PreviewMedia,
@@ -48,7 +46,6 @@
 	} from '@openpost/social-preview';
 	import type { Snippet } from 'svelte';
 	import type { PreparedToolDraft } from '#lib/composer/tool-draft-storage.ts';
-	import SharedPollEditor from './compose/shared-poll-editor.svelte';
 	import {
 		readSharedPoll,
 		resolvePollPreview,
@@ -100,7 +97,6 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import type { components } from '#lib/api/types.js';
-	import AIMemeRecommendation from '#lib/components/post-builder/ai-meme-recommendation.svelte';
 	import {
 		MAX_COMPOSER_DRAFT_MEDIA,
 		mediaCapabilityItemsFromIds,
@@ -110,7 +106,6 @@
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
-	import SocialSetControl from './social-set-control.svelte';
 	import ComposerRequiredFields from './composer-required-fields.svelte';
 	import { activeRequiredDestinationFields } from './compose/required-destination-fields';
 	import SimpleComposer, { type SimpleTitleField } from './compose/simple-composer.svelte';
@@ -136,22 +131,21 @@
 	import ComposerPublishActions from './composer-publish-actions.svelte';
 	import ComposerAIActionButton from './composer-ai-action-button.svelte';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
-	import ComposerVoiceChip from './compose/composer-voice-chip.svelte';
-	import ComposerPromptNote from './compose/composer-prompt-note.svelte';
 	import ComposerDeliveryFeedback from './composer-delivery-feedback.svelte';
-	import ComposerDestinationTabs from './composer-destination-tabs.svelte';
-	import ComposerVariantToolbar from './composer-variant-toolbar.svelte';
 	import ComposerCharCounter from './composer-char-counter.svelte';
 	import ComposerMediaGrid from './composer-media-grid.svelte';
 	import ComposerMediaActions from './composer-media-actions.svelte';
-	import PasteUploadList from './paste-upload-list.svelte';
 	import SaveIndicator from './save-indicator.svelte';
 	import { DraftCheck, draftIssues } from './compose/preflight.svelte';
-	import ComposerValidationMenu from './composer-validation-menu.svelte';
 	import InlineNotice from './inline-notice.svelte';
+	import OnDemand from './on-demand.svelte';
+	import PageLoading from './page-loading.svelte';
+	import PartFailedNotice from './part-failed-notice.svelte';
+	import PartLoading from './part-loading.svelte';
+	import { keepPage } from '#lib/keep-page.ts';
+	import { reportPartLoadFailure, setPartRefresh } from '#lib/part-load-failed.ts';
 	import DestinationNoticeList from './destination-notice-list.svelte';
 	import { destinationNotices, type DestinationNotice } from './compose/setting-rules';
-	import TextCardPreview from './text-card-preview.svelte';
 	import {
 		supportsTextCards,
 		textCardDefaultsFrom,
@@ -168,7 +162,6 @@
 	import { CalendarDate, isEqualDay } from '@internationalized/date';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { ui, type PendingPrompt, type RepurposeHandoff } from '#lib/stores/ui.svelte.ts';
-	import ReorderList from '#lib/components/reorder-list.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
@@ -236,7 +229,6 @@
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import DraftConflictDialog from './draft-conflict-dialog.svelte';
-	import MediaPicker from './media-picker.svelte';
 	import { clearEditorHandoff, type ComposerRecoverySnapshot } from '#lib/editor-handoff.ts';
 	import {
 		parseComposerHandoffPayload,
@@ -273,7 +265,6 @@
 	import { ComposerTextTranslation } from './compose/text-translation.svelte';
 	import TranslateMenu from './compose/translate-menu.svelte';
 	import { ComposerLinkTracking } from './compose/link-tracking.svelte';
-	import TrackedLinksButton from './compose/tracked-links-button.svelte';
 	import {
 		linkRanges,
 		projectTrackedLinks,
@@ -284,14 +275,10 @@
 	import { ComposerMedia } from './compose/media.svelte';
 	import { ComposerEditorHandoff } from './compose/editor-handoff.svelte';
 	import { ComposerCapabilityResolver } from './compose/capability-resolver.svelte';
-	import ComposerAIWorkspace from './compose/composer-ai-workspace.svelte';
-	import ComposerSettingsSheet from './compose/composer-settings-sheet.svelte';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import WorkspaceSwitchDialog from './compose/workspace-switch-dialog.svelte';
 	import { ComposerDestinationAction } from './compose/destination-action.svelte';
-	import DestinationActionDialog from './compose/destination-action-dialog.svelte';
 	import { ComposerAIBuilder } from './compose/ai-builder.svelte';
-	import AIStrategySummary from './compose/ai-strategy-summary.svelte';
 	import type {
 		Capability,
 		ComposerHost,
@@ -351,7 +338,12 @@
 
 	// The domain controllers below read and write composer state only through this host. Getters
 	// are lazy, so they may reference state declared later in this script.
+	const aiWriting = createAIAvailability();
+	const shortLinksOffered = $derived(Boolean(workspaceCtx.currentWorkspace?.short_links_enabled));
 	const composer: ComposerHost = {
+		get imageCaptionsOff() {
+			return aiWriting.captionsOff;
+		},
 		get isSubmitting() {
 			return isSubmitting;
 		},
@@ -777,15 +769,7 @@
 		workspaceCtx.currentWorkspace?.id === selectedWorkspaceId &&
 			(workspaceCtx.currentWorkspace?.can_connect ?? false)
 	);
-	let ConnectDialog = $state<
-		typeof import('./compose/composer-connect-dialog.svelte').default | null
-	>(null);
 	let connectDialogOpen = $state(false);
-
-	async function openConnectDialog() {
-		ConnectDialog ??= (await import('./compose/composer-connect-dialog.svelte')).default;
-		connectDialogOpen = true;
-	}
 
 	// A new account joins the draft's destinations; typing and selection stay as they were.
 	async function handleAccountsConnected(accountIDs: string[]) {
@@ -5110,7 +5094,6 @@
 		);
 	}
 	const textShortening = new ComposerTextShortening(composer);
-	const aiWriting = createAIAvailability();
 	const textTranslation = new ComposerTextTranslation(composer, {
 		titles: () =>
 			simpleTitleFields.map((field) => ({
@@ -5220,6 +5203,43 @@
 	});
 	const simpleUnsupported = $derived(isThread || posts.some((post) => post.poll));
 	const simpleActive = $derived(layout === 'simple' && !fullEditorRequested && !simpleUnsupported);
+
+	// The full editor's own parts load when a post opens in it, so the simple page stays small.
+	let fullEditor = $state.raw<typeof import('./compose/full-editor-parts.ts')>();
+	let fullEditorLoading = $state(false);
+	let fullEditorFailed = $state(false);
+	async function loadFullEditor(): Promise<boolean> {
+		if (fullEditor) return true;
+		fullEditorLoading = true;
+		fullEditorFailed = false;
+		try {
+			fullEditor = await import('./compose/full-editor-parts.ts');
+			return true;
+		} catch (cause) {
+			fullEditorFailed = true;
+			reportPartLoadFailure(cause, 'composer_full_editor', refreshToThisPost);
+			return false;
+		} finally {
+			fullEditorLoading = false;
+		}
+	}
+	$effect(() => {
+		if (!simpleActive) void loadFullEditor();
+	});
+
+	// An update can replace the files of a part that was never opened. The app then reloads by itself,
+	// but not while somebody writes, and refreshing by hand comes back to the post: a new one lives at
+	// `/`, which opens empty.
+	$effect(() => {
+		if (hasContent) return keepPage();
+	});
+	async function refreshToThisPost() {
+		if (autoSavesDraft && hasContent) await flushPendingTextDraft();
+		if (!isEditMode && publicationId)
+			window.location.assign(resolveAppPath(`/publications/${publicationId}`));
+		else window.location.reload();
+	}
+	setPartRefresh(() => void refreshToThisPost());
 
 	// "By posting plan" on the simple page: the chosen plan's next free time for these accounts.
 	const planChoice = new PostingPlanChoice({
@@ -5351,11 +5371,12 @@
 				.map((field) => field.setting.key)
 				.filter((key) => !simpleSharedKeys.includes(key))
 	});
+	// Before any account is connected there is none to choose; the page already says to connect one.
+	// The page and the server both report this, in the same words.
 	const simplePlacedIssues = $derived<PlacedSimpleIssue[]>(
-		visibleGlobalIssues.map((issue) => ({
-			issue,
-			place: simpleIssuePlace(issue, simpleIssueContext)
-		}))
+		visibleGlobalIssues
+			.filter((issue) => !(trialActive && issue.message === m.compose_choose_account_blocker()))
+			.map((issue) => ({ issue, place: simpleIssuePlace(issue, simpleIssueContext) }))
 	);
 	// What is wrong with each required setting, said under its control.
 	const simpleFieldMessages = $derived.by(() => {
@@ -5373,7 +5394,9 @@
 		if (accountId) sidePreviewAccountId = accountId;
 	}
 
-	function openFullEditor(account?: SocialAccount) {
+	async function openFullEditor(account?: SocialAccount) {
+		// The simple page stays until the full editor can take its place.
+		if (!(await loadFullEditor())) return;
 		fullEditorRequested = true;
 		if (account) activateVariantTab(account.id);
 	}
@@ -5460,75 +5483,88 @@
 	}
 </script>
 
+<!-- Heavy, rarely opened dialogs load on first use so the publish page stays small. -->
 {#if mentionDialog}
-	{#key mentionDialog.workspaceId}
-		<!-- Heavy, rarely opened dialogs load on first use so the composer route stays small. -->
-		{#await import('./compose/saved-mention-dialog.svelte') then { default: SavedMentionDialog }}
-			<SavedMentionDialog
-				dialogId={mentionDialog.id}
-				workspaceId={mentionDialog.workspaceId}
-				{accounts}
-				initialName={mentionDialog.name}
-				onclose={() => {
-					mentionDialog = null;
-				}}
-				oninsert={insertSavedMention}
-			/>
-		{/await}
+	{@const dialog = mentionDialog}
+	{#key dialog.workspaceId}
+		<OnDemand
+			load={() => import('./compose/saved-mention-dialog.svelte')}
+			onfailed={() => (mentionDialog = null)}
+		>
+			{#snippet children({ default: SavedMentionDialog })}
+				<SavedMentionDialog
+					dialogId={dialog.id}
+					workspaceId={dialog.workspaceId}
+					{accounts}
+					initialName={dialog.name}
+					onclose={() => {
+						mentionDialog = null;
+					}}
+					oninsert={insertSavedMention}
+				/>
+			{/snippet}
+		</OnDemand>
 	{/key}
 {/if}
 
 {#if linkTracking.dialog}
-	{#await import('./compose/tracked-links-dialog.svelte') then { default: TrackedLinksDialog }}
-		<TrackedLinksDialog
-			tracking={linkTracking}
-			accountLabel={accountContextLabel}
-			disabled={isSubmitting || ai.buildingPost}
-		/>
-	{/await}
+	<OnDemand
+		load={() => import('./compose/tracked-links-dialog.svelte')}
+		onfailed={() => (linkTracking.dialog = null)}
+	>
+		{#snippet children({ default: TrackedLinksDialog })}
+			<TrackedLinksDialog
+				tracking={linkTracking}
+				accountLabel={accountContextLabel}
+				disabled={isSubmitting || ai.buildingPost}
+			/>
+		{/snippet}
+	</OnDemand>
 {/if}
 
 {#snippet sharedPollControl(post: PostItem, i: number, presentation: 'summary' | 'dialog')}
-	<SharedPollEditor
-		{presentation}
-		creationAccountID={pollCreationAccountID}
-		value={post.poll}
-		body={post.content}
-		destinations={selectedAccounts.map((account) => ({
-			id: account.id,
-			label: accountContextLabel(account),
-			fields: visibleSettings(account),
-			body: getVariantContent(account.id, post.key) ?? post.content,
-			error: sharedPollError(post, account)
-		}))}
-		onChange={(poll) => updateSharedPoll(post, poll)}
-		activeDestinationId={activeVariantAccountId}
-		open={pollEditorPostKey === post.key}
-		onOpenChange={(open) => (pollEditorPostKey = open ? post.key : null)}
-		onOpenDestination={(id) => {
-			activeVariantAccountId = id;
-			activePostIndex = i;
-		}}
-		onLegacySettings={(id) => {
-			activePostIndex = i;
-			const account = selectedAccounts.find((item) => item.id === id);
-			if (account) capabilityResolver.openDestinationSettings(account);
-		}}
-		onCustomizeText={(id) => {
-			activeVariantAccountId = id;
-			activePostIndex = i;
-			unsyncAccount(id);
-			const account = selectedAccounts.find((item) => item.id === id);
-			if (account && post.poll?.destinations[id]?.mode === 'text') {
-				const text = pollProjection(post, account, false).body;
-				handleVariantChange(id, i, text);
-				updateSharedPoll(post, {
-					...post.poll,
-					destinations: { ...post.poll.destinations, [id]: { mode: 'omit' } }
-				});
-			}
-		}}
-	/>
+	{#if fullEditor}
+		<fullEditor.SharedPollEditor
+			{presentation}
+			creationAccountID={pollCreationAccountID}
+			value={post.poll}
+			body={post.content}
+			destinations={selectedAccounts.map((account) => ({
+				id: account.id,
+				label: accountContextLabel(account),
+				fields: visibleSettings(account),
+				body: getVariantContent(account.id, post.key) ?? post.content,
+				error: sharedPollError(post, account)
+			}))}
+			onChange={(poll) => updateSharedPoll(post, poll)}
+			activeDestinationId={activeVariantAccountId}
+			open={pollEditorPostKey === post.key}
+			onOpenChange={(open) => (pollEditorPostKey = open ? post.key : null)}
+			onOpenDestination={(id) => {
+				activeVariantAccountId = id;
+				activePostIndex = i;
+			}}
+			onLegacySettings={(id) => {
+				activePostIndex = i;
+				const account = selectedAccounts.find((item) => item.id === id);
+				if (account) capabilityResolver.openDestinationSettings(account);
+			}}
+			onCustomizeText={(id) => {
+				activeVariantAccountId = id;
+				activePostIndex = i;
+				unsyncAccount(id);
+				const account = selectedAccounts.find((item) => item.id === id);
+				if (account && post.poll?.destinations[id]?.mode === 'text') {
+					const text = pollProjection(post, account, false).body;
+					handleVariantChange(id, i, text);
+					updateSharedPoll(post, {
+						...post.poll,
+						destinations: { ...post.poll.destinations, [id]: { mode: 'omit' } }
+					});
+				}
+			}}
+		/>
+	{/if}
 {/snippet}
 
 {#snippet nativePostMedia(
@@ -5667,8 +5703,8 @@
 
 {#snippet nativeLinkCard(card: PreviewCard, segment: PreviewSegment, display: Snippet)}
 	{@const post = posts.find((item) => item.key === segment.id) ?? posts[0]}
-	{#if post && activeVariantAccount}
-		<PreviewLinkEditor
+	{#if fullEditor && post && activeVariantAccount}
+		<fullEditor.PreviewLinkEditor
 			disabled={isSubmitting || ai.buildingPost}
 			{card}
 			{display}
@@ -5688,8 +5724,8 @@
 {#snippet nativePoll(preview: PreviewPoll, segment: PreviewSegment, display: Snippet)}
 	{@const post = posts.find((item) => item.key === segment.id) ?? posts[0]}
 	{@const index = posts.findIndex((item) => item.key === post?.key)}
-	{#if post && activeVariantAccount}
-		<PreviewPollEditor
+	{#if fullEditor && post && activeVariantAccount}
+		<fullEditor.PreviewPollEditor
 			value={post.poll}
 			{preview}
 			{display}
@@ -5716,14 +5752,14 @@
 			variant="default"
 			size="sm"
 			class="h-11 shrink-0 gap-1.5 md:h-8"
-			onclick={() => void openConnectDialog()}
+			onclick={() => (connectDialogOpen = true)}
 			data-testid="composer-connect-account"
 		>
 			<ThemeIcon role="add" class="size-3.5" />
 			{m.common_connect_an_account()}
 		</Button>
-	{:else if selectedWorkspaceId && accounts.length > 0}
-		<SocialSetControl
+	{:else if fullEditor && selectedWorkspaceId && accounts.length > 0}
+		<fullEditor.SocialSetControl
 			workspaceId={selectedWorkspaceId}
 			{accounts}
 			{capabilities}
@@ -5755,8 +5791,8 @@
 {/snippet}
 
 {#snippet validationMenu()}
-	{#if accounts.length > 0}
-		<ComposerValidationMenu
+	{#if fullEditor && accounts.length > 0}
+		<fullEditor.ComposerValidationMenu
 			issues={visibleGlobalIssues}
 			check={draftCheck}
 			onCheck={hasContent && selectedAccounts.length ? checkDraft : undefined}
@@ -6011,12 +6047,20 @@
 	{@render deliveryActions()}
 {/snippet}
 
-{#if ConnectDialog}
-	<ConnectDialog
-		bind:open={connectDialogOpen}
-		onConnected={(ids) => void handleAccountsConnected(ids)}
-	/>
-{/if}
+<OnDemand
+	when={connectDialogOpen}
+	load={() => import('./compose/composer-connect-dialog.svelte')}
+	onfailed={() => (connectDialogOpen = false)}
+>
+	{#snippet children({ default: ConnectDialog })}
+		<ConnectDialog
+			bind:open={connectDialogOpen}
+			onConnected={(ids) => void handleAccountsConnected(ids)}
+		/>
+	{/snippet}
+</OnDemand>
+
+{#if simpleActive && fullEditorLoading}<PartLoading />{/if}
 
 <svelte:window
 	onkeydowncapture={(event) => {
@@ -6100,7 +6144,7 @@
 			onToggleAccount={toggleAccount}
 			onSelectAllAccounts={selectCoveredAccounts}
 			onClearAccounts={clearAllAccounts}
-			onConnect={() => void openConnectDialog()}
+			onConnect={() => (connectDialogOpen = true)}
 			trialPlatforms={trialActive
 				? TRIAL_PLATFORMS.map((platform) => ({
 						key: platform,
@@ -6159,8 +6203,12 @@
 			{hasContent}
 			checked={capabilityResolver.capabilityReadinessCurrent}
 			onIssue={(issue) => void focusSimpleIssue(issue)}
-			onOpenFullEditor={openFullEditor}
+			onOpenFullEditor={(account) => void openFullEditor(account)}
 		/>
+	{:else if fullEditorFailed}
+		<PartFailedNotice />
+	{:else if !fullEditor}
+		<PageLoading layout="composer" label={m.common_loading()} />
 	{:else if !desktopComposerControls.current}
 		<div
 			class="sticky top-0 z-20 border-b bg-background/94 px-3 py-1.5 backdrop-blur-md"
@@ -6286,32 +6334,37 @@
 	{/if}
 
 	{#if showScheduleDialog}
-		{#await import('./composer-schedule-dialog.svelte') then { default: ComposerScheduleDialog }}
-			<ComposerScheduleDialog
-				workspaceId={selectedWorkspaceId}
-				bind:open={showScheduleDialog}
-				bind:selectedDate
-				bind:selectedTime
-				{timeSlots}
-				timezone={scheduleTimezoneLabel}
-				weekStartsOn={workspaceCtx.weekStartsOn}
-				externalError={scheduleInputError}
-				suggesting={suggestingSlot}
-				submitting={isSubmitting}
-				canSchedule={scheduled.enabled}
-				blockedReason={scheduled.enabled ? '' : scheduleDisabledReason}
-				bind:randomDelayOverride
-				randomDelayOptions={randomDelaySelectOptions}
-				defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
-				onSuggest={suggestNextSlot}
-				submitLabel={!autoSavesDraft ? m.compose_reschedule() : undefined}
-				onSchedule={async () => {
-					if (!autoSavesDraft) await saveEditedPost(false);
-					else await publish(false);
-				}}
-				onClear={() => (scheduleInputError = '')}
-			/>
-		{/await}
+		<OnDemand
+			load={() => import('./composer-schedule-dialog.svelte')}
+			onfailed={() => (showScheduleDialog = false)}
+		>
+			{#snippet children({ default: ComposerScheduleDialog })}
+				<ComposerScheduleDialog
+					workspaceId={selectedWorkspaceId}
+					bind:open={showScheduleDialog}
+					bind:selectedDate
+					bind:selectedTime
+					{timeSlots}
+					timezone={scheduleTimezoneLabel}
+					weekStartsOn={workspaceCtx.weekStartsOn}
+					externalError={scheduleInputError}
+					suggesting={suggestingSlot}
+					submitting={isSubmitting}
+					canSchedule={scheduled.enabled}
+					blockedReason={scheduled.enabled ? '' : scheduleDisabledReason}
+					bind:randomDelayOverride
+					randomDelayOptions={randomDelaySelectOptions}
+					defaultRandomDelayMinutes={workspaceCtx.settings.random_delay_minutes}
+					onSuggest={suggestNextSlot}
+					submitLabel={!autoSavesDraft ? m.compose_reschedule() : undefined}
+					onSchedule={async () => {
+						if (!autoSavesDraft) await saveEditedPost(false);
+						else await publish(false);
+					}}
+					onClear={() => (scheduleInputError = '')}
+				/>
+			{/snippet}
+		</OnDemand>
 	{/if}
 
 	{#if workspaceLoadError}
@@ -6378,7 +6431,8 @@
 	{/if}
 	<p class="sr-only" role="status" aria-live="polite">{composerMedia.pasteMediaAnnouncement}</p>
 
-	{#if !simpleActive}
+	{#if !simpleActive && fullEditor}
+		{@const full = fullEditor}
 		<div class="flex min-h-0 flex-1 overflow-hidden">
 			<!-- Compose Column -->
 			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
@@ -6442,7 +6496,7 @@
 					{#if selectedAccounts.length > 0}
 						<section class="mb-3" aria-label={m.common_destinations()}>
 							<div class="flex items-center border-b">
-								<ComposerDestinationTabs
+								<full.ComposerDestinationTabs
 									accounts={selectedAccounts}
 									activeAccountId={activeVariantAccountId}
 									onActivate={activateVariantTab}
@@ -6466,7 +6520,7 @@
 											{m.compose_posting_to({ name: postingAs })}
 										</p>
 									{/if}
-									<ComposerVariantToolbar
+									<full.ComposerVariantToolbar
 										hasContentOverride={nativeHasCustomText(activeVariantAccount)}
 										resetTextLabel={nativeHasCustomText(activeVariantAccount) &&
 										(!joinedDescriptionKey(activeVariantAccount) ||
@@ -6564,7 +6618,7 @@
 					{/if}
 
 					{#if ai.visibleAIStrategies.length > 0}
-						<AIStrategySummary strategies={ai.visibleAIStrategies} />
+						<full.AIStrategySummary strategies={ai.visibleAIStrategies} />
 					{/if}
 
 					{#if textCardAccounts.length && !textCardNoticeDismissed}
@@ -6593,7 +6647,7 @@
 						</InlineNotice>
 					{/if}
 					{#each selectedAccounts as account (account.id)}
-						<TextCardPreview
+						<full.TextCardPreview
 							request={cardRequestForAccount(account)}
 							savedPreview={savedCardPreviews[account.id]}
 							identity={textCardIdentityForAccount(account)}
@@ -6683,7 +6737,8 @@
 												}}><ThemeIcon role="poll" class="size-4" /></Button
 											>
 										{/if}
-										<TrackedLinksButton
+										<full.TrackedLinksButton
+											offered={shortLinksOffered}
 											rows={linkTracking.rows(post.key, linkScope(post))}
 											disabled={isSubmitting || ai.buildingPost}
 											onclick={() => linkTracking.open(post.key, linkScope(post))}
@@ -6724,7 +6779,7 @@
 											{/each}
 										</div>
 									{:else}
-										<PasteUploadList
+										<full.PasteUploadList
 											uploads={pendingMediaUploads}
 											mediaCount={getEditorMediaIdsForPost(post).length +
 												pendingMediaUploads.length}
@@ -6736,7 +6791,7 @@
 								{#each posts as sourcePost, index (sourcePost.key)}
 									{#if sourcePost.poll && !accountPreview.segments.some((segment) => segment.id === sourcePost.key && segment.poll)}
 										<div class="border-t py-3">
-											<PreviewPollEditor
+											<full.PreviewPollEditor
 												value={sourcePost.poll}
 												destination={pollDestinationFor(sourcePost, activeVariantAccount)}
 												settings={pollProjection(sourcePost, activeVariantAccount).settings}
@@ -6758,7 +6813,7 @@
 							{#if undoReorderIDs}<Button variant="ghost" size="sm" onclick={undoThreadReorder}
 									>{m.interaction_reorder_undo()}</Button
 								>{/if}
-							<ReorderList
+							<full.ReorderList
 								items={posts}
 								scope={`${selectedWorkspaceId}:${publicationId}`}
 								label={m.common_post_text()}
@@ -6811,7 +6866,7 @@
 
 											<div class="min-w-0 flex-1">
 												{#if i === 0 && writingPrompt && !activeVariantAccountId}
-													<ComposerPromptNote
+													<full.ComposerPromptNote
 														prompt={writingPrompt}
 														onDismiss={() => (writingPrompt = null)}
 													/>
@@ -6970,7 +7025,8 @@
 															: undefined}
 													/>
 
-													<TrackedLinksButton
+													<full.TrackedLinksButton
+														offered={shortLinksOffered}
 														rows={linkTracking.rows(post.key, linkScope(post))}
 														disabled={isSubmitting || ai.buildingPost}
 														onclick={() => linkTracking.open(post.key, linkScope(post))}
@@ -6986,7 +7042,7 @@
 													</button>
 
 													{#if aiWriting.available && i === 0 && !activeVariantAccountId && !isThread}
-														<ComposerVoiceChip
+														<full.ComposerVoiceChip
 															workspaceId={selectedWorkspaceId}
 															voiceProfileId={ai.aiVoiceProfileID}
 															accounts={selectedAccounts.map((account) => ({
@@ -7057,7 +7113,7 @@
 													</div>
 													{#if ai.aiMemeCandidates.length > 0 || ai.aiMemeError}
 														<div class="border-t py-4">
-															<AIMemeRecommendation
+															<full.AIMemeRecommendation
 																candidates={ai.aiMemeCandidates}
 																copy={ai.aiMemeCopy}
 																bind:selectedCandidateId={ai.aiMemeSelectedID}
@@ -7083,7 +7139,7 @@
 										</div>
 									</div>
 								{/snippet}
-							</ReorderList>
+							</full.ReorderList>
 						</div>
 					{/if}
 				</div>
@@ -7117,7 +7173,7 @@
 			{/if}
 		</div>
 	{/if}
-	{#if !simpleActive && !desktopComposerControls.current}
+	{#if !simpleActive && fullEditor && !desktopComposerControls.current}
 		<div
 			class="shrink-0 border-t bg-background/95 px-3 py-2 backdrop-blur-md"
 			data-testid="mobile-composer-action-bar"
@@ -7190,205 +7246,242 @@
 	</Sheet.Root>
 {/if}
 
-<ComposerAIWorkspace {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
-
-<DestinationActionDialog
-	action={destinationActions}
-	accounts={selectedAccounts}
-	activeAccountId={activeVariantAccountId}
-	uploadsPending={hasPendingPasteMediaUploads}
-	{accountLabel}
-/>
-
-<ComposerSettingsSheet
-	bind:open={composerSettingsOpen}
-	workspaceId={selectedWorkspaceId}
-	{publicationId}
-	{reviewState}
-	prepareReview={prepareClientReview}
-	ensurePublication={ensureSavedPublication}
-	onReviewChanged={applyClientReview}
-	bind:reviewRequested={clientReviewRequested}
-	sourcePlatforms={[
-		...new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
-	]}
-	bind:repostOverride
-	busy={isSaving || isSubmitting}
-	onRepostChange={scheduleAutoSave}
-	{onOpenVersionHistory}
-	{onCopyAsDraft}
-	{copyingDraft}
-/>
-
-<MediaPicker
-	bind:open={mediaPickerOpen}
-	workspaceId={selectedWorkspaceId}
-	currentSelection={mediaPickerInitialMode === 'meme'
-		? []
-		: posts[mediaPickerPostIndex]
-			? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
-			: []}
-	currentMediaMimeTypes={Object.fromEntries(composerMedia.mediaMimeTypes)}
-	maxSelection={composerMediaLimit}
-	multiple={composerMediaLimit > 1}
-	purpose={isThread ? 'thread_segment' : 'post_media'}
-	loadMemeEditor={() => import('./meme-generator.svelte')}
-	compactNavigation
-	autoConfirmUploads
-	initialMode={mediaPickerInitialMode}
-	memeInitialIdea={ai.mediaPickerMemeIdea}
-	memeInitialCandidate={ai.mediaPickerMemeCandidate}
-	memeInitialPreview={ai.mediaPickerMemePreview}
-	initialFiles={mediaPickerInitialFiles}
-	onInitialFilesConsumed={() => (mediaPickerInitialFiles = [])}
-	onConfirm={async (ids) => {
-		const postContext = posts[mediaPickerPostIndex]
-			? getEditorContentForPost(posts[mediaPickerPostIndex])
-			: '';
-		const previousIds = posts[mediaPickerPostIndex]
-			? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
-			: [];
-		if (mediaPickerInitialMode === 'meme' && ai.mediaPickerMemeCandidate) {
-			if (!(await ai.confirmPickerMeme(ids))) return false;
-			mediaPickerInitialMode = 'upload';
-			return true;
-		}
-		const addedIds = ids.filter((id) => !previousIds.includes(id));
-		const post = posts[mediaPickerPostIndex];
-		if (!post) return false;
-		const target = composerMedia.pasteMediaTargetForPost(post);
-		if (!target) return false;
-		const authoredContext = composerMedia.imagePreparationContext;
-		const preparedAdded = await composerMedia.prepareNewImageIds(addedIds, target.workspaceId);
-		if (
-			!preparedAdded ||
-			authoredContext !== composerMedia.imagePreparationContext ||
-			!arraysEqual(composerMedia.mediaIdsForPasteTarget(target), previousIds)
-		)
-			return false;
-		const preparedIds = ids.map((id) => {
-			const index = addedIds.indexOf(id);
-			return index < 0 ? id : preparedAdded[index];
-		});
-		composerMedia.setPasteTargetMediaIds(target, preparedIds);
-		void composerMedia.generateMissingMediaAltText(
-			preparedIds.filter((id) => !previousIds.includes(id)),
-			postContext
-		);
+<OnDemand
+	when={ai.aiWorkspaceOpen || Boolean(ai.requirementReviewId)}
+	load={() => import('./compose/composer-ai-workspace.svelte')}
+	onfailed={() => {
+		ai.aiWorkspaceOpen = false;
+		ai.requirementReviewId = '';
 	}}
-	onCreate={editorHandoff.openImageEditorFromComposer}
-	onCreateTemplate={editorHandoff.openTemplateEditorFromComposer}
-	onCreateVideo={editorHandoff.openVideoEditorFromComposer}
-/>
+>
+	{#snippet children({ default: ComposerAIWorkspace })}
+		<ComposerAIWorkspace {ai} accounts={selectedAccounts} workspaceId={selectedWorkspaceId} />
+	{/snippet}
+</OnDemand>
+
+{#if fullEditor}
+	<fullEditor.DestinationActionDialog
+		action={destinationActions}
+		accounts={selectedAccounts}
+		activeAccountId={activeVariantAccountId}
+		uploadsPending={hasPendingPasteMediaUploads}
+		{accountLabel}
+	/>
+{/if}
+
+<OnDemand
+	when={composerSettingsOpen}
+	load={() => import('./compose/composer-settings-sheet.svelte')}
+	onfailed={() => {
+		composerSettingsOpen = false;
+		clientReviewRequested = false;
+	}}
+>
+	{#snippet children({ default: ComposerSettingsSheet })}
+		<ComposerSettingsSheet
+			bind:open={composerSettingsOpen}
+			workspaceId={selectedWorkspaceId}
+			{publicationId}
+			{reviewState}
+			prepareReview={prepareClientReview}
+			ensurePublication={ensureSavedPublication}
+			onReviewChanged={applyClientReview}
+			bind:reviewRequested={clientReviewRequested}
+			sourcePlatforms={[
+				...new Set(selectedAccounts.map((account) => getPlatformKey(account.platform)))
+			]}
+			bind:repostOverride
+			busy={isSaving || isSubmitting}
+			onRepostChange={scheduleAutoSave}
+			{onOpenVersionHistory}
+			{onCopyAsDraft}
+			{copyingDraft}
+		/>
+	{/snippet}
+</OnDemand>
+
+<OnDemand
+	when={mediaPickerOpen}
+	load={() => import('./media-picker.svelte')}
+	onfailed={() => (mediaPickerOpen = false)}
+>
+	{#snippet children({ default: MediaPicker })}
+		<MediaPicker
+			bind:open={mediaPickerOpen}
+			workspaceId={selectedWorkspaceId}
+			currentSelection={mediaPickerInitialMode === 'meme'
+				? []
+				: posts[mediaPickerPostIndex]
+					? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
+					: []}
+			currentMediaMimeTypes={Object.fromEntries(composerMedia.mediaMimeTypes)}
+			maxSelection={composerMediaLimit}
+			multiple={composerMediaLimit > 1}
+			purpose={isThread ? 'thread_segment' : 'post_media'}
+			loadMemeEditor={() => import('./meme-generator.svelte')}
+			compactNavigation
+			autoConfirmUploads
+			initialMode={mediaPickerInitialMode}
+			memeInitialIdea={ai.mediaPickerMemeIdea}
+			memeInitialCandidate={ai.mediaPickerMemeCandidate}
+			memeInitialPreview={ai.mediaPickerMemePreview}
+			initialFiles={mediaPickerInitialFiles}
+			onInitialFilesConsumed={() => (mediaPickerInitialFiles = [])}
+			onConfirm={async (ids) => {
+				const postContext = posts[mediaPickerPostIndex]
+					? getEditorContentForPost(posts[mediaPickerPostIndex])
+					: '';
+				const previousIds = posts[mediaPickerPostIndex]
+					? getEditorMediaIdsForPost(posts[mediaPickerPostIndex])
+					: [];
+				if (mediaPickerInitialMode === 'meme' && ai.mediaPickerMemeCandidate) {
+					if (!(await ai.confirmPickerMeme(ids))) return false;
+					mediaPickerInitialMode = 'upload';
+					return true;
+				}
+				const addedIds = ids.filter((id) => !previousIds.includes(id));
+				const post = posts[mediaPickerPostIndex];
+				if (!post) return false;
+				const target = composerMedia.pasteMediaTargetForPost(post);
+				if (!target) return false;
+				const authoredContext = composerMedia.imagePreparationContext;
+				const preparedAdded = await composerMedia.prepareNewImageIds(addedIds, target.workspaceId);
+				if (
+					!preparedAdded ||
+					authoredContext !== composerMedia.imagePreparationContext ||
+					!arraysEqual(composerMedia.mediaIdsForPasteTarget(target), previousIds)
+				)
+					return false;
+				const preparedIds = ids.map((id) => {
+					const index = addedIds.indexOf(id);
+					return index < 0 ? id : preparedAdded[index];
+				});
+				composerMedia.setPasteTargetMediaIds(target, preparedIds);
+				void composerMedia.generateMissingMediaAltText(
+					preparedIds.filter((id) => !previousIds.includes(id)),
+					postContext
+				);
+			}}
+			onCreate={editorHandoff.openImageEditorFromComposer}
+			onCreateTemplate={editorHandoff.openTemplateEditorFromComposer}
+			onCreateVideo={editorHandoff.openVideoEditorFromComposer}
+		/>
+	{/snippet}
+</OnDemand>
 
 {#if settingsDialogOpen}
-	{#await import('./destination-settings-dialog.svelte') then { default: DestinationSettingsDialog }}
-		<DestinationSettingsDialog
-			bind:open={settingsDialogOpen}
-			{initialSetting}
-			textCardSavedPreview={settingsAccount ? savedCardPreviews[settingsAccount.id] : undefined}
-			textCardText={settingsAccount
-				? authoredPreviewForAccount(settingsAccount)
-						.segments.map((segment) => segment.text)
-						.join('\n\n')
-				: ''}
-			textCardAttachmentCount={settingsAccount
-				? authoredPreviewForAccount(settingsAccount).media.length
-				: 0}
-			copyWorkspaceId={selectedWorkspaceId}
-			account={settingsAccount}
-			notices={settingsAccount
-				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.notices ?? [])
-				: []}
-			postingAs={settingsAccount
-				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.posting_as ?? '')
-				: ''}
-			settings={settingsDialogFields}
-			emptySettingsHint={settingsDialogEmptyHint}
-			onAddMedia={settingsAccount?.id === activeVariantAccountId &&
-			activePost &&
-			!isSubmitting &&
-			!hasPendingPasteMediaUploads
-				? () => {
-						settingsDialogOpen = false;
-						openMediaPicker(activePostIndex);
+	<OnDemand
+		load={() => import('./destination-settings-dialog.svelte')}
+		onfailed={() => (settingsDialogOpen = false)}
+	>
+		{#snippet children({ default: DestinationSettingsDialog })}
+			<DestinationSettingsDialog
+				bind:open={settingsDialogOpen}
+				{initialSetting}
+				textCardSavedPreview={settingsAccount ? savedCardPreviews[settingsAccount.id] : undefined}
+				textCardText={settingsAccount
+					? authoredPreviewForAccount(settingsAccount)
+							.segments.map((segment) => segment.text)
+							.join('\n\n')
+					: ''}
+				textCardAttachmentCount={settingsAccount
+					? authoredPreviewForAccount(settingsAccount).media.length
+					: 0}
+				copyWorkspaceId={selectedWorkspaceId}
+				account={settingsAccount}
+				notices={settingsAccount
+					? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.notices ?? [])
+					: []}
+				postingAs={settingsAccount
+					? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.posting_as ?? '')
+					: ''}
+				settings={settingsDialogFields}
+				emptySettingsHint={settingsDialogEmptyHint}
+				onAddMedia={settingsAccount?.id === activeVariantAccountId &&
+				activePost &&
+				!isSubmitting &&
+				!hasPendingPasteMediaUploads
+					? () => {
+							settingsDialogOpen = false;
+							openMediaPicker(activePostIndex);
+						}
+					: undefined}
+				values={settingsDialogValues}
+				mediaItems={settingsDialogMedia}
+				mediaValues={settingsDialogMediaValues}
+				optionGroups={settingsAccount
+					? (capabilityResolver.destinationOptionsByAccount[settingsAccount.id] ?? {})
+					: {}}
+				optionNextCursors={settingsAccount
+					? (capabilityResolver.destinationOptionCursorsByAccount[settingsAccount.id] ?? {})
+					: {}}
+				optionsLoading={settingsAccount
+					? capabilityResolver.destinationOptionsLoadingAccountIds.has(settingsAccount.id)
+					: false}
+				optionsError={settingsAccount
+					? (capabilityResolver.destinationOptionsErrors[settingsAccount.id] ?? '')
+					: ''}
+				scopeLabel={isThread ? m.compose_thread_post({ number: activePostIndex + 1 }) : ''}
+				formatValue={settingsAccount
+					? requestedOutputProfiles[settingsAccount.id] ||
+						capabilityResolver.resolvedCapabilities[settingsAccount.id]?.output_profile ||
+						''
+					: ''}
+				formatOptions={settingsAccount && accountUsesManualFormat(settingsAccount)
+					? destinationFormatOptions(settingsAccount)
+					: []}
+				formatRequired={settingsAccount
+					? (capabilityResolver.resolvedCapabilities[settingsAccount.id]
+							?.format_selection_required ?? false)
+					: false}
+				socialSet={selectedSocialSetId && selectedWorkspaceId
+					? { workspaceId: selectedWorkspaceId, id: selectedSocialSetId }
+					: undefined}
+				onFormatChange={(value) => {
+					if (settingsAccount) selectDestinationFormat(settingsAccount, value);
+				}}
+				onChange={(key, value) => {
+					if (settingsAccount) updateAccountSetting(settingsAccount, key, value);
+				}}
+				onMediaChange={(mediaID, key, value) => {
+					if (settingsAccount) updateMediaAccountSetting(settingsAccount, mediaID, key, value);
+				}}
+				onOptionSearch={(setting, search) => {
+					if (settingsAccount && setting.options_source) {
+						void capabilityResolver.loadDestinationOptions(
+							settingsAccount,
+							true,
+							setting.options_source,
+							search
+						);
 					}
-				: undefined}
-			values={settingsDialogValues}
-			mediaItems={settingsDialogMedia}
-			mediaValues={settingsDialogMediaValues}
-			optionGroups={settingsAccount
-				? (capabilityResolver.destinationOptionsByAccount[settingsAccount.id] ?? {})
-				: {}}
-			optionNextCursors={settingsAccount
-				? (capabilityResolver.destinationOptionCursorsByAccount[settingsAccount.id] ?? {})
-				: {}}
-			optionsLoading={settingsAccount
-				? capabilityResolver.destinationOptionsLoadingAccountIds.has(settingsAccount.id)
-				: false}
-			optionsError={settingsAccount
-				? (capabilityResolver.destinationOptionsErrors[settingsAccount.id] ?? '')
-				: ''}
-			scopeLabel={isThread ? m.compose_thread_post({ number: activePostIndex + 1 }) : ''}
-			formatValue={settingsAccount
-				? requestedOutputProfiles[settingsAccount.id] ||
-					capabilityResolver.resolvedCapabilities[settingsAccount.id]?.output_profile ||
-					''
-				: ''}
-			formatOptions={settingsAccount && accountUsesManualFormat(settingsAccount)
-				? destinationFormatOptions(settingsAccount)
-				: []}
-			formatRequired={settingsAccount
-				? (capabilityResolver.resolvedCapabilities[settingsAccount.id]?.format_selection_required ??
-					false)
-				: false}
-			socialSet={selectedSocialSetId && selectedWorkspaceId
-				? { workspaceId: selectedWorkspaceId, id: selectedSocialSetId }
-				: undefined}
-			onFormatChange={(value) => {
-				if (settingsAccount) selectDestinationFormat(settingsAccount, value);
-			}}
-			onChange={(key, value) => {
-				if (settingsAccount) updateAccountSetting(settingsAccount, key, value);
-			}}
-			onMediaChange={(mediaID, key, value) => {
-				if (settingsAccount) updateMediaAccountSetting(settingsAccount, mediaID, key, value);
-			}}
-			onOptionSearch={(setting, search) => {
-				if (settingsAccount && setting.options_source) {
-					void capabilityResolver.loadDestinationOptions(
-						settingsAccount,
-						true,
-						setting.options_source,
-						search
-					);
-				}
-			}}
-			onOptionLoadMore={(setting) => {
-				if (settingsAccount && setting.options_source) {
-					void capabilityResolver.loadDestinationOptions(
-						settingsAccount,
-						true,
-						setting.options_source,
-						'',
-						true
-					);
-				}
-			}}
-			onRetry={() => {
-				if (
-					settingsAccount?.publishing_backend === 'zernio' &&
-					settingsAccount.platform === 'tiktok'
-				) {
-					void capabilityResolver.resolveWithDefaults();
-				} else if (settingsAccount) {
-					void capabilityResolver.loadDestinationOptions(settingsAccount, true);
-				}
-			}}
-			onFileChange={uploadDestinationSettingFile}
-			onEditCover={editorHandoff.editDestinationCover}
-		/>
-	{/await}
+				}}
+				onOptionLoadMore={(setting) => {
+					if (settingsAccount && setting.options_source) {
+						void capabilityResolver.loadDestinationOptions(
+							settingsAccount,
+							true,
+							setting.options_source,
+							'',
+							true
+						);
+					}
+				}}
+				onRetry={() => {
+					if (
+						settingsAccount?.publishing_backend === 'zernio' &&
+						settingsAccount.platform === 'tiktok'
+					) {
+						void capabilityResolver.resolveWithDefaults();
+					} else if (settingsAccount) {
+						void capabilityResolver.loadDestinationOptions(settingsAccount, true);
+					}
+				}}
+				onFileChange={uploadDestinationSettingFile}
+				onEditCover={editorHandoff.editDestinationCover}
+			/>
+		{/snippet}
+	</OnDemand>
 {/if}
 
 <WorkspaceSwitchDialog

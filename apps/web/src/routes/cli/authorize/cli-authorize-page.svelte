@@ -17,6 +17,8 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 
 	type CLIAuthSession = {
 		client_name: string;
@@ -60,7 +62,7 @@
 	let authState = $derived($authStore);
 	let userCode = $derived(dependencies.page.url.searchParams.get('user_code') ?? '');
 	let session = $state<CLIAuthSession | null>(null);
-	let tokenName = $state('OpenPost');
+	let tokenName = $state(PRODUCT_NAME);
 	let selectedWorkspaceID = $state<string | null>(null);
 	let error = $state('');
 	let sessionLoadFailed = $state(false);
@@ -99,7 +101,7 @@
 		sessionRequestSequence += 1;
 		decisionRequestSequence += 1;
 		session = null;
-		tokenName = 'OpenPost';
+		tokenName = PRODUCT_NAME;
 		selectedWorkspaceID = null;
 		error = '';
 		sessionLoadFailed = false;
@@ -125,7 +127,7 @@
 			});
 
 			if (apiError || !data) {
-				throw new Error(apiError?.detail ?? m.cli_authorize_load_failed());
+				throw new Error(serverText(apiError?.detail ?? '') || m.cli_authorize_load_failed());
 			}
 			if (
 				requestSequence !== sessionRequestSequence ||
@@ -136,7 +138,7 @@
 			}
 
 			session = data;
-			tokenName = data.client_name.trim() || 'OpenPost';
+			tokenName = data.client_name.trim() || PRODUCT_NAME;
 			loadedUserCode = code;
 		} catch (cause) {
 			if (
@@ -187,14 +189,14 @@
 				decision === 'approved'
 					? {
 							user_code: code,
-							name: tokenName.trim() || session.client_name.trim() || 'OpenPost',
+							name: tokenName.trim() || session.client_name.trim() || PRODUCT_NAME,
 							workspace_id: selectedWorkspaceID ?? ''
 						}
 					: { user_code: code };
 			const { error: apiError } = await dependencies.post(path, { body });
 
 			if (apiError) {
-				throw new Error(apiError?.detail ?? m.cli_authorize_decision_failed());
+				throw new Error(serverText(apiError?.detail ?? '') || m.cli_authorize_decision_failed());
 			}
 			if (
 				requestSequence !== decisionRequestSequence ||

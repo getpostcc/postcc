@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { composerIntent } from '#lib/composer/load-composer.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
 	import { page } from '$app/state';
@@ -135,6 +136,7 @@
 					<button
 						type="button"
 						class="flex min-h-[var(--theme-touch-target)] w-full flex-col items-center justify-center gap-0.5 rounded-md text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+						{@attach composerIntent}
 						onclick={startNewPost}
 						aria-label={m.common_new_post()}
 					>

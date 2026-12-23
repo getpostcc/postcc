@@ -463,16 +463,16 @@ func loadPublicProfilePageMetadata(ctx context.Context, db *bun.DB, requestedUse
 }
 
 func renderPublicProfileHTML(indexData []byte, metadata *publicProfilePageMetadata, publicURL string) []byte {
-	head := `<title data-openpost-profile-meta>Public profile - OpenPost</title>
-		<meta data-openpost-profile-meta name="description" content="Public OpenPost publishing profile.">
+	head := `<title data-openpost-profile-meta>Public profile - ` + productbrand.Name + `</title>
+		<meta data-openpost-profile-meta name="description" content="Public ` + productbrand.Name + ` publishing profile.">
 		<meta data-openpost-profile-meta name="robots" content="noindex">`
 	if metadata != nil {
 		displayName := metadata.DisplayName
 		if displayName == "" {
 			displayName = "@" + metadata.Username
 		}
-		title := displayName + " (@" + metadata.Username + ") - OpenPost"
-		description := "See " + displayName + "'s public publishing activity on OpenPost."
+		title := displayName + " (@" + metadata.Username + ") - " + productbrand.Name
+		description := "See " + displayName + "'s public publishing activity on " + productbrand.Name + "."
 		canonicalURL := strings.TrimRight(publicURL, "/") + "/u/" + url.PathEscape(metadata.Username)
 		head = profileMetadataTags(title, description, canonicalURL, metadata.AvatarURL)
 	}

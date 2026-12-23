@@ -69,7 +69,7 @@
 	let templateTotal = $state(0);
 	let catalogRevision = $state('');
 	let rendererConfigured = $state(true);
-	let aiConfigured = $state(true);
+	let aiConfigured = $state(false);
 	let suggestions = $state.raw<MemeSuggestionCandidate[]>([]);
 	let suggestionsLoading = $state(false);
 	let hasRequestedSuggestions = $state(false);
@@ -80,6 +80,8 @@
 	let templateController: AbortController | null = null;
 	let suggestionController: AbortController | null = null;
 	let candidatePreviewController: AbortController | null = null;
+	// A meme handed in to edit is itself an idea; everybody else needs an AI to get one.
+	const ideasOffered = $derived(aiConfigured || Boolean(initialCandidate));
 	const hasMoreTemplates = $derived(
 		searchedFor
 			? templates.length >= templateLimit && templateLimit < MAX_TEMPLATE_LIMIT
@@ -158,6 +160,7 @@
 				: result.templates;
 			rendererConfigured = result.configured;
 			aiConfigured = result.ai_configured;
+			if (!ideasOffered) mode = 'templates';
 		} catch (cause) {
 			if (isAbortError(cause)) return;
 			templatesError = cause instanceof Error ? cause.message : m.meme_generator_templates_failed();
@@ -386,16 +389,19 @@
 			aria-label={m.meme_generator_templates_heading()}
 		>
 			<Tabs.Root bind:value={mode}>
-				<Tabs.List class="grid w-full grid-cols-2">
-					<Tabs.Trigger value="ideas">
-						<ThemeIcon role="sparkles" />
-						{m.common_ideas()}
-					</Tabs.Trigger>
-					<Tabs.Trigger value="templates">
-						<ThemeIcon role="image" />
-						{m.common_templates()}
-					</Tabs.Trigger>
-				</Tabs.List>
+				<!-- Ideas come from the AI; without one the templates stand alone. -->
+				{#if ideasOffered}
+					<Tabs.List class="grid w-full grid-cols-2">
+						<Tabs.Trigger value="ideas">
+							<ThemeIcon role="sparkles" />
+							{m.common_ideas()}
+						</Tabs.Trigger>
+						<Tabs.Trigger value="templates">
+							<ThemeIcon role="image" />
+							{m.common_templates()}
+						</Tabs.Trigger>
+					</Tabs.List>
+				{/if}
 
 				<Tabs.Content value="ideas" class="mt-4 space-y-4">
 					{#if !aiConfigured && !templatesLoading}

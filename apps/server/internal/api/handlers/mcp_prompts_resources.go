@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/openpost/backend/internal/productbrand"
 )
 
 func mcpPromptsForScope(scope string) []map[string]any {
@@ -194,11 +196,11 @@ func mcpWidgetDomain(publicURL string) string {
 }
 
 func mcpAppWidgetHTML() string {
-	return strings.Replace(mcpAppWidgetTemplate, "/*MCP_UI_STYLES*/", mcpUIStyles, 1)
+	return strings.Replace(productbrand.Text(mcpAppWidgetTemplate), "/*MCP_UI_STYLES*/", mcpUIStyles, 1)
 }
 
 func mcpUploadWidgetHTML() string {
-	html := strings.Replace(mcpUploadWidgetTemplate, "/*MCP_UI_STYLES*/", mcpUIStyles, 1)
+	html := strings.Replace(productbrand.Text(mcpUploadWidgetTemplate), "/*MCP_UI_STYLES*/", mcpUIStyles, 1)
 	return strings.Replace(html, "/*MCP_UPLOAD_TOOL_NAMES*/", mcpUploadWidgetToolNames(), 1)
 }
 

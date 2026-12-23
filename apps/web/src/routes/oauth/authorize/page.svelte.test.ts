@@ -158,7 +158,9 @@ describe('OAuth authorization request validation', () => {
 		const full = screen.getByRole('radio', { name: /MCP read and change/ });
 		const readOnly = screen.getByRole('radio', { name: /MCP read-only/ });
 		await expect.element(full).toBeChecked();
-		await expect.element(screen.getByText(/The assistant publishes when you ask it to/)).toBeVisible();
+		await expect
+			.element(screen.getByText(/The assistant publishes when you ask it to/))
+			.toBeVisible();
 
 		await readOnly.click();
 		await expect.element(readOnly).toBeChecked();

@@ -66,6 +66,43 @@ func TestAmbiguousWriteIsTerminalWithoutReconciliation(t *testing.T) {
 	require.Empty(t, attempt.SafeErrorCode)
 }
 
+func TestIdempotentRetryRepeatsTheKeyAndTheTimeOfTheOperation(t *testing.T) {
+	db := newProviderWriteTestDB(t)
+	service := New(db)
+	started := time.Date(2026, 12, 23, 14, 48, 37, 0, time.UTC)
+	clock := started
+	service.now = func() time.Time { return clock }
+	input := providerWriteTestInput(t, "idempotent")
+	var requests []platform.PublishRequest
+	send := func(_ context.Context, control *Control) (platform.PublishResult, error) {
+		var request platform.PublishRequest
+		control.BindPublishRequest(&request)
+		requests = append(requests, request)
+		require.NoError(t, control.Begin(platform.PublishResult{
+			ProviderState: "create_record", RetrySafety: platform.PublishRetryIdempotent, IdempotencyTTL: time.Hour,
+		}))
+		if len(requests) < 3 {
+			return platform.PublishResult{}, &platform.HTTPError{StatusCode: http.StatusBadGateway}
+		}
+		return platform.AcceptedPublishResult("post-1"), nil
+	}
+
+	for range 2 {
+		_, err := service.Execute(t.Context(), input, send, nil)
+		_, retryable := IsRetryable(err)
+		require.True(t, retryable)
+		clock = clock.Add(30 * time.Second)
+	}
+	result, err := service.Execute(t.Context(), input, send, nil)
+	require.NoError(t, err)
+	require.Equal(t, "post-1", result.ExternalID)
+	require.Len(t, requests, 3)
+	for _, request := range requests {
+		require.Equal(t, requests[0].IdempotencyKey, request.IdempotencyKey)
+		require.Equal(t, started.Unix(), request.OperationStartedAt.Unix())
+	}
+}
+
 func TestAmbiguousThreadsPublishReplaysDiagnosticsWithoutResending(t *testing.T) {
 	db := newProviderWriteTestDB(t)
 	input := providerWriteTestInput(t, "ambiguous-threads-publish")

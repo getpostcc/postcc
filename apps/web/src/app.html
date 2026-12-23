@@ -24,6 +24,45 @@
 			document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
 			document.querySelector('meta[name="theme-color"]').content = dark ? '#0b0d12' : '#f6f8fd';
 		</script>
+		<script>
+			// The app recovers from a script that fails to load, but that code is itself in
+			// its first scripts. When one of those is lost on the way, the page would stay
+			// blank: load it once more, then say so. The app takes this over in its `init`.
+			window.appEntryRecovery = (event) => {
+				const reason = String(event.reason);
+				if (!/import|module|_app\/immutable/i.test(reason)) return;
+				let retried = true;
+				try {
+					retried = sessionStorage.getItem('postcc-entry-retried') === '1';
+					sessionStorage.setItem('postcc-entry-retried', '1');
+				} catch {}
+				if (!retried) {
+					location.reload();
+					return;
+				}
+				const chinese = /^zh/i.test(
+					/(?:^|; )PARAGLIDE_LOCALE=([^;]+)/.exec(document.cookie)?.[1] ?? navigator.language
+				);
+				const main = document.createElement('main');
+				main.dataset.testid = 'app-entry-error';
+				main.style.cssText =
+					'min-height:100dvh;display:grid;place-content:center;gap:1rem;padding:1.5rem;text-align:center;font-family:system-ui,sans-serif';
+				const heading = document.createElement('h1');
+				heading.textContent = chinese
+					? '页面没有加载完，请检查网络后重试。'
+					: 'This page did not finish loading. Check your connection and try again.';
+				heading.style.cssText = 'margin:0;font-size:1.25rem;font-weight:600';
+				const retry = document.createElement('button');
+				retry.type = 'button';
+				retry.textContent = chinese ? '重试' : 'Try again';
+				retry.style.cssText =
+					'justify-self:center;padding:0.5rem 1rem;border:1px solid currentColor;border-radius:0.5rem;background:none;color:inherit;font:inherit;cursor:pointer';
+				retry.addEventListener('click', () => location.reload());
+				main.append(heading, retry);
+				document.body.replaceChildren(main);
+			};
+			addEventListener('unhandledrejection', window.appEntryRecovery);
+		</script>
 		<style>
 			/* Paint the canvas even while the app stylesheet is still downloading. */
 			@layer base {

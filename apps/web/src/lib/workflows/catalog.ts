@@ -1,4 +1,4 @@
-import { locateStep } from './operations';
+import { locateStep, stepLocations } from './operations';
 import { appendReferencePath } from './reference-path';
 import { outputFields, type Reference } from './fields';
 import type { Definition, Step, Value, WorkflowData } from './api';
@@ -230,6 +230,41 @@ function node(
 		step.else = [];
 	}
 	return step;
+}
+
+/** What a server may lack that some steps cannot work without. */
+export interface StepServices {
+	/** Writes with AI. */
+	writing: boolean;
+	/** Decides with AI. */
+	decisions: boolean;
+	shortLinks: boolean;
+}
+
+/** Whether this server can carry a step out, so it is worth listing. */
+export function stepOffered(kind: Step['kind'], services: StepServices): boolean {
+	switch (kind) {
+		case 'build_draft':
+		case 'ai_text':
+			return services.writing;
+		case 'ai_router':
+		case 'ai_decision':
+			return services.decisions;
+		case 'create_tracked_link':
+		case 'link_report':
+			return services.shortLinks;
+		default:
+			return true;
+	}
+}
+
+/** The templates whose every step works on this server. */
+export function offeredTemplates(services: StepServices) {
+	return templates().filter((template) =>
+		[...stepLocations(template.definition.steps)].every(({ step }) =>
+			stepOffered(step.kind, services)
+		)
+	);
 }
 
 export function newStep(kind: Step['kind'], source?: Definition['source']['kind']): Step {

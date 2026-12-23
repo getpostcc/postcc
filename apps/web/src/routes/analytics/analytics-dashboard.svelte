@@ -52,6 +52,7 @@
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import SectionHeading from '#lib/components/section-heading.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
@@ -568,6 +569,7 @@
 		if (featuresQuery.isError) void featuresQuery.refetch();
 	}
 
+	const aiWriting = createAIAvailability();
 	const checkingFreshness = new SvelteSet<string>();
 
 	async function checkFreshness(item: AnalyticsContent) {
@@ -938,7 +940,7 @@
 				{#if label === 'time_sensitive' || label === 'uncertain'}
 					<p>{m.freshness_review()}</p>
 				{/if}
-			{:else}
+			{:else if aiWriting.decisions}
 				<Button
 					size="sm"
 					variant="ghost"

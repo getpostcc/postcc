@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/types.js';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import { loadServerText } from '#lib/server-text.svelte.ts';
-import { providerOptionLabel, settingValueLabel } from './setting-label.ts';
+import englishMessages from '../../messages/en.json';
+import { providerOptionLabel, settingMessages, settingValueLabel } from './setting-label.ts';
 
 type SettingDefinition = components['schemas']['SettingDefinition'];
 
@@ -71,5 +72,14 @@ describe('choices on a page that only shows them', () => {
 		);
 		expect(settingValueLabel(picker('title', ''), 'My title')).toBe('My title');
 		expect(settingValueLabel(undefined, 'kept as it is')).toBe('kept as it is');
+	});
+});
+
+describe('setting labels in the message catalog', () => {
+	it('names every one of them', () => {
+		const written = Object.keys(englishMessages).filter((key) =>
+			key.startsWith('publishing_setting_')
+		);
+		expect(Object.keys(settingMessages).sort()).toEqual(written.sort());
 	});
 });

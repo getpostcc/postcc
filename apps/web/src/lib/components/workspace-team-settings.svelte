@@ -169,16 +169,29 @@
 		});
 	});
 	const hasResults = $derived(filteredMembers.length > 0 || filteredInvitations.length > 0);
+	// An approver has nothing to open while this server has no client reviews, so the
+	// role is offered only then, and stays listed for whoever already holds it.
+	const approverOffered = $derived(
+		Boolean(workspaceCtx.currentWorkspace?.client_reviews_enabled) ||
+			Boolean(team?.members.some((member) => member.role === 'approver')) ||
+			Boolean(team?.invitations.some((invitation) => invitation.role === 'approver'))
+	);
 	const roleOptions = $derived([
 		{ value: 'all', label: m.settings_team_all_roles() },
-		{ value: 'admin', label: roleLabel('admin') },
-		{ value: 'editor', label: roleLabel('editor') },
-		{ value: 'approver', label: roleLabel('approver') },
-		{ value: 'viewer', label: roleLabel('viewer') }
+		...editableRoles(approverOffered).map((role) => ({ value: role, label: roleLabel(role) }))
 	]);
-	const editableRoleOptions = $derived(
-		roleOptions.slice(1).map((option) => ({ ...option, hint: roleDescription(option.value) }))
-	);
+	const invitationRoleOptions = $derived(roleChoices(''));
+
+	function editableRoles(approver: boolean) {
+		return ['admin', 'editor', ...(approver ? ['approver'] : []), 'viewer'];
+	}
+
+	/** The roles a member can be given, with the one held now. */
+	function roleChoices(current: string) {
+		return editableRoles(
+			Boolean(workspaceCtx.currentWorkspace?.client_reviews_enabled) || current === 'approver'
+		).map((role) => ({ value: role, label: roleLabel(role), hint: roleDescription(role) }));
+	}
 	const invitationStatusOptions = $derived([
 		{ value: 'created', label: m.settings_invitation_status_created() },
 		{ value: 'queued', label: m.common_queued() },
@@ -845,7 +858,7 @@
 						ariaInvalid={invalid}
 						bind:value={inviteRole}
 						ariaDescribedBy="invite-role-help"
-						options={editableRoleOptions}
+						options={invitationRoleOptions}
 						ariaLabel={m.settings_role()}
 					/>
 				{/snippet}
@@ -957,7 +970,7 @@
 									{#if canManage}
 										<AppSelect
 											value={member.role}
-											options={editableRoleOptions}
+											options={roleChoices(member.role)}
 											ariaLabel={m.settings_member_role_for({ email: member.email })}
 											disabled={Boolean(busyKey) || lastAdmin}
 											class="w-36"

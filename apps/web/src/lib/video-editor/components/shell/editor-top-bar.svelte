@@ -14,6 +14,8 @@
 	import EditorMenubar from '#lib/components/editor-menubar.svelte';
 	import EditorTitleMenu from '#lib/components/editor-title-menu.svelte';
 	import EditorWorkspaceTabs from '#lib/components/editor-workspace-tabs.svelte';
+	import { createAssistantOffer } from '#lib/editor-agent/assistant-offer.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { formatShortcutBinding, type EditorShortcutId } from '@openpost/editor-shared/settings';
 	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
@@ -29,6 +31,7 @@
 	const shell = getEditorShell();
 	const { layout } = shell;
 	const project = $derived(shell.env.project);
+	const assistant = createAssistantOffer(() => workspaceCtx.currentWorkspace);
 	// Below the laptop breakpoint only the project menu stays; it then carries View and Help.
 	const wide = new MediaQuery('(min-width: 1024px)');
 	const presetLabels = {
@@ -303,7 +306,7 @@
 		{/if}
 	{/snippet}
 	{#snippet actions()}
-		{#if project}
+		{#if project && assistant.offered}
 			<Tip label={m.video_editor_agent_assistant()} hint={m.video_editor_assistant_hint()}>
 				{#snippet trigger(props)}
 					<Button

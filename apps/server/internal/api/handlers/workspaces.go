@@ -47,6 +47,7 @@ type WorkspaceHandler struct {
 	frontendURL          string
 	translationAvailable bool
 	inviteLimiter        *ratelimit.Limiter
+	features             DeploymentFeatures
 }
 
 const (
@@ -73,6 +74,10 @@ func NewWorkspaceHandler(db *bun.DB, authenticator middleware.Authenticator, ent
 func subscriptionStepApplies(service entitlements.Service) bool {
 	subscriptions, hosted := service.(*entitlements.SubscriptionService)
 	return hosted && !subscriptions.HasFreePlan()
+}
+
+func (h *WorkspaceHandler) SetDeploymentFeatures(features DeploymentFeatures) {
+	h.features = features
 }
 
 func (h *WorkspaceHandler) SetFrontendURL(frontendURL string) {
@@ -123,6 +128,8 @@ type WorkspaceResponse struct {
 	CanEdit              bool   `json:"can_edit" doc:"Whether the current user can change workspace content"`
 	CanConnect           bool   `json:"can_connect" doc:"Whether the current user can connect or reconnect social accounts"`
 	ClientReviewsEnabled bool   `json:"client_reviews_enabled,omitempty" doc:"Whether this deployment accepts new client review requests"`
+	ShortLinksEnabled    bool   `json:"short_links_enabled,omitempty" doc:"Whether short links can be made here: the deployment has a short-link domain or accepts own domains, or this workspace has a connected domain"`
+	PaidPlansEnabled     bool   `json:"paid_plans_enabled,omitempty" doc:"Whether this deployment can take payment for a plan"`
 	CanApprove           bool   `json:"can_approve" doc:"Whether the current user can decide an assigned publication review"`
 	ReviewOnlyAccess     bool   `json:"review_only_access" doc:"Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused."`
 	SSORequired          bool   `json:"sso_required" doc:"Whether this workspace requires organization SSO"`
@@ -758,6 +765,9 @@ func (h *WorkspaceHandler) CreateWorkspaceInvitation(api huma.API) {
 		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, actorUserID, workspaceaccess.LevelAdminister); err != nil {
 			return nil, err
 		}
+		if err := h.requireRoleOffered(ctx, input.PathID, "", input.Body.Role); err != nil {
+			return nil, err
+		}
 		if h.inviteLimiter != nil && !h.inviteLimiter.Allow(
 			"workspace-invitation-create:"+input.PathID+":"+actorUserID,
 			workspaceInvitationCreateLimit,
@@ -839,6 +849,9 @@ func (h *WorkspaceHandler) UpdateWorkspaceMember(api huma.API) {
 		Errors:      []int{400, 402, 403, 404, 409},
 	}, func(ctx context.Context, input *UpdateWorkspaceMemberInput) (*UpdateWorkspaceMemberOutput, error) {
 		if err := requireWorkspaceLevel(ctx, h.db, input.PathID, middleware.GetUserID(ctx), workspaceaccess.LevelAdminister); err != nil {
+			return nil, err
+		}
+		if err := h.requireRoleOffered(ctx, input.PathID, input.UserID, input.Body.Role); err != nil {
 			return nil, err
 		}
 		member, err := h.team.UpdateMember(ctx, workspaceteam.UpdateMemberInput{
@@ -1113,7 +1126,7 @@ func (h *WorkspaceHandler) ListWorkspaces(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 	}, func(ctx context.Context, _ *struct{}) (*ListWorkspacesOutput, error) {
 		userID := middleware.GetUserID(ctx)
-		workspaces, err := (appReadModel{db: h.db}).workspaces(ctx, userID)
+		workspaces, err := (appReadModel{db: h.db, features: h.features}).workspaces(ctx, userID)
 		if err != nil {
 			switch {
 			case errors.Is(err, errEvaluateWorkspaceReadAccess):
@@ -1822,6 +1835,27 @@ func requireClientReviewChangeAllowed(ctx context.Context, enable bool) error {
 		return huma.Error403Forbidden("a signed-in browser session is required to stop requiring client review")
 	}
 	return nil
+}
+
+// requireRoleOffered refuses to hand out the approver role where client reviews
+// are off: such a member would have nothing to open. Who already is an approver
+// keeps the role.
+func (h *WorkspaceHandler) requireRoleOffered(ctx context.Context, workspaceID, memberUserID, role string) error {
+	if strings.TrimSpace(role) != models.WorkspaceRoleApprover || config.ClientReviewsEnabled() {
+		return nil
+	}
+	if memberUserID != "" {
+		kept, err := h.db.NewSelect().Model((*models.WorkspaceMember)(nil)).
+			Where("workspace_id = ? AND user_id = ? AND role = ?", workspaceID, memberUserID, models.WorkspaceRoleApprover).
+			Exists(ctx)
+		if err != nil {
+			return huma.Error500InternalServerError("failed to inspect the workspace member")
+		}
+		if kept {
+			return nil
+		}
+	}
+	return huma.Error409Conflict("client reviews are not enabled on this deployment")
 }
 
 func normalizedWorkspaceTimezone(value string) (string, bool) {

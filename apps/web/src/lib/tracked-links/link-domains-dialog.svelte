@@ -13,6 +13,7 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Input } from '@openpost/ui/components/input';
 	import { m } from '#lib/paraglide/messages.js';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { runScopedMutation } from '#lib/query/run-mutation.ts';
 	import { showToast } from '#lib/toast.ts';
 	import {
@@ -68,7 +69,9 @@
 	/** Why another domain cannot be connected, or nothing when it can. */
 	const addBlocked = $derived(
 		!library.cname
-			? m.links_domain_unavailable()
+			? isHostedEdition()
+				? m.links_domain_not_offered()
+				: m.links_domain_unavailable()
 			: library.domain_limit > 0 && usedDomains >= library.domain_limit
 				? m.links_domain_limit_reached({ limit: library.domain_limit })
 				: ''

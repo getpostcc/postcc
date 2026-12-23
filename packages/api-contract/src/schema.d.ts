@@ -16208,6 +16208,10 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it. */
             available: boolean;
+            /** @description Whether this server can judge text with AI, for example whether an old post still fits before it is reposted. */
+            decisions_available: boolean;
+            /** @description Whether this server can describe an uploaded image with AI. */
+            image_captions_available: boolean;
         };
         PublicationCollectionsInputBody: {
             /**
@@ -21468,6 +21472,8 @@ export interface components {
              * @enum {string}
              */
             organization_role: "owner" | "admin" | "member";
+            /** @description Whether this deployment can take payment for a plan */
+            paid_plans_enabled?: boolean;
             /** @description Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused. */
             review_only_access: boolean;
             /**
@@ -21475,6 +21481,8 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "editor" | "approver" | "viewer";
+            /** @description Whether short links can be made here: the deployment has a short-link domain or accepts own domains, or this workspace has a connected domain */
+            short_links_enabled?: boolean;
             /** @description Whether the current credential satisfies organization SSO */
             sso_authenticated: boolean;
             /** @description Whether the required provider is explicitly linked to this user */

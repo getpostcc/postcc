@@ -30,7 +30,10 @@
 	const trial = $derived(allowanceQuery.data?.trial);
 	const trialEnds = $derived(
 		trial
-			? new Date(trial.endsAt).toLocaleDateString(getLocaleTag(), { month: 'short', day: 'numeric' })
+			? new Date(trial.endsAt).toLocaleDateString(getLocaleTag(), {
+					month: 'short',
+					day: 'numeric'
+				})
 			: ''
 	);
 </script>

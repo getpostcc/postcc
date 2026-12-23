@@ -41,6 +41,9 @@ type PublishRequest struct {
 	// contract for the exact endpoint being called.
 	OperationID    string
 	IdempotencyKey string
+	// OperationStartedAt is when the mutation was first prepared. Like the key,
+	// it is the same for every attempt.
+	OperationStartedAt time.Time
 
 	// Resume* contains only provider-issued, non-secret identifiers persisted by
 	// the durable provider-write fence. It lets an adapter reconcile an accepted

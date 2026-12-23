@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { authenticatePage, createWorkspace, markHostedEdition, registerUser } from "./helpers";
+import {
+  authenticatePage,
+  createWorkspace,
+  markHostedEdition,
+  registerUser,
+  setDeploymentFeatures,
+} from "./helpers";
 
 test.describe("billing recovery", () => {
   interface BillingRecoveryFixture {
@@ -158,12 +164,13 @@ test("a paying organization's plan page lists every limit with what is used", as
       },
     }),
   );
+  let provider = "paddle";
   await page.route("**/api/v1/billing/status?**", (route) =>
     route.fulfill({
       json: {
         organization_id: workspace.organization_id,
         workspace_id: workspace.id,
-        provider: "paddle",
+        provider,
         status: "active",
         plan_id: "team",
         can_manage_billing: true,
@@ -190,6 +197,14 @@ test("a paying organization's plan page lists every limit with what is used", as
   const posts = bars.locator('[data-limit="publications_monthly"]');
   await expect(posts).toContainText("12 used, no limit");
   await expect(posts.getByRole("progressbar")).toHaveCount(0);
+  await expect(page.getByTestId("billing-provider-boundary")).toBeVisible();
+
+  // A plan an administrator gave has no payment to change or cancel.
+  provider = "admin";
+  await page.reload();
+  await expect(bars.locator("[data-limit]")).toHaveCount(5);
+  await expect(page.getByTestId("billing-provider-boundary")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Customer portal" })).toHaveCount(0);
 });
 
 test("a paying organization changes plan and add-ons after seeing what it costs and what it pauses", async ({
@@ -201,6 +216,7 @@ test("a paying organization changes plan and add-ons after seeing what it costs 
   const workspace = await createWorkspace(request, auth.token, `Plan change ${unique}`);
   await authenticatePage(page, auth.token);
   await markHostedEdition(page);
+  await setDeploymentFeatures(page, { paid_plans_enabled: true });
   let planID = "team";
   let extraAccounts = 0;
   await page.route(`**/api/v1/workspaces/${workspace.id}/allowance`, (route) =>

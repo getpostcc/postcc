@@ -15,6 +15,7 @@ import {
 	type UserConfig
 } from 'vite';
 import { postHogSourceMaps } from '../../scripts/posthog-source-maps.ts';
+import { clientFileGroups } from './src/lib/build/client-files.ts';
 import { phonemizerRuntimePlugin } from './src/lib/build/phonemizer-runtime.ts';
 import { devProxy } from './dev-proxy.ts';
 
@@ -180,6 +181,14 @@ export default defineConfig(({ command, isSsrBuild }) => {
 		],
 		build: {
 			sourcemap: sourceMaps.enabled && !isSsrBuild ? 'hidden' : false
+		},
+		// SvelteKit adds its own group here, so this belongs to the browser build alone.
+		environments: {
+			client: {
+				build: {
+					rolldownOptions: { output: { codeSplitting: { groups: clientFileGroups } } }
+				}
+			}
 		},
 		optimizeDeps: {
 			// The scanner must share the app's Svelte runtime when mounted from client init.

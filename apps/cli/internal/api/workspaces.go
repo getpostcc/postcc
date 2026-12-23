@@ -22,6 +22,8 @@ type Workspace struct {
 	CanApprove           bool      `json:"can_approve"`
 	ReviewOnlyAccess     bool      `json:"review_only_access"`
 	ClientReviewsEnabled bool      `json:"client_reviews_enabled,omitempty"`
+	ShortLinksEnabled    bool      `json:"short_links_enabled,omitempty"`
+	PaidPlansEnabled     bool      `json:"paid_plans_enabled,omitempty"`
 	SSORequired          bool      `json:"sso_required"`
 	SSOAuthenticated     bool      `json:"sso_authenticated"`
 	SSOIdentityLinked    bool      `json:"sso_identity_linked"`

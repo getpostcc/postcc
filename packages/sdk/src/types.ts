@@ -575,6 +575,8 @@ export interface Workspace {
   can_approve?: boolean;
   review_only_access?: boolean;
   client_reviews_enabled?: boolean;
+  short_links_enabled?: boolean;
+  paid_plans_enabled?: boolean;
   sso_required?: boolean;
   sso_authenticated?: boolean;
   sso_identity_linked?: boolean;

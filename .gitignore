@@ -8,6 +8,8 @@
 deploy/postcc/preview.env.*
 !deploy/postcc/preview.env.example
 deploy/postcc/*.local.yml
+deploy/postcc-cloudflare/.assets/
+deploy/postcc-cloudflare/wrangler.filled.jsonc
 
 # Go build artifacts
 *.exe

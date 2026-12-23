@@ -283,12 +283,18 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	authHandler.BeginPasskeyRegistration(api)
 	authHandler.FinishPasskeyRegistration(api)
 	authHandler.RemovePasskey(api)
-	handlers.NewAppBootstrapHandler(
+	features := handlers.DeploymentFeatures{
+		ShortLinks: deps.TrackedLinks.SharedHost != "" || deps.TrackedLinks.CNAME != "",
+		PaidPlans:  deps.BillingService.CheckoutAvailable(),
+	}
+	bootstrapHandler := handlers.NewAppBootstrapHandler(
 		deps.DB,
 		deps.Authenticator,
 		deps.AccountPolicy,
 		deps.IdentityService,
-	).RegisterRoutes(api)
+	)
+	bootstrapHandler.SetDeploymentFeatures(features)
+	bootstrapHandler.RegisterRoutes(api)
 	handlers.NewEmailChangeHandler(
 		deps.EmailChangeService,
 		deps.IdentityService,
@@ -403,6 +409,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	workspaceHandler := handlers.NewWorkspaceHandler(deps.DB, deps.Authenticator, deps.Entitlement)
 	workspaceHandler.SetSensitiveActionServices(deps.AuthService, deps.IdentityService, deps.TokenEncryptor)
 	workspaceHandler.SetFrontendURL(deps.FrontendURL)
+	workspaceHandler.SetDeploymentFeatures(features)
 	workspaceHandler.SetNotificationService(deps.NotificationService)
 	workspaceHandler.SetTelemetry(deps.Telemetry)
 	workspaceHandler.CreateWorkspace(api)
@@ -715,6 +722,10 @@ func NewPublicationHandlers(deps RouteDeps) *PublicationHandlers {
 	publicationBuildHandler.SetPublicationApplication(publicationHandler.BuilderApplication())
 	publicationBuildHandler.SetCapabilityResolver(capabilityResolverHandler)
 	publicationBuildHandler.SetPlanningRuns(deps.PlanningRuns)
+	publicationBuildHandler.SetAIAvailability(
+		deps.EngagementService != nil && deps.EngagementService.TriageAvailable(),
+		deps.ImageCaptioner != nil,
+	)
 	return &PublicationHandlers{resolver: capabilityResolverHandler, publication: publicationHandler, build: publicationBuildHandler}
 }
 

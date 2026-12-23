@@ -26,6 +26,7 @@ export interface AppCommandContext {
 	shellDialogs: () => boolean;
 	isInstanceAdmin: () => boolean;
 	showHostedBilling: boolean;
+	aiWriting: () => boolean;
 	unsavedChanges: UnsavedChangesContext | null;
 }
 
@@ -114,19 +115,23 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				icon: 'analytics',
 				run: open('/analytics')
 			},
-			{
-				id: 'nav:links',
-				label: linksLabel,
-				icon: 'link',
-				run: open('/analytics/links')
-			},
-			{
-				id: 'nav:link-clicks',
-				label: m.common_clicks(),
-				icon: 'analytics',
-				context: linksLabel,
-				run: open('/analytics/links/clicks')
-			},
+			...(workspace?.short_links_enabled
+				? ([
+						{
+							id: 'nav:links',
+							label: linksLabel,
+							icon: 'link',
+							run: open('/analytics/links')
+						},
+						{
+							id: 'nav:link-clicks',
+							label: m.common_clicks(),
+							icon: 'analytics',
+							context: linksLabel,
+							run: open('/analytics/links/clicks')
+						}
+					] satisfies CommandPaletteItem[])
+				: []),
 			...(canEdit
 				? [
 						{
@@ -177,13 +182,17 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				context: studioLabel,
 				run: open('/templates')
 			},
-			{
-				id: 'nav:voice-profiles',
-				label: m.ideate_voice_profiles(),
-				icon: 'edit',
-				context: studioLabel,
-				run: open('/voice-profiles')
-			},
+			...(context.aiWriting()
+				? [
+						{
+							id: 'nav:voice-profiles',
+							label: m.ideate_voice_profiles(),
+							icon: 'edit',
+							context: studioLabel,
+							run: open('/voice-profiles')
+						} satisfies CommandPaletteItem
+					]
+				: []),
 			{
 				id: 'nav:prompts',
 				label: m.sidebar_prompts(),

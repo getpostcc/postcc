@@ -443,8 +443,8 @@ func main() {
 	externalApplicationService.SetDynamicRegistrationEnabled(cfg.OAuthDCR)
 	externalWebhookService := externalwebhooks.NewService(db, tokenEncryptor)
 	mediaSigner := mediasigner.New(cfg.MediaSigningKey)
-	mfaService, err := mfa.NewService("OpenPost", mfa.RelyingPartyConfig{
-		Name:    "OpenPost",
+	mfaService, err := mfa.NewService(productbrand.Name, mfa.RelyingPartyConfig{
+		Name:    productbrand.Name,
 		ID:      cfg.WebAuthnRPID,
 		Origins: []string{cfg.PublicURL},
 	})

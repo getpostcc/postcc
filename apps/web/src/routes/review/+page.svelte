@@ -57,9 +57,14 @@
 	});
 	const workspaceId = $derived(linkPending ? '' : (workspaceCtx.currentWorkspace?.id ?? ''));
 
-	const inbox = createQuery(() =>
-		publicationReviewInboxQueryOptions(publicationReviewQueryAPI, workspaceId)
+	// A server without client reviews has no inbox to ask for.
+	const reviewsOff = $derived(
+		Boolean(workspaceId) && !workspaceCtx.currentWorkspace?.client_reviews_enabled
 	);
+	const inbox = createQuery(() => ({
+		...publicationReviewInboxQueryOptions(publicationReviewQueryAPI, workspaceId),
+		enabled: Boolean(workspaceId) && !reviewsOff
+	}));
 	// A confined client cannot read the workspace's accounts.
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	const accounts = createQuery(() => ({
@@ -243,7 +248,7 @@
 	title={m.nav_review()}
 	description={!inbox.error && approvable.length ? m.review_inbox_description() : undefined}
 	themeIconRole="check"
-	loading={!workspaceId || inbox.isPending}
+	loading={!workspaceId || (inbox.isPending && !reviewsOff)}
 	loadingLayout="list"
 >
 	{#snippet actions()}
@@ -254,10 +259,10 @@
 	<div class="grid w-full max-w-5xl gap-4">
 		{#if error}<InlineNotice tone="error" message={error} />{/if}
 		{#each notices as notice (notice)}<InlineNotice tone="info" message={notice} />{/each}
-		{#if status === 403}
-			<EmptyState themeIconRole="lock" title={m.review_inbox_forbidden()} />
-		{:else if status === 503}
+		{#if reviewsOff || status === 503}
 			<EmptyState themeIconRole="lock" title={m.review_inbox_disabled()} />
+		{:else if status === 403}
+			<EmptyState themeIconRole="lock" title={m.review_inbox_forbidden()} />
 		{:else if inbox.error}
 			<InlineNotice
 				tone="error"

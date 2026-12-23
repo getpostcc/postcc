@@ -21,7 +21,11 @@
 		type QueryMutationSession
 	} from '#lib/query/authorization-boundary.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { imageEditorQueryKeys, type ImageEditorConfig } from '@openpost/query-catalog';
+	import {
+		imageEditorQueryKeys,
+		PRODUCT_NAME,
+		type ImageEditorConfig
+	} from '@openpost/query-catalog';
 	import type { ImageEditorPreset, ImageEditorTemplate } from '#lib/image-editor/types.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -303,10 +307,10 @@
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
 	/>
 	<link rel="canonical" href="{productSite.app}/image-editor/new" />
-	<meta property="og:site_name" content="OpenPost" />
+	<meta property="og:site_name" content={PRODUCT_NAME} />
 	<meta property="og:type" content="website" />
 
-	<meta property="og:title" content="Free social media image editor - OpenPost Image Editor" />
+	<meta property="og:title" content="Free social media image editor - {PRODUCT_NAME}" />
 
 	<meta
 		property="og:description"
@@ -318,17 +322,17 @@
 	<meta property="og:image:type" content="image/png" />
 	<meta property="og:image:width" content="1200" />
 	<meta property="og:image:height" content="630" />
-	<meta property="og:image:alt" content="Image Editor OpenPost editor social preview." />
+	<meta property="og:image:alt" content="The {PRODUCT_NAME} image editor." />
 	<meta name="twitter:card" content="summary_large_image" />
 
-	<meta name="twitter:title" content="Free social media image editor - OpenPost Image Editor" />
+	<meta name="twitter:title" content="Free social media image editor - {PRODUCT_NAME}" />
 
 	<meta
 		name="twitter:description"
 		content="Create posts, carousel pages, Story slides, and thumbnails in your browser."
 	/>
 	<meta name="twitter:image" content="{productSite.app}/og/app-image-editor.png" />
-	<meta name="twitter:image:alt" content="Image Editor OpenPost editor social preview." />
+	<meta name="twitter:image:alt" content="The {PRODUCT_NAME} image editor." />
 </svelte:head>
 
 <div class="image-editor-theme min-h-dvh bg-background">

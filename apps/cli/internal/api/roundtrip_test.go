@@ -195,7 +195,8 @@ const fullPublicationFixture = `{
 					"poster_thumbnail_url": "/media/med_1/poster",
 					"analysis_error": "none",
 					"public_url_checked_at": "2026-07-04T21:30:00Z",
-					"public_url_error": "none"
+					"public_url_error": "none",
+					"removed": true
 				}
 			]
 		}
@@ -284,7 +285,8 @@ const fullPublicationFixture = `{
 							"poster_thumbnail_url": "",
 							"analysis_error": "none",
 							"public_url_checked_at": "",
-							"public_url_error": "none"
+							"public_url_error": "none",
+							"removed": true
 						}
 					],
 					"source_overrides": [
@@ -363,6 +365,8 @@ func TestWorkspaceJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"can_approve": true,
 		"review_only_access": false,
 		"client_reviews_enabled": true,
+		"short_links_enabled": true,
+		"paid_plans_enabled": true,
 		"sso_required": false,
 		"sso_authenticated": true,
 		"sso_identity_linked": true,

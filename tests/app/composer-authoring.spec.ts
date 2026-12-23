@@ -1059,6 +1059,7 @@ test.describe("activity recovery", () => {
           contentType: "application/json",
           json: {
             id: "scheduled-timezone-publication",
+            workspace_id: workspace.id,
             revision: 1,
             status: "draft",
             scheduled_at: payload.scheduled_at ?? "",

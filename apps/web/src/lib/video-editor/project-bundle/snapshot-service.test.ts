@@ -118,7 +118,7 @@ describe('project snapshot service', () => {
 		snapshot.checksum = await computeSnapshotChecksum(snapshot);
 
 		await expect(testRuntime.service.importProjectSnapshot(snapshot)).rejects.toThrow(
-			'Update OpenPost before importing it'
+			'Reload the page to get the latest editor'
 		);
 		expect(testRuntime.created).toEqual([]);
 	});

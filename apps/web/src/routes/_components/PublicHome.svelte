@@ -11,6 +11,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 	import { Button } from '@openpost/ui/components/button';
 	import { hostedPlans, type HostedPlanID } from '#lib/billing.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 	import { productSite as site } from '#lib/product-site.ts';
 
 	const productSite = site.home;
@@ -58,7 +59,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 			>
 				<Logo width={36} height={28} decorative />
 				<span class="font-brand text-sm leading-none font-semibold tracking-[-0.02em]"
-					>OpenPost</span
+					>{PRODUCT_NAME}</span
 				>
 			</a>
 			<div class="flex items-center gap-1.5">
@@ -189,7 +190,7 @@ FIRST VIEWPORT: Brand and sign-in sit above the offer; entry price and trial ter
 		<div
 			class="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-8 text-sm text-muted-foreground sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8"
 		>
-			<p>{m.public_home_footer()}</p>
+			<p>{PRODUCT_NAME}</p>
 			<nav class="flex flex-wrap gap-x-5 gap-y-2" aria-label={m.public_home_legal_label()}>
 				<a
 					class="inline-flex min-h-11 items-center rounded-md underline-offset-4 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"

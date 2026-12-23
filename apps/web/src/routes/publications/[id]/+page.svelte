@@ -26,6 +26,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import PageContainer from '#lib/components/page-container.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import PartFailedNotice from '#lib/components/part-failed-notice.svelte';
 	import PublicationReviewControl from '#lib/components/publication-review-control.svelte';
 	import PublicationReviewPreview from '#lib/components/publication-review-preview.svelte';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -34,7 +35,7 @@
 	import PublicationDeliveryCard from '#lib/components/publication-delivery-card.svelte';
 	import PublicationResults from '#lib/tracked-links/publication-results.svelte';
 	import PublicationHistory from '#lib/components/publication-history.svelte';
-	import ComposeTextPost from '#lib/components/compose-text-post.svelte';
+	import { loadComposer } from '#lib/composer/load-composer.ts';
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { deliveryIsSettled } from '#lib/delivery-outcome.ts';
@@ -89,6 +90,26 @@
 			publication?.status === 'failed' ||
 			publication?.renditions?.some((rendition) => rendition.delivery !== undefined)
 	);
+
+	// A sent post is only shown here, so the page never waits for the composer's files. They are
+	// fetched beside the post, not after it: most posts opened from a list are drafts.
+	let composer = $state.raw<Awaited<ReturnType<typeof loadComposer>>>();
+	let composerFailed = $state(false);
+	$effect(() => {
+		if (!canEdit || composer || composerFailed) return;
+		void loadComposer().then(
+			(loaded) => {
+				composer = loaded;
+			},
+			() => {
+				composerFailed = true;
+			}
+		);
+	});
+	const awaitingComposer = $derived(
+		hasLoaded && Boolean(publication) && !readOnlyPublication && !composer && !composerFailed
+	);
+	const loading = $derived(!hasLoaded || awaitingComposer);
 
 	const accountsQuery = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, publicationWorkspaceId),
@@ -495,14 +516,14 @@
 	>
 </svelte:head>
 
-{#if !hasLoaded || (error && !publication) || (publication && readOnlyPublication)}
+{#if loading || (error && !publication) || (publication && readOnlyPublication)}
 	<PageContainer
-		title={!hasLoaded
+		title={loading
 			? m.publication_edit_loading_title()
 			: publication
 				? publication.title || m.publication_detail_title()
 				: m.publication_detail_title()}
-		loading={!hasLoaded}
+		{loading}
 		loadingLayout="composer"
 		loadingMessage={m.publication_edit_loading_title()}
 	>
@@ -511,7 +532,7 @@
 				<ThemeIcon role="arrow-left" class="size-4" />
 				{m.common_posts()}
 			</Button>
-			{#if publication}
+			{#if publication && !awaitingComposer}
 				<OverflowMenu label={m.day_posts_actions()}>
 					{#snippet items()}
 						<ObjectMenuEntries kind="dropdown" entries={menuEntries} />
@@ -631,14 +652,16 @@
 			</div>
 		{/if}
 	</PageContainer>
-{:else if publication}
+{:else if composerFailed}
+	<PartFailedNotice />
+{:else if publication && composer}
 	<div class="flex flex-1 flex-col overflow-hidden">
 		{#if copyError}
 			<div class="shrink-0 px-3 pt-2 sm:px-4">
 				<InlineNotice tone="error" message={copyError} />
 			</div>
 		{/if}
-		<ComposeTextPost
+		<composer.ComposeTextPost
 			layout="simple"
 			initialPublication={publication}
 			{initialWorkspaceId}

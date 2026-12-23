@@ -707,7 +707,12 @@ func (b *BlueskyAdapter) pollVideoJob(ctx context.Context, serviceToken, jobID s
 }
 
 func (b *BlueskyAdapter) Publish(ctx context.Context, accessToken, accountID string, req *PublishRequest) (PublishResult, error) {
-	return executePublishWrite(req, "create_record", func() (string, error) {
+	prepared := PublishResult{ProviderState: "create_record", RetrySafety: PublishRetryNever}
+	if req.IdempotencyKey != "" && !req.OperationStartedAt.IsZero() {
+		prepared.RetrySafety = PublishRetryIdempotent
+		prepared.IdempotencyTTL = blueskyRetryWindow
+	}
+	return executePreparedPublishWrite(req, prepared, func() (string, error) {
 		return b.publish(ctx, accessToken, accountID, req)
 	})
 }
@@ -724,25 +729,9 @@ func (b *BlueskyAdapter) publish(ctx context.Context, accessToken, accountID str
 	}
 	b.completeBlueskyLinkCard(ctx, accessToken, record)
 
-	payload := map[string]interface{}{
-		"repo":       accountID,
-		"collection": "app.bsky.feed.post",
-		"record":     record,
-	}
-
-	respBody, err := b.doJSON(ctx, "POST", b.pdsURL+"/xrpc/com.atproto.repo.createRecord", payload, map[string]string{
-		headerAuthorization: bearerPrefix + accessToken,
-	})
+	result, err := b.createPostOnce(ctx, accessToken, accountID, blueskyRecordKey(req), record)
 	if err != nil {
-		return "", fmt.Errorf("posting to bluesky: %w", err)
-	}
-
-	var result struct {
-		URI string `json:"uri"`
-		CID string `json:"cid"`
-	}
-	if err := json.Unmarshal(respBody, &result); err != nil {
-		return "", fmt.Errorf("decoding bluesky post: %w", err)
+		return "", err
 	}
 	if err := b.putThreadGate(ctx, accessToken, accountID, result.URI, &prepared); err != nil {
 		return "", err

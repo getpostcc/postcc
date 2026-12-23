@@ -124,7 +124,7 @@ func TestWorkspaceSettingsEndpointsFollowTheRoleMatrix(t *testing.T) {
 			{name: "brand kit", method: http.MethodPut, path: "/image-editor/brand-kit", body: map[string]any{"workspace_id": workspaceID, "name": "Brand", "colors": []any{}, "text_styles": []any{}, "backgrounds": []any{}, "fonts": []any{}}, editorAllowed: true},
 			{name: "theme assignment", method: http.MethodPut, path: "/theme-assignments/" + workspaceID, body: map[string]any{}},
 			{name: "organization branding", method: http.MethodPut, path: "/app-branding/" + workspaceID, body: brandingBody(0)},
-			{name: "invite member", method: http.MethodPost, path: "/workspaces/" + workspaceID + "/invitations", body: map[string]any{"email": "new@example.test", "role": "approver"}},
+			{name: "invite member", method: http.MethodPost, path: "/workspaces/" + workspaceID + "/invitations", body: map[string]any{"email": "new@example.test", "role": "viewer"}},
 			{name: "change member role", method: http.MethodPatch, path: "/workspaces/" + workspaceID + "/members/target-1", body: map[string]any{"role": "viewer"}},
 			{name: "remove member", method: http.MethodDelete, path: "/workspaces/" + workspaceID + "/members/target-1"},
 		}

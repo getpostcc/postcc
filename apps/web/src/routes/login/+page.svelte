@@ -14,6 +14,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { onDestroy, onMount } from 'svelte';
 	import { client } from '#lib/api/client.ts';
@@ -66,7 +67,7 @@
 
 	onMount(() => {
 		const oidcError = page.url.searchParams.get('oidc_error');
-		if (oidcError) error = oidcError;
+		if (oidcError) error = serverText(oidcError);
 		void loadInvitation();
 	});
 
@@ -269,7 +270,7 @@
 		});
 		if (!isCurrentRequest()) return;
 		if (discoveryError || !data?.found || !data.provider) {
-			error = discoveryError?.detail ?? m.auth_sso_not_found();
+			error = serverText(discoveryError?.detail ?? '') || m.auth_sso_not_found();
 			ssoLoading = '';
 			return;
 		}

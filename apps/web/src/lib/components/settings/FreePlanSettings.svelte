@@ -1,28 +1,26 @@
 <!--
 	The plan page of an organization on the free plan. The plan card shows the
-	three limits people meet first as gauges and the rest as bars; then where
-	the paid plans and the starter tasks that raise a limit for good. The paid
-	plans can be chosen here once the server can take payment; until then the
-	page points to where they are described.
+	three limits people meet first as gauges and the rest as bars; then the paid
+	plans and the starter tasks that raise a limit for good. The paid plans can
+	be chosen here once the server can take payment; until then the page says
+	that they go on sale later.
 -->
 <script lang="ts">
 	import { createQuery } from '@tanstack/svelte-query';
-	import {
-		billingCheckoutConfigQueryOptions,
-		billingStatusQueryOptions
-	} from '@openpost/query-catalog';
+	import { billingStatusQueryOptions } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { productSite } from '#lib/product-site.ts';
 	import type { AllowanceItem, WorkspaceAllowance } from '#lib/query/allowance.ts';
 	import { billingQueryAPI } from '#lib/query/billing.ts';
 	import { starterTasksQuery } from '#lib/query/starter-tasks.ts';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { planUsageAmount, planUsageRow, type PlanUsageRow } from '#lib/settings/plan-usage.ts';
+	import PaidPlansLater from './PaidPlansLater.svelte';
 	import PlanUpgrade from './PlanUpgrade.svelte';
 	import { starterTaskTitle } from '#lib/starter-task-title.ts';
 
@@ -60,14 +58,12 @@
 	const gauges = $derived(gaugeKeys.flatMap((key) => rows.filter((row) => row.item.key === key)));
 	const bars = $derived(rows.filter((row) => !gaugeKeys.includes(row.item.key)));
 
-	// Paid plans are offered only where the server can take payment. A server
-	// without it answers that it is not configured, which is not an error here.
-	const checkoutQuery = createQuery(() => ({
-		...billingCheckoutConfigQueryOptions(billingQueryAPI),
-		retry: false
+	// Paid plans are offered only where the server can take payment.
+	const canUpgrade = $derived(Boolean(workspaceCtx.currentWorkspace?.paid_plans_enabled));
+	const billingQuery = createQuery(() => ({
+		...billingStatusQueryOptions(billingQueryAPI, workspaceId),
+		enabled: Boolean(workspaceId) && canUpgrade
 	}));
-	const billingQuery = createQuery(() => billingStatusQueryOptions(billingQueryAPI, workspaceId));
-	const canUpgrade = $derived(Boolean(checkoutQuery.data));
 
 	// The tasks raise limits only while rewards apply.
 	const tasksQuery = createQuery(() => starterTasksQuery(workspaceId, true));
@@ -125,23 +121,8 @@
 			canManage={billingQuery.data?.can_manage_billing ?? false}
 			trialRunning={Boolean(allowance.trial)}
 		/>
-	{:else if !checkoutQuery.isPending}
-		<section class="rounded-xl border bg-card p-4 md:p-6" aria-labelledby="plan-more-title">
-			<h3 id="plan-more-title" class="font-semibold">{m.plan_more_title()}</h3>
-			<div class="mt-2 flex flex-wrap items-center justify-between gap-3">
-				<p class="text-sm text-muted-foreground">{m.plan_more_paid()}</p>
-				<Button
-					variant="outline"
-					class="min-h-11 md:min-h-9"
-					href={productSite.pricing}
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					{m.plan_see_prices()}
-					<ThemeIcon role="external-link" class="size-3.5" />
-				</Button>
-			</div>
-		</section>
+	{:else}
+		<PaidPlansLater />
 	{/if}
 
 	{#if tasks.length}

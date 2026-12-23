@@ -5,9 +5,16 @@
 
 	let {
 		rows,
+		offered = true,
 		disabled = false,
 		onclick
-	}: { rows: LinkRow[]; disabled?: boolean; onclick: () => void } = $props();
+	}: {
+		rows: LinkRow[];
+		/** False where no short link can be made; links that already are one stay listed. */
+		offered?: boolean;
+		disabled?: boolean;
+		onclick: () => void;
+	} = $props();
 
 	const tracked = $derived(rows.filter((row) => row.accounts.some(({ link }) => link)).length);
 	const total = $derived(
@@ -16,7 +23,7 @@
 	);
 </script>
 
-{#if rows.length > 0}
+{#if rows.length > 0 && (offered || tracked > 0)}
 	<button
 		type="button"
 		class={[

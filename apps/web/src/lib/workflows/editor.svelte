@@ -51,6 +51,7 @@
 	import { workflowIssues } from './validation';
 	import { workflowReadiness, describeRunError } from './readiness';
 	import BuildTestPreview from './build-test-preview.svelte';
+	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 	import { branchSteps, testConfiguration } from './operations';
 	import RouterFields from './router-fields.svelte';
@@ -225,6 +226,7 @@
 		);
 	});
 	const issues = $derived(workflowIssues(doc.definition, inputData.source));
+	const aiWriting = createAIAvailability();
 	const builderConfig = createQuery(() => publicationBuilderConfigQuery());
 	const readiness = $derived(
 		workflowReadiness(doc.definition, { aiAvailable: builderConfig.data?.available, accounts })
@@ -882,6 +884,11 @@
 		{#if picker}
 			<NodePicker
 				{sourceKind}
+				services={{
+					writing: aiWriting.available,
+					decisions: aiWriting.decisions,
+					shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled)
+				}}
 				onrecipe={(id) => insertSteps(recipeSteps(id))}
 				onclose={() => (picker = false)}
 				onadd={(kind) => insertSteps([newStep(kind, sourceKind)])}

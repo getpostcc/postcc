@@ -18965,9 +18965,17 @@
 					"available": {
 						"description": "Whether this server can generate posts and post ideas with AI. Writing, scheduling and publishing work without it.",
 						"type": "boolean"
+					},
+					"decisions_available": {
+						"description": "Whether this server can judge text with AI, for example whether an old post still fits before it is reposted.",
+						"type": "boolean"
+					},
+					"image_captions_available": {
+						"description": "Whether this server can describe an uploaded image with AI.",
+						"type": "boolean"
 					}
 				},
-				"required": ["available"],
+				"required": ["available", "decisions_available", "image_captions_available"],
 				"type": "object"
 			},
 			"PublicationCollectionsInputBody": {
@@ -31908,6 +31916,10 @@
 						"enum": ["owner", "admin", "member"],
 						"type": "string"
 					},
+					"paid_plans_enabled": {
+						"description": "Whether this deployment can take payment for a plan",
+						"type": "boolean"
+					},
 					"review_only_access": {
 						"description": "Whether the current user is an approver limited to posts sent to them for review plus scheduled and published posts. Everything else in the workspace is refused.",
 						"type": "boolean"
@@ -31916,6 +31928,10 @@
 						"description": "Current user's workspace role",
 						"enum": ["admin", "editor", "approver", "viewer"],
 						"type": "string"
+					},
+					"short_links_enabled": {
+						"description": "Whether short links can be made here: the deployment has a short-link domain or accepts own domains, or this workspace has a connected domain",
+						"type": "boolean"
 					},
 					"sso_authenticated": {
 						"description": "Whether the current credential satisfies organization SSO",

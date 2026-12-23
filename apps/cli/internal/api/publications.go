@@ -195,6 +195,8 @@ type MediaSummary struct {
 	AnalysisError        string         `json:"analysis_error,omitempty"`
 	PublicURLCheckedAt   string         `json:"public_url_checked_at,omitempty"`
 	PublicURLError       string         `json:"public_url_error,omitempty"`
+	// Removed says the file is in the Trash, so its URL does not open until it is restored.
+	Removed bool `json:"removed,omitempty"`
 }
 
 type ProviderMediaFailure struct {

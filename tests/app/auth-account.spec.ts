@@ -143,11 +143,12 @@ test.describe("auth onboarding", () => {
   }) => {
     await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "zh", url: baseURL! }]);
     let registrationOpen = false;
+    let waitlistOpen = false;
     await page.route("**/api/v1/auth/config", (route) =>
       route.fulfill({
         json: {
           registration_enabled: registrationOpen,
-          waitlist_enabled: false,
+          waitlist_enabled: waitlistOpen,
           password_reset_enabled: true,
           legal_acceptance_required: true,
           terms_url: "https://getpostcc.com/terms",
@@ -160,6 +161,15 @@ test.describe("auth onboarding", () => {
     await page.goto("/login");
     await expect(page.locator('input[type="password"]')).toBeVisible();
     await expect(page.locator('a[href^="/register"]')).toHaveCount(0);
+
+    // The front page follows the same rule, and names the waitlist while there is one.
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "登录", exact: true })).toBeVisible();
+    await expect(page.locator('a[href^="/register"]')).toHaveCount(0);
+    waitlistOpen = true;
+    await page.reload();
+    await expect(page.locator('a[href^="/register"]')).toHaveText("加入等候名单");
+    waitlistOpen = false;
 
     // An invitation still leads to sign-up.
     await page.goto(`/login?redirect=${encodeURIComponent("/invite?token=an-invitation-token")}`);
