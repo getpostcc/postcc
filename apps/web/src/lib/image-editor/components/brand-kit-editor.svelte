@@ -1,0 +1,687 @@
+<script lang="ts">
+	import { SvelteSet } from 'svelte/reactivity';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import { Input } from '@openpost/ui/components/input';
+	import AppSelect from '#lib/components/app-select.svelte';
+	import FileUploadButton from '#lib/components/file-upload-button.svelte';
+	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
+	import SettingsSaveBar from '#lib/components/settings-save-bar.svelte';
+	import SectionHeader from '#lib/components/section-header.svelte';
+	import { showToast } from '#lib/toast.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { uploadMediaFile } from '#lib/media-upload-client.ts';
+	import { saveImageEditorBrandKit } from '../api';
+	import { hslToHex } from '@openpost/ui/color';
+	import {
+		captureQueryMutationSession,
+		queryMutationSessionIsCurrent,
+		type QueryMutationSession
+	} from '#lib/query/authorization-boundary.ts';
+	import { loadImageEditorBrandFontsWithReport } from '../fonts';
+	import ColorPicker from '@openpost/ui/components/color-picker';
+	import ImageEditorFontPicker from '#lib/components/editor-font-picker.svelte';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import type {
+		ImageEditorBrandColor,
+		ImageEditorBrandFont,
+		ImageEditorBrandKit,
+		ImageEditorBrandLogo,
+		ImageEditorBrandTextStyle
+	} from '../types';
+
+	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+
+	interface EditableBackground {
+		id: string;
+		value: string;
+	}
+
+	interface BrandFontFileMetadata {
+		mimeType: string;
+		format: string;
+	}
+
+	interface BrandKitSaveView {
+		readonly session: QueryMutationSession;
+		readonly sequence: number;
+		readonly workspaceID: string;
+	}
+
+	let {
+		kit,
+		onSaved
+	}: {
+		kit: ImageEditorBrandKit;
+		onSaved: (kit: ImageEditorBrandKit) => void;
+	} = $props();
+
+	let initialized = false;
+	let name = $state('');
+	let colors = $state.raw<ImageEditorBrandColor[]>([]);
+	let backgrounds = $state.raw<EditableBackground[]>([]);
+	let textStyles = $state.raw<ImageEditorBrandTextStyle[]>([]);
+	let fonts = $state.raw<ImageEditorBrandFont[]>([]);
+	let logos = $state.raw<ImageEditorBrandLogo[]>([]);
+	let saving = $state(false);
+	let uploadingFont = $state(false);
+	let uploadingLogo = $state(false);
+	let error = $state('');
+	let fontFamily = $state('');
+	let fontFormOpen = $state(false);
+	let fontWeight = $state(400);
+	let fontStyle = $state<'normal' | 'italic'>('normal');
+	let fontLicenseAcknowledged = $state(false);
+	let savedSnapshot = $state('');
+	const failedFontIDs = new SvelteSet<string>();
+	let saveSequence = 0;
+	const unsavedChanges = getOptionalUnsavedChanges();
+	const editorSnapshot = $derived(
+		JSON.stringify({ name, colors, backgrounds, textStyles, fonts, logos })
+	);
+	const dirty = $derived(Boolean(savedSnapshot) && editorSnapshot !== savedSnapshot);
+
+	function brandKitSaveIsCurrent(view: BrandKitSaveView): boolean {
+		return (
+			view.sequence === saveSequence &&
+			view.workspaceID === kit.workspace_id &&
+			queryMutationSessionIsCurrent(view.session)
+		);
+	}
+
+	function initializeEditor() {
+		if (initialized) return;
+		initialized = true;
+		name = kit.name || m.brand_default_name();
+		colors = structuredClone($state.snapshot(kit.colors)).map((color) => ({
+			...color,
+			id: color.id || crypto.randomUUID()
+		}));
+		backgrounds = kit.backgrounds.map((value) => ({ id: crypto.randomUUID(), value }));
+		fonts = structuredClone($state.snapshot(kit.fonts));
+		logos = structuredClone($state.snapshot(kit.logos ?? []));
+		textStyles = structuredClone($state.snapshot(kit.text_styles)).map((style) => ({
+			...style,
+			id: style.id || crypto.randomUUID(),
+			font_family:
+				fonts.find((font) => font.media_id === style.font_asset_id)?.css_family || style.font_family
+		}));
+		savedSnapshot = JSON.stringify({ name, colors, backgrounds, textStyles, fonts, logos });
+		void refreshFontAvailability();
+	}
+
+	async function refreshFontAvailability(): Promise<void> {
+		const report = await loadImageEditorBrandFontsWithReport({ ...kit, fonts });
+		failedFontIDs.clear();
+		for (const failure of report.failed) failedFontIDs.add(failure.mediaID);
+	}
+
+	$effect(() => {
+		unsavedChanges?.set('brand-kit', dirty, m.settings_unsaved_changes());
+		return () => unsavedChanges?.clear('brand-kit');
+	});
+
+	function updateColor(index: number, field: 'name' | 'value', value: string) {
+		colors = colors.map((color, itemIndex) =>
+			itemIndex === index ? { ...color, [field]: value } : color
+		);
+	}
+
+	/** A new swatch gets a hue spaced from the ones before it, so added colors never look identical. */
+	function nextBrandColor(existing: readonly ImageEditorBrandColor[]): string {
+		const GOLDEN_ANGLE_DEGREES = 137.508;
+		return hslToHex({ h: (24 + existing.length * GOLDEN_ANGLE_DEGREES) % 360, s: 72, l: 48 });
+	}
+
+	function updateBackground(index: number, value: string) {
+		backgrounds = backgrounds.map((background, itemIndex) =>
+			itemIndex === index ? { ...background, value } : background
+		);
+	}
+
+	function updateTextStyle(
+		index: number,
+		field: keyof ImageEditorBrandTextStyle,
+		value: string | number | undefined
+	) {
+		textStyles = textStyles.map((style, itemIndex) =>
+			itemIndex === index ? { ...style, [field]: value } : style
+		);
+	}
+
+	function updateTextStyleFont(
+		index: number,
+		font: {
+			family: string;
+			assetID?: string;
+			weight?: number;
+			style?: 'normal' | 'italic';
+		}
+	) {
+		textStyles = textStyles.map((textStyle, itemIndex) =>
+			itemIndex === index
+				? {
+						...textStyle,
+						font_family: font.family,
+						font_asset_id: font.assetID,
+						font_weight: font.weight ?? textStyle.font_weight,
+						font_style: font.style ?? textStyle.font_style
+					}
+				: textStyle
+		);
+	}
+
+	function addTextStyle() {
+		textStyles = [
+			...textStyles,
+			{
+				id: crypto.randomUUID(),
+				name: m.brand_text_style_default({ number: textStyles.length + 1 }),
+				font_family: fonts[0]?.css_family || fonts[0]?.family || 'Geist Variable',
+				font_asset_id: fonts[0]?.media_id,
+				font_weight: 700,
+				font_style: 'normal',
+				font_size: 64,
+				color: colors[0]?.value || '#171717',
+				line_height: 1.1,
+				letter_spacing: 0
+			}
+		];
+	}
+
+	function brandFontFileMetadata(filename: string): BrandFontFileMetadata {
+		switch (filename.toLowerCase().split('.').pop()) {
+			case 'ttf':
+				return { mimeType: 'font/ttf', format: 'truetype' };
+			case 'otf':
+				return { mimeType: 'font/otf', format: 'opentype' };
+			default:
+				return { mimeType: 'font/woff2', format: 'woff2' };
+		}
+	}
+
+	function brandFontCSSFamily(mediaID: string): string {
+		return `OpenPostBrand_${mediaID.replaceAll('-', '')}`;
+	}
+
+	async function uploadBrandFont(file: File | undefined) {
+		if (!file) return;
+		if (!fontFamily.trim()) {
+			error = m.brand_font_family_required();
+			return;
+		}
+		if (!fontLicenseAcknowledged) {
+			error = m.brand_font_license_required();
+			return;
+		}
+		uploadingFont = true;
+		error = '';
+		let objectURL = '';
+		try {
+			const fileMetadata = brandFontFileMetadata(file.name);
+			objectURL = URL.createObjectURL(file);
+			const previewFamily = `OpenPostFontCheck-${crypto.randomUUID()}`;
+			const face = new FontFace(
+				previewFamily,
+				`url("${objectURL}") format("${fileMetadata.format}")`,
+				{
+					weight: String(fontWeight),
+					style: fontStyle
+				}
+			);
+			try {
+				await face.load();
+			} catch {
+				throw new Error(m.brand_font_file_invalid());
+			}
+			const uploaded = await uploadMediaFile({
+				workspaceId: kit.workspace_id,
+				file: new File([file], file.name, {
+					type: fileMetadata.mimeType,
+					lastModified: file.lastModified
+				}),
+				source: 'upload',
+				assetKind: 'brand_font'
+			});
+			const cssFamily = brandFontCSSFamily(uploaded.id);
+			const uploadedFace = new FontFace(
+				cssFamily,
+				`url("${objectURL}") format("${fileMetadata.format}")`,
+				{
+					weight: String(fontWeight),
+					style: fontStyle
+				}
+			);
+			await uploadedFace.load();
+			document.fonts.add(uploadedFace);
+			fonts = [
+				...fonts,
+				{
+					id: crypto.randomUUID(),
+					media_id: uploaded.id,
+					family: fontFamily.trim(),
+					css_family: cssFamily,
+					weight: fontWeight,
+					style: fontStyle,
+					license_acknowledged: true
+				}
+			];
+			failedFontIDs.delete(uploaded.id);
+			fontFamily = '';
+			fontLicenseAcknowledged = false;
+			fontFormOpen = false;
+		} catch (cause) {
+			error = toUserMessage(cause, m.brand_font_upload_failed());
+		} finally {
+			if (objectURL) URL.revokeObjectURL(objectURL);
+			uploadingFont = false;
+		}
+	}
+
+	async function uploadLogo(file: File) {
+		uploadingLogo = true;
+		error = '';
+		try {
+			const uploaded = await uploadMediaFile({
+				workspaceId: kit.workspace_id,
+				file,
+				source: 'upload'
+			});
+			logos = [
+				...logos,
+				{ id: crypto.randomUUID(), media_id: uploaded.id, name: file.name.replace(/\.[^.]+$/u, '') }
+			];
+		} catch (cause) {
+			error = toUserMessage(cause, m.brand_logo_upload_failed());
+		} finally {
+			uploadingLogo = false;
+		}
+	}
+
+	async function save() {
+		const view: BrandKitSaveView = {
+			session: captureQueryMutationSession(),
+			sequence: ++saveSequence,
+			workspaceID: kit.workspace_id
+		};
+		saving = true;
+		error = '';
+		try {
+			const saved = await saveImageEditorBrandKit({
+				workspace_id: kit.workspace_id,
+				name,
+				colors,
+				text_styles: textStyles,
+				backgrounds: backgrounds.map((background) => background.value),
+				fonts,
+				logos
+			});
+			if (!brandKitSaveIsCurrent(view)) return;
+			onSaved(saved);
+			savedSnapshot = editorSnapshot;
+			showToast(m.brand_saved());
+		} catch (cause) {
+			if (!brandKitSaveIsCurrent(view)) return;
+			error = toUserMessage(cause, m.brand_save_failed());
+		} finally {
+			if (view.sequence === saveSequence) saving = false;
+		}
+	}
+</script>
+
+<div class="space-y-10" {@attach initializeEditor}>
+	{#if error}<p class="text-sm text-destructive" role="alert">{error}</p>{/if}
+
+	<section class="space-y-4">
+		<SectionHeader title={m.common_colors()} />
+		<div class="space-y-3">
+			{#each colors as color, index (color.id)}
+				<div
+					class="grid grid-cols-[minmax(0,1fr)_3rem] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_9rem_3rem]"
+				>
+					<label class="grid gap-1 text-xs font-medium">
+						<span class="sr-only">{m.brand_color_name()}</span>
+						<Input
+							class="min-h-11"
+							value={color.name}
+							placeholder={m.brand_color_name()}
+							oninput={(event) => updateColor(index, 'name', event.currentTarget.value)}
+						/>
+					</label>
+					<div class="col-start-1 sm:col-start-2 sm:row-start-1">
+						<ColorPicker
+							label={m.brand_choose_color({ name: color.name || m.image_editor_brand() })}
+							value={color.value}
+							brandColors={colors}
+							triggerClass="min-h-11"
+							onChange={(value) => updateColor(index, 'value', value)}
+						/>
+					</div>
+					<Button
+						variant="ghost"
+						size="icon"
+						class="col-start-2 row-start-1 size-11 sm:col-start-3"
+						aria-label={m.brand_remove_color()}
+						onclick={() => (colors = colors.filter((_, itemIndex) => itemIndex !== index))}
+					>
+						<ThemeIcon role="delete" />
+					</Button>
+				</div>
+			{/each}
+			<Button
+				variant="outline"
+				size="sm"
+				class="min-h-11"
+				onclick={() =>
+					(colors = [
+						...colors,
+						{ id: crypto.randomUUID(), name: m.brand_new_color(), value: nextBrandColor(colors) }
+					])}
+			>
+				<ThemeIcon role="add" />
+				{m.brand_add_color()}
+			</Button>
+		</div>
+	</section>
+
+	<section class="space-y-4 border-t pt-8">
+		<SectionHeader title={m.brand_page_backgrounds()} />
+		<div class="space-y-3">
+			{#each backgrounds as background, index (background.id)}
+				<div class="grid grid-cols-[minmax(0,1fr)_3rem] gap-2">
+					<ColorPicker
+						label={m.brand_choose_background()}
+						value={background.value}
+						brandColors={colors}
+						onChange={(value) => updateBackground(index, value)}
+					/>
+					<Button
+						variant="ghost"
+						size="icon"
+						class="size-11"
+						aria-label={m.common_remove_background()}
+						onclick={() =>
+							(backgrounds = backgrounds.filter((_, itemIndex) => itemIndex !== index))}
+					>
+						<ThemeIcon role="delete" />
+					</Button>
+				</div>
+			{/each}
+			<Button
+				variant="outline"
+				size="sm"
+				class="min-h-11"
+				onclick={() =>
+					(backgrounds = [...backgrounds, { id: crypto.randomUUID(), value: '#ffffff' }])}
+			>
+				<ThemeIcon role="add" />
+				{m.brand_add_background()}
+			</Button>
+		</div>
+	</section>
+
+	<section class="space-y-4 border-t pt-8">
+		<SectionHeader title={m.brand_logos()} />
+		{#if logos.length > 0}
+			<ul class="grid gap-2 sm:grid-cols-2">
+				{#each logos as logo, index (logo.id)}
+					<li class="flex items-center gap-3 rounded-xl border p-2">
+						<span
+							class="grid size-14 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted/50 p-1"
+						>
+							<MediaPreviewImage
+								mediaId={logo.media_id}
+								alt=""
+								thumbnailSize="sm"
+								class="max-h-full max-w-full object-contain"
+							/>
+						</span>
+						<Input
+							class="min-h-11 min-w-0 flex-1"
+							value={logo.name}
+							aria-label={m.brand_logo_name()}
+							placeholder={m.brand_logo()}
+							oninput={(event) =>
+								(logos = logos.map((item, itemIndex) =>
+									itemIndex === index ? { ...item, name: event.currentTarget.value } : item
+								))}
+						/>
+						<Button
+							variant="ghost"
+							size="icon"
+							class="size-11 shrink-0"
+							aria-label={m.brand_remove_logo()}
+							onclick={() => (logos = logos.filter((_, itemIndex) => itemIndex !== index))}
+						>
+							<ThemeIcon role="delete" />
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		<FileUploadButton
+			label={m.brand_add_logo()}
+			accept="image/png,image/jpeg,image/webp,image/svg+xml"
+			busy={uploadingLogo}
+			disabled={logos.length >= 12}
+			onfile={(file) => void uploadLogo(file)}
+		/>
+	</section>
+
+	<section class="space-y-5 border-t pt-8">
+		<SectionHeader title={m.brand_fonts()} />
+		{#if fonts.length > 0}
+			<div class="divide-y rounded-xl border">
+				{#each fonts as font, index (font.id)}
+					<div class="flex min-h-16 items-center justify-between gap-3 px-3 py-2">
+						<div class="min-w-0">
+							<p class="truncate text-base font-semibold">{font.family}</p>
+							<p class="text-xs text-muted-foreground">{font.weight} · {font.style}</p>
+							{#if failedFontIDs.has(font.media_id)}
+								<p class="mt-1 text-xs text-amber-700 dark:text-amber-300" role="alert">
+									{m.brand_font_missing_recovery()}
+								</p>
+								<Button variant="outline" size="xs" class="mt-2" onclick={refreshFontAvailability}>
+									{m.common_retry()}
+								</Button>
+							{/if}
+						</div>
+						<Button
+							variant="ghost"
+							size="icon"
+							class="size-11"
+							aria-label={m.brand_remove_font()}
+							onclick={() => (fonts = fonts.filter((_, itemIndex) => itemIndex !== index))}
+						>
+							<ThemeIcon role="delete" />
+						</Button>
+					</div>
+				{/each}
+			</div>
+		{/if}
+		<Button
+			variant="outline"
+			size="sm"
+			class="min-h-11"
+			aria-expanded={fontFormOpen}
+			aria-controls="brand-font-form"
+			onclick={() => (fontFormOpen = !fontFormOpen)}
+		>
+			<ThemeIcon role="add" />
+			{m.brand_add_font()}
+		</Button>
+		{#if fontFormOpen}
+			<div id="brand-font-form" class="space-y-4 rounded-xl border p-3">
+				<div class="grid gap-3 sm:grid-cols-3">
+					<label class="grid gap-1.5 text-sm font-medium">
+						<span>{m.brand_family_name()}</span>
+						<Input class="min-h-11" bind:value={fontFamily} />
+					</label>
+					<label class="grid gap-1.5 text-sm font-medium">
+						<span>{m.common_weight()}</span>
+						<AppSelect
+							value={String(fontWeight)}
+							onValueChange={(value) => (fontWeight = Number(value))}
+							options={[300, 400, 500, 600, 700, 800].map((weight) => ({
+								value: String(weight),
+								label: String(weight)
+							}))}
+							class="h-11 w-full"
+						/>
+					</label>
+					<label class="grid gap-1.5 text-sm font-medium">
+						<span>{m.brand_font_style()}</span>
+						<AppSelect
+							value={fontStyle}
+							onValueChange={(value) => (fontStyle = value as 'normal' | 'italic')}
+							options={[
+								{ value: 'normal', label: m.image_editor_normal() },
+								{ value: 'italic', label: m.common_italic() }
+							]}
+							class="h-11 w-full"
+						/>
+					</label>
+				</div>
+				<label class="flex items-start gap-2 text-sm">
+					<Checkbox bind:checked={fontLicenseAcknowledged} />
+					<span>{m.brand_license_ack()}</span>
+				</label>
+				<FileUploadButton
+					label={m.brand_upload_font()}
+					accept=".woff2,.ttf,.otf,font/woff2,font/ttf,font/otf"
+					busy={uploadingFont}
+					onfile={(file) => void uploadBrandFont(file)}
+				/>
+			</div>
+		{/if}
+	</section>
+
+	<section class="space-y-4 border-t pt-8">
+		<SectionHeader title={m.image_editor_text_styles()} />
+		{#each textStyles as style, index (style.id)}
+			<details class="rounded-xl border">
+				<summary class="cursor-pointer px-4 py-3">
+					<p class="text-xs font-medium text-muted-foreground">{style.name}</p>
+					<p
+						class="mt-2 line-clamp-1"
+						style:font-family={fonts.find((font) => font.media_id === style.font_asset_id)
+							?.css_family || style.font_family}
+						style:font-weight={style.font_weight}
+						style:font-style={style.font_style}
+						style:font-size={`${Math.min(28, Math.max(18, style.font_size / 2.5))}px`}
+						style:color={style.color}
+					>
+						{m.brand_style_preview()}
+					</p>
+				</summary>
+				<div class="space-y-4 border-t p-4">
+					{#if style.font_asset_id && !fonts.some((font) => font.media_id === style.font_asset_id)}
+						<div
+							class="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs"
+							role="alert"
+						>
+							<p>{m.brand_style_font_missing()}</p>
+							<Button
+								variant="outline"
+								size="xs"
+								class="mt-2"
+								onclick={() => {
+									updateTextStyle(index, 'font_asset_id', undefined);
+									updateTextStyle(index, 'font_family', 'Geist Variable');
+								}}
+							>
+								{m.brand_repair_with_fallback()}
+							</Button>
+						</div>
+					{/if}
+					<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						<label class="grid gap-1 text-xs font-medium">
+							<span>{m.brand_style_name()}</span>
+							<Input
+								class="min-h-11"
+								value={style.name}
+								oninput={(event) => updateTextStyle(index, 'name', event.currentTarget.value)}
+							/>
+						</label>
+						<label class="grid gap-1 text-xs font-medium lg:col-span-2">
+							<span>{m.common_font_family()}</span>
+							<div class="[&>button]:min-h-11">
+								<ImageEditorFontPicker
+									value={style.font_family}
+									brandFonts={fonts}
+									onChange={(font) => updateTextStyleFont(index, font)}
+								/>
+							</div>
+						</label>
+						<label class="grid gap-1 text-xs font-medium">
+							<span>{m.common_weight()}</span>
+							<AppSelect
+								value={String(style.font_weight)}
+								onValueChange={(value) => updateTextStyle(index, 'font_weight', Number(value))}
+								options={[100, 200, 300, 400, 500, 600, 700, 800, 900].map((weight) => ({
+									value: String(weight),
+									label: String(weight)
+								}))}
+								class="h-11 w-full"
+							/>
+						</label>
+						<label class="grid gap-1 text-xs font-medium">
+							<span>{m.brand_font_style()}</span>
+							<AppSelect
+								value={style.font_style}
+								onValueChange={(value) => updateTextStyle(index, 'font_style', value)}
+								options={[
+									{ value: 'normal', label: m.image_editor_normal() },
+									{ value: 'italic', label: m.common_italic() }
+								]}
+								class="h-11 w-full"
+							/>
+						</label>
+						<label class="grid gap-1 text-xs font-medium">
+							<span>{m.video_editor_text_size()}</span>
+							<Input
+								class="min-h-11"
+								type="number"
+								min="6"
+								max="512"
+								value={style.font_size}
+								oninput={(event) =>
+									updateTextStyle(index, 'font_size', event.currentTarget.valueAsNumber)}
+							/>
+						</label>
+						<label class="grid gap-1 text-xs font-medium sm:col-span-2">
+							<span>{m.brand_color_value()}</span>
+							<div class="[&>button]:min-h-11">
+								<ColorPicker
+									label={m.brand_choose_color({ name: style.name || m.image_editor_text_styles() })}
+									value={style.color}
+									brandColors={colors}
+									onChange={(value) => updateTextStyle(index, 'color', value)}
+								/>
+							</div>
+						</label>
+					</div>
+					<Button
+						variant="ghost"
+						class="min-h-11 justify-start text-destructive"
+						onclick={() => (textStyles = textStyles.filter((_, itemIndex) => itemIndex !== index))}
+					>
+						<ThemeIcon role="delete" />
+						{m.common_remove()}
+					</Button>
+				</div>
+			</details>
+		{/each}
+		<Button variant="outline" size="sm" class="min-h-11" onclick={addTextStyle}
+			><ThemeIcon role="add" /> {m.brand_add_style()}</Button
+		>
+	</section>
+
+	<SettingsSaveBar
+		dirty={dirty && kit.can_edit}
+		{saving}
+		label={m.brand_save_kit()}
+		onSave={save}
+	/>
+</div>

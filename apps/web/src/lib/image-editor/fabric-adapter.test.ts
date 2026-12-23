@@ -1,0 +1,277 @@
+import { describe, expect, it } from 'vitest';
+import {
+	computeImageGeometry,
+	imageEditorScreenZoom,
+	imageEditorPixelGrid,
+	OpenPostFabricAdapter,
+	snapImageEditorPoint,
+	snapImageEditorResize
+} from './fabric-adapter';
+import { blankImageEditorDocument, defaultImageAdjustments, defaultTransform } from './document';
+import type { ImageEditorLayer } from './types';
+
+// SAFETY: the adapter constructor only stores this element; tests that mount Fabric use browser tests.
+const TEST_CANVAS = {} as HTMLCanvasElement;
+
+function adapterInternals<T extends object>(adapter: OpenPostFabricAdapter): T {
+	// SAFETY: named test contracts expose only the adapter members exercised by each focused test.
+	return adapter as T;
+}
+
+class PointerInputFixture extends Event {
+	constructor(
+		readonly shiftKey = false,
+		readonly ctrlKey = false,
+		readonly altKey = false,
+		readonly metaKey = false,
+		readonly button = 0
+	) {
+		super('pointer');
+	}
+}
+
+function imageLayer(
+	width: number,
+	height: number,
+	fit: NonNullable<ImageEditorLayer['image']>['fit'] = 'cover'
+): ImageEditorLayer {
+	return {
+		id: 'layer-image',
+		type: 'image',
+		name: 'Image',
+		visible: true,
+		locked: false,
+		opacity: 1,
+		transform: defaultTransform(width, height, 40, 80),
+		image: {
+			media_id: 'media-image',
+			source_width: 1920,
+			source_height: 1080,
+			fit,
+			crop: { x: 0, y: 0, width: 1, height: 1 },
+			adjustments: defaultImageAdjustments()
+		}
+	};
+}
+
+describe('OpenPost Image Editor image geometry', () => {
+	it('builds a centered pixel grid with transparent padding at image edges', () => {
+		const image = {
+			width: 2,
+			height: 2,
+			data: new Uint8ClampedArray([
+				255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255
+			])
+		};
+
+		const grid = imageEditorPixelGrid(image, { x: 0, y: 0 }, 1);
+
+		expect(grid.width).toBe(3);
+		expect(grid.height).toBe(3);
+		expect(Array.from(grid.centerPixel)).toEqual([255, 0, 0, 255]);
+		expect(Array.from(grid.data.slice(0, 4))).toEqual([0, 0, 0, 0]);
+		expect(Array.from(grid.data.slice(16, 20))).toEqual([255, 0, 0, 255]);
+		expect(Array.from(grid.data.slice(32, 36))).toEqual([255, 255, 255, 255]);
+	});
+
+	it('keeps cover pixels flush with a resized frame', () => {
+		const geometry = computeImageGeometry(imageLayer(1200, 1200), 1920, 1080);
+
+		expect(geometry.left).toBe(40);
+		expect(geometry.top).toBe(80);
+		expect(geometry.width * geometry.scaleX).toBeCloseTo(1200);
+		expect(geometry.height * geometry.scaleY).toBeCloseTo(1200);
+		expect(geometry.cropX).toBeCloseTo(420);
+		expect(geometry.cropY).toBe(0);
+	});
+
+	it('recomputes stretch scale from source pixels after repeated resizes', () => {
+		const first = computeImageGeometry(imageLayer(960, 540, 'stretch'), 1920, 1080);
+		const second = computeImageGeometry(imageLayer(1440, 810, 'stretch'), 1920, 1080);
+
+		expect(first.width).toBe(1920);
+		expect(first.scaleX).toBe(0.5);
+		expect(second.width).toBe(1920);
+		expect(second.scaleX).toBe(0.75);
+		expect(second.width * second.scaleX).toBe(1440);
+		expect(second.height * second.scaleY).toBe(810);
+	});
+});
+
+describe('OpenPost Image Editor rotation gestures', () => {
+	it('configures snapping before Fabric calculates the angle without rewriting the live angle', () => {
+		interface RotationTargetFixture {
+			angle: number;
+			snapAngle?: number;
+			snapThreshold?: number;
+		}
+		interface FabricEventFixture {
+			e: Event;
+			target?: RotationTargetFixture;
+			transform?: { action: string; target: RotationTargetFixture };
+		}
+		interface EventCanvasFixture {
+			on(eventName: string, handler: (event: FabricEventFixture) => void): void;
+			getActiveObject(): RotationTargetFixture;
+		}
+		interface RotationAdapterInternals {
+			canvas: EventCanvasFixture;
+			bindEvents(): void;
+		}
+
+		const document = blankImageEditorDocument({
+			key: 'square',
+			name: 'Square',
+			width_px: 1080,
+			height_px: 1080,
+			default_format: 'png',
+			profiles: []
+		});
+		const adapter = new OpenPostFabricAdapter({
+			canvas: TEST_CANVAS,
+			document,
+			page: document.pages[0],
+			readOnly: false,
+			onSelection: () => undefined,
+			onTransform: () => undefined,
+			onTextChange: () => undefined
+		});
+		const handlers = new Map<string, (event: FabricEventFixture) => void>();
+		const target = {
+			angle: 22,
+			snapAngle: undefined,
+			snapThreshold: undefined
+		};
+		const canvas: EventCanvasFixture = {
+			on(eventName, handler) {
+				handlers.set(eventName, handler);
+			},
+			getActiveObject() {
+				return target;
+			}
+		};
+		const internals = adapterInternals<RotationAdapterInternals>(adapter);
+		internals.canvas = canvas;
+		internals.bindEvents();
+		const dispatch = (eventName: string, event: FabricEventFixture) => {
+			const handler = handlers.get(eventName);
+			if (!handler) throw new Error(`Missing Fabric event handler: ${eventName}`);
+			handler(event);
+		};
+
+		dispatch('mouse:move:before', {
+			e: new PointerInputFixture(true),
+			transform: { action: 'rotate', target }
+		});
+		expect(target).toMatchObject({
+			angle: 22,
+			snapAngle: 15,
+			snapThreshold: 7.5
+		});
+
+		dispatch('object:rotating', { e: new PointerInputFixture(true), target });
+		expect(target.angle).toBe(22);
+
+		dispatch('mouse:move:before', {
+			e: new PointerInputFixture(false),
+			transform: { action: 'rotate', target }
+		});
+		expect(target).toMatchObject({
+			angle: 22,
+			snapAngle: undefined,
+			snapThreshold: undefined
+		});
+
+		adapter.setSnapping(false);
+		dispatch('mouse:move:before', {
+			e: new PointerInputFixture(true),
+			transform: { action: 'rotate', target }
+		});
+		expect(target).toMatchObject({
+			snapAngle: undefined,
+			snapThreshold: undefined
+		});
+
+		adapter.setSnapping(true);
+		dispatch('mouse:move:before', {
+			e: new PointerInputFixture(true, true),
+			transform: { action: 'rotate', target }
+		});
+		expect(target).toMatchObject({
+			snapAngle: undefined,
+			snapThreshold: undefined
+		});
+	});
+});
+
+describe('OpenPost Image Editor point snapping', () => {
+	it('uses the nearest axis target without changing pointer metadata', () => {
+		const snapped = snapImageEditorPoint(
+			{ x: 104, y: 197, pressure: 0.75 },
+			[0, 100, 200],
+			[0, 200, 400],
+			6
+		);
+
+		expect(snapped).toEqual({
+			point: { x: 100, y: 200, pressure: 0.75 },
+			guideX: 100,
+			guideY: 200
+		});
+	});
+
+	it('can restrict snapping to the axis used by a guide', () => {
+		const snapped = snapImageEditorPoint({ x: 104, y: 197 }, [100], [200], 6, 'x');
+		expect(snapped.point).toEqual({ x: 100, y: 197 });
+		expect(snapped.guideY).toBeNull();
+	});
+});
+
+describe('OpenPost Image Editor screen zoom', () => {
+	it('combines Fabric and CSS scaling so tolerances remain stable on screen', () => {
+		expect(imageEditorScreenZoom(1, 464.4, 1080)).toBeCloseTo(0.43);
+		expect(imageEditorScreenZoom(2, 540, 1080)).toBe(1);
+		// A 2160 px backing store displayed at 540 CSS px remains a 0.5x screen zoom
+		// even on a 2x display; device pixels must not double snapping tolerances.
+		expect(imageEditorScreenZoom(2, 540, 2160)).toBe(0.5);
+	});
+
+	it('falls back to the internal zoom when layout dimensions are unavailable', () => {
+		expect(imageEditorScreenZoom(1.5, 0, 1080)).toBe(1.5);
+		expect(imageEditorScreenZoom(1.5, 100, 0)).toBe(1.5);
+	});
+});
+
+describe('OpenPost Image Editor resize snapping', () => {
+	it('snaps a horizontal resize to the document edge', () => {
+		const snapped = snapImageEditorResize(
+			{ left: 30, top: 40, width: 1044, height: 500 },
+			'mr',
+			[0, 540, 1080],
+			[0, 540, 1080],
+			10
+		);
+
+		expect(snapped.bounds).toEqual({
+			left: 30,
+			top: 40,
+			width: 1050,
+			height: 500
+		});
+		expect(snapped.guideX).toBe(1080);
+	});
+
+	it('preserves aspect ratio when a corner resize snaps to the document edge', () => {
+		const snapped = snapImageEditorResize(
+			{ left: 30, top: 40, width: 1044, height: 522 },
+			'br',
+			[0, 540, 1080],
+			[0, 540, 1080],
+			10
+		);
+
+		expect(snapped.bounds.width).toBe(1050);
+		expect(snapped.bounds.height).toBe(525);
+		expect(snapped.bounds.left + snapped.bounds.width).toBe(1080);
+	});
+});

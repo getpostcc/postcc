@@ -1,0 +1,411 @@
+/* oxlint-disable anti-slop/no-unsafe-dictionary-type, anti-slop/require-safety-comment-for-type-assertion -- Agent receipts are JSON records; the tests read the fields the MCP contract names. */
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { z } from 'zod';
+import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+import { editorSelection } from '#lib/video-editor/editor-selection.svelte.ts';
+import type { Project, TimelineItem, TimelineTrack } from '#lib/video-editor/project/types.ts';
+import { resolveKeyframedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
+import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+import { commandHistory } from '#lib/video-editor/timeline/commands/command-store.svelte.ts';
+import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+import { buildTextStylePresetTemplate } from '#lib/video-editor/typography/text-style-presets.ts';
+import { getTextItemSpans } from '#lib/video-editor/typography/text-item-spans.ts';
+import { editorCommands } from '#lib/video-editor/commands/registry.ts';
+import { defineEditorCommand } from '#lib/video-editor/commands/types.ts';
+import { addMarker } from '#lib/video-editor/timeline/actions/items.ts';
+import { keyframeCommands } from '#lib/video-editor/commands/keyframe-commands.ts';
+import { lookCommands } from '#lib/video-editor/commands/look-commands.ts';
+import { projectCommands } from '#lib/video-editor/commands/project-commands.ts';
+import { timelineCommands } from '#lib/video-editor/commands/timeline-commands.ts';
+import { handleVideoAgentRequest } from './video-executor.svelte';
+import { videoAgentRevision } from './video-revision.svelte';
+
+const track: TimelineTrack = {
+	id: 'text',
+	name: 'Text',
+	kind: 'video',
+	height: 60,
+	order: 0,
+	visible: true,
+	locked: false,
+	muted: false,
+	solo: false
+};
+
+function textItem(extra: Partial<TimelineItem>): TimelineItem {
+	return {
+		id: 'title',
+		trackId: track.id,
+		type: 'text',
+		label: 'Title',
+		text: 'Title',
+		from: 0,
+		durationInFrames: 60,
+		transform: { x: 0, y: 0, width: 800, height: 200, rotation: 0, opacity: 1 },
+		...extra
+	};
+}
+
+function load(items: TimelineItem[]): void {
+	timelineStore.setAll({ tracks: [track], items, currentFrame: 0, fps: 30 });
+}
+
+interface EditAction {
+	kind: string;
+	target_id: string;
+	value: {
+		text?: string;
+		x?: number;
+		font_size?: number;
+		frame?: number;
+		kind?: string;
+		effect_id?: string;
+		params?: Record<string, number | string | boolean>;
+		enabled?: boolean;
+	};
+}
+
+async function edit(
+	actions: Array<EditAction | Record<string, unknown>>
+): ReturnType<typeof handleVideoAgentRequest> {
+	return handleVideoAgentRequest({
+		id: crypto.randomUUID(),
+		operation: 'video_edit',
+		status: 'running',
+		arguments: {
+			project_id: 'project',
+			expected_revision: await videoAgentRevision(),
+			actions
+		}
+	});
+}
+
+function current(id = 'title'): TimelineItem {
+	return timelineStore.itemById.get(id)!;
+}
+
+let unregisterCommands: () => void = () => {};
+
+afterEach(() => unregisterCommands());
+
+beforeEach(() => {
+	unregisterCommands = editorCommands.register([
+		...timelineCommands,
+		...keyframeCommands,
+		...projectCommands,
+		...lookCommands
+	]);
+	commandHistory.clearHistory();
+	transitionsStore.setAll([]);
+	timelineStore.__resetForTesting();
+	editorSession.project = {
+		id: 'project',
+		name: 'Project',
+		description: '',
+		createdAt: 0,
+		updatedAt: 0,
+		duration: 2,
+		metadata: {
+			width: 1920,
+			height: 1080,
+			fps: 30,
+			backgroundColor: '#000000'
+		},
+		timeline: { tracks: [track], items: [] }
+	} satisfies Project;
+	editorSession.loading = false;
+});
+
+it('text.set replaces the copy a styled two-line preset renders', async () => {
+	const preset = buildTextStylePresetTemplate('lower-third', {
+		width: 1920,
+		height: 1080
+	});
+	load([textItem({ ...preset })]);
+	const styles = current().textSpans!.map(({ text: _text, ...style }) => style);
+	expect(getTextItemSpans(current()).map((span) => span.text)).toEqual([
+		'Name',
+		'Role or subtitle'
+	]);
+
+	const result = await edit([
+		{
+			kind: 'text.set',
+			target_id: 'title',
+			value: { text: 'Rodrigo Dias\nEngineer' }
+		}
+	]);
+
+	expect(result.status).toBe('committed');
+	expect(getTextItemSpans(current()).map((span) => span.text)).toEqual([
+		'Rodrigo Dias',
+		'Engineer'
+	]);
+	expect(current().textSpans!.map(({ text: _text, ...style }) => style)).toEqual(styles);
+	expect(current().label).toBe('Rodrigo Dias');
+});
+
+it('item.transform keys a keyframed position instead of a hidden static value', async () => {
+	load([
+		textItem({
+			keyframes: { x: { frames: [0, 30], values: [100, 500] } }
+		})
+	]);
+
+	await edit([
+		{
+			kind: 'item.transform',
+			target_id: 'title',
+			value: { x: 900, frame: 15 }
+		}
+	]);
+
+	expect(resolveKeyframedItemAt(current(), 15).transform?.x).toBe(900);
+	expect(resolveKeyframedItemAt(current(), 0).transform?.x).toBe(100);
+});
+
+it('text.style keys a keyframed font size at the requested frame', async () => {
+	load([
+		textItem({
+			fontSize: 40,
+			keyframes: { fontSize: { frames: [0, 30], values: [40, 80] } }
+		})
+	]);
+
+	await edit([
+		{
+			kind: 'text.style',
+			target_id: 'title',
+			value: { font_size: 120, frame: 30 }
+		}
+	]);
+
+	expect(resolveKeyframedItemAt(current(), 30).fontSize).toBe(120);
+	expect(resolveKeyframedItemAt(current(), 0).fontSize).toBe(40);
+});
+
+it('effect.add and effect.set author GPU effects with params validated by the registry', async () => {
+	load([textItem({})]);
+
+	const added = await edit([
+		{
+			kind: 'effect.add',
+			target_id: 'title',
+			value: { kind: 'gpu-gaussian-blur', params: { radius: 24 } }
+		}
+	]);
+	expect(added.status).toBe('committed');
+	const [blur] = current().effects!;
+	expect(blur).toMatchObject({
+		type: 'gpu',
+		effectId: 'gpu-gaussian-blur',
+		enabled: true
+	});
+	expect(blur!.params.radius).toBe(24);
+
+	const updated = await edit([
+		{
+			kind: 'effect.set',
+			target_id: 'title',
+			value: { effect_id: blur!.id, params: { radius: 8 }, enabled: false }
+		}
+	]);
+	expect(updated.status).toBe('committed');
+	expect(current().effects![0]).toMatchObject({ id: blur!.id, enabled: false });
+	expect(current().effects![0]!.params.radius).toBe(8);
+
+	// gpu-gaussian-blur radius is declared 0..50 and has no param named strength.
+	const invalidParams: Record<string, number>[] = [{ radius: 51 }, { strength: 1 }];
+	for (const params of invalidParams) {
+		await expect(
+			edit([
+				{
+					kind: 'effect.set',
+					target_id: 'title',
+					value: { effect_id: blur!.id, params }
+				}
+			])
+		).rejects.toThrow();
+	}
+	expect(current().effects![0]!.params.radius).toBe(8);
+});
+
+it('effect.add maps the retired CSS names to their GPU effects', async () => {
+	load([textItem({})]);
+
+	await edit([
+		{ kind: 'effect.add', target_id: 'title', value: { kind: 'hue-rotate' } },
+		{ kind: 'effect.add', target_id: 'title', value: { kind: 'blur' } }
+	]);
+
+	// The old defaults were 45 degrees (a 0.125 turn) and a 4px blur (radius = 3 * sigma).
+	const [hue, blur] = current().effects!;
+	expect(hue).toMatchObject({
+		effectId: 'gpu-hue-shift',
+		params: { shift: 0.125 }
+	});
+	expect(blur).toMatchObject({
+		effectId: 'gpu-gaussian-blur',
+		params: { radius: 12 }
+	});
+});
+
+async function request(
+	operation: string,
+	args: Record<string, unknown> = {}
+): ReturnType<typeof handleVideoAgentRequest> {
+	return handleVideoAgentRequest({
+		id: crypto.randomUUID(),
+		operation,
+		status: 'running',
+		arguments: { project_id: 'project', ...args }
+	});
+}
+
+it('runs registry commands by id in one atomic history entry, with references to earlier results', async () => {
+	load([]);
+
+	const result = await edit([
+		{ kind: 'text.add', ref: 'title', value: { text: 'Launch day', frame: 0, track_id: 'text' } },
+		{ kind: 'marker.set', args: { frame: 12, label: 'Intro' } },
+		{
+			kind: 'keyframes.add',
+			args: { itemId: '$title.id', property: 'opacity', frame: 6, value: 0.5 }
+		},
+		{
+			kind: 'keyframes.setEasing',
+			args: { itemId: '$1.id', keys: [{ property: 'opacity', frame: 6 }], easing: 'gentle-spring' }
+		}
+	]);
+
+	const results = result.results as Array<Record<string, unknown>>;
+	const titleID = results[0]!.id as string;
+	expect(results[3]!.segments).toBe(1);
+	expect(timelineStore.markers).toMatchObject([{ frame: 12, label: 'Intro' }]);
+	expect(current(titleID).keyframes?.opacity).toMatchObject({
+		frames: [6],
+		values: [0.5],
+		easings: ['gentle-spring']
+	});
+	expect(commandHistory.undoStack).toHaveLength(1);
+
+	commandHistory.undo();
+	expect(timelineStore.items).toHaveLength(0);
+	expect(timelineStore.markers).toHaveLength(0);
+});
+
+it('rejects a whole batch when one command fails, naming the field and the allowed values', async () => {
+	load([textItem({})]);
+	const before = await videoAgentRevision();
+
+	await expect(
+		edit([
+			{ kind: 'marker.set', args: { frame: 3 } },
+			{ kind: 'motion.applyPreset', args: { itemIds: ['title'], presetId: 'spin' } }
+		])
+	).rejects.toThrow(/actions\[1\]\.args\.presetId: .*"fade-in"/);
+	await expect(
+		edit([{ kind: 'track.set', args: { trackId: 'text', lock: true } }])
+	).rejects.toThrow(
+		/actions\[0\]\.args\.lock is not an argument of track\.set; allowed: trackId, .*locked/
+	);
+	await expect(edit([{ kind: 'track.lock', args: { trackId: 'text' } }])).rejects.toThrow(
+		/Unknown command track\.lock\. Did you mean .*track\.set/
+	);
+	await expect(
+		edit(Array.from({ length: 51 }, (_, frame) => ({ kind: 'marker.set', args: { frame } })))
+	).rejects.toThrow(/1 to 50/);
+
+	expect(await videoAgentRevision()).toBe(before);
+	expect(timelineStore.markers).toHaveLength(0);
+});
+
+it('exposes commands registered later and runs an asynchronous one alone', async () => {
+	load([textItem({})]);
+	const unregister = editorCommands.register([
+		defineEditorCommand({
+			id: 'test.markLater',
+			label: () => 'Mark later',
+			scope: 'timeline',
+			args: z.object({ frame: z.number().int().nonnegative() }),
+			run: async (_ctx, args) => {
+				addMarker(args.frame);
+				return { ok: true as const, changed: true };
+			}
+		})
+	]);
+	try {
+		await expect(
+			edit([
+				{ kind: 'marker.set', args: { frame: 1 } },
+				{ kind: 'test.markLater', args: { frame: 2 } }
+			])
+		).rejects.toThrow(/test\.markLater must be the only action/);
+		expect(timelineStore.markers).toHaveLength(0);
+
+		const alone = await edit([{ kind: 'test.markLater', args: { frame: 2 } }]);
+		expect(alone.status).toBe('committed');
+		expect(timelineStore.markers).toMatchObject([{ frame: 2 }]);
+	} finally {
+		unregister();
+	}
+});
+
+it('agent commands name their targets and never fall back to the user selection', async () => {
+	load([textItem({})]);
+	editorSelection.selectItem('title');
+
+	await expect(edit([{ kind: 'clip.rippleDelete', args: {} }])).rejects.toThrow(/select a clip/i);
+	expect(current()).toBeDefined();
+	expect(editorSelection.itemId).toBe('title');
+});
+
+it('reports a human undo of the latest agent change', async () => {
+	load([textItem({})]);
+	await edit([{ kind: 'track.set', args: { trackId: 'text', locked: true } }]);
+	expect((await request('editor_history_inspect')).can_undo_agent_change).toBe(true);
+
+	commandHistory.undo();
+
+	const history = await request('editor_history_inspect');
+	expect(history.can_undo_agent_change).toBe(false);
+	expect(history.can_redo_agent_change).toBe(true);
+	expect(history.latest_agent_change).toMatchObject({ undone: true });
+});
+
+it('timeline_inspect lists tracks top to bottom with V1 at the bottom and the default targets', async () => {
+	timelineStore.setAll({
+		tracks: [
+			{ ...track, id: 'v2', name: 'Titles', order: 0 },
+			{ ...track, id: 'v1', name: 'Main', order: 1 },
+			{ ...track, id: 'a1', name: 'Voice', kind: 'audio', order: 2 }
+		],
+		items: [],
+		currentFrame: 0,
+		fps: 30
+	});
+
+	const timeline = await request('timeline_inspect');
+
+	expect(timeline.stacking).toMatch(/top to bottom/);
+	expect(timeline.tracks).toMatchObject([
+		{ id: 'v2', position: 0, label: 'V2', targeted: false },
+		{ id: 'v1', position: 1, label: 'V1', targeted: true },
+		{ id: 'a1', position: 2, label: 'A1', targeted: true }
+	]);
+});
+
+it('item_inspect returns the inspector sections with their values and commands', async () => {
+	load([textItem({ fontSize: 64 })]);
+
+	const inspected = await request('item_inspect', { item_id: 'title' });
+	const sections = inspected.sections as Array<Record<string, unknown>>;
+
+	expect(sections[0]).toMatchObject({
+		id: 'text',
+		tier: 'essential',
+		values: { text: 'Title', fontSize: 64 }
+	});
+	expect(sections[0]!.commands).toContain('text.set');
+	expect(inspected.animatable_properties).toContain('opacity');
+});

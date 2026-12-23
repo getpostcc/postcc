@@ -1,0 +1,261 @@
+---
+title: Maintenance
+description: Back up, upgrade, restore and troubleshoot a self-hosted instance, and check that it is healthy.
+icon: ArchiveRestore
+---
+
+Back up all four parts of your installation.
+
+- The database holds accounts, schedules, and post status. Stop the container before copying the bundled PostgreSQL directory at `/data/postgres` to get a consistent copy.
+- The media directory holds uploaded files. If you use S3, back up the bucket separately.
+- Save your deployment files, such as the Compose file or service unit.
+- Save the secrets in `.env`, or in `/data/secrets/instance.json` if OpenPost generated them.
+
+Keep the backup private and off the server. Test a restore before relying on it.
+
+<Callout type="warning" title="Back up the secrets with the data">
+  `OPENPOST_ENCRYPTION_KEY` is not stored in any backup ZIP, and neither is the generated
+  `/data/secrets/instance.json`. Without the key, connected accounts and saved settings cannot be
+  read. See [which secrets matter](/self-hosting#install-openpost).
+</Callout>
+
+## Back up from the web app
+
+Instance administrators can use **Settings → Instance → Backup and restore** with bundled or external PostgreSQL. This requires local media storage and the default `all` role. For restores, set a restart policy such as `unless-stopped`.
+
+- **Download backup** creates a ZIP of the database and uploaded media while the server keeps running. Record the OpenPost release with the ZIP.
+- **Restore this backup** checks the ZIP before you type `restore` to confirm. The server then restarts and replaces its data.
+
+Restore the ZIP into a fresh instance running the same OpenPost release or a compatible newer release. Set the original `OPENPOST_ENCRYPTION_KEY` before starting it. OpenPost rejects backups with an unknown database migration or a different key. For a v7 ZIP, see [Upgrade to v8](/self-hosting/upgrade-to-v8#use-an-external-postgresql-instead).
+
+Keep the ZIP private. It contains API tokens and session records. Save your environment variables, Compose file and any external service backups separately.
+
+<details>
+<summary>Disk space and interrupted restores</summary>
+
+Export temporarily writes the ZIP next to the database before sending it, and restore needs space for the uploaded archive and its extracted contents, so keep enough free disk. Uploads and media deletion wait while an export captures its copy; downloads do not.
+
+Uploading a backup never schedules a restore. You can leave the page or restart the server before you confirm without replacing anything. After you confirm, leave the server running until its restart completes. Check the logs if startup fails.
+
+</details>
+
+## Back up the data folder
+
+For the `./data` bind mount in the [install guide](/self-hosting), run these commands from the folder that contains `docker-compose.yml`. Stop OpenPost first. The bundled PostgreSQL is only consistent on disk when it is not running, so never copy `data/postgres` from a running container.
+
+```sh
+docker compose stop openpost
+tar -czf "openpost-backup-$(date +%Y%m%d-%H%M%S).tar.gz" data .env docker-compose.yml
+docker compose start openpost
+```
+
+Check the archive with `tar -tzf openpost-backup-YYYYMMDD-HHMMSS.tar.gz`, replacing the name with your file, then copy it to private storage off the server. Record the image tag you are running alongside it.
+
+The repository's `docker-compose.yml` and most platform recipes use an `openpost_data` named volume instead of `./data`, and `tar` on the folder does not include it. Stop the container, then back that volume up with your tool of choice, together with the Compose file, environment values and image tag. Your [platform guide](/self-hosting#choose-a-platform) says where its storage lives.
+
+## Back up external PostgreSQL or S3 storage
+
+The data-folder backup excludes external PostgreSQL and S3. If you use S3, the web-app backup is unavailable. Back up the database and bucket separately, and keep `.env` with the result.
+
+<Tabs group="storage">
+  <Tab title="PostgreSQL">
+
+Dump the database that `OPENPOST_DATABASE_URL` points at, with a `pg_dump` of version 17 or later:
+
+```sh
+pg_dump "$OPENPOST_DATABASE_URL" | gzip > "openpost-db-$(date +%Y%m%d-%H%M%S).sql.gz"
+```
+
+To restore, create an empty PostgreSQL 17 database and load the dump:
+
+```sh
+gzip -dc openpost-db-YYYYMMDD-HHMMSS.sql.gz | psql -v ON_ERROR_STOP=1 "$NEW_DATABASE_URL"
+```
+
+Replace `YYYYMMDD-HHMMSS` with your file's timestamp and `NEW_DATABASE_URL` with the connection string of the empty database.
+
+  </Tab>
+  <Tab title="S3 media">
+
+Copy or version the bucket named in `OPENPOST_S3_BUCKET` with your storage provider's own tooling, for example bucket versioning or a scheduled sync to a second bucket. Take the copy at the same time as the database dump so posts and media match.
+
+  </Tab>
+</Tabs>
+
+## Upgrade
+
+<Steps>
+  <Step title="Back up first.">
+    Use one of the backups above and note the image tag you run today. For a v7 instance, follow [Upgrade to v8](/self-hosting/upgrade-to-v8) instead.
+  </Step>
+  <Step title="Pick the release tag.">
+    Choose a tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases) and set it in your Compose file or `docker run` command.
+  </Step>
+  <Step title="Pull and start the new version.">
+
+<Tabs group="install">
+  <Tab title="Docker Compose">
+
+```sh
+docker compose pull openpost
+docker compose up -d openpost
+```
+
+  </Tab>
+  <Tab title="docker run">
+
+Remove the container, then run it again with the new tag and your original options. The `openpost_data` volume keeps your data.
+
+```sh
+docker pull ghcr.io/getopenpost/openpost:vX.Y.Z
+docker rm -f openpost
+```
+
+  </Tab>
+  <Tab title="Binary">
+
+Stop the service, replace the binary with the new release asset, restore its ownership and execute permission, then start the service. See [Install from a binary](/self-hosting/binary#upgrade-and-back-up).
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Check that it is ready.">
+    Run `curl -fsS http://localhost:8080/api/v1/ready` and read the logs with `docker compose logs --tail=100 openpost`.
+  </Step>
+</Steps>
+
+The default `all` role applies migrations at startup. With bundled PostgreSQL, the running container locks the database directory. Do not start a second container to run `migrate`. If you run separate `web` and `worker` processes with external PostgreSQL, run `./openpost migrate` once with the new release before starting them.
+
+To roll back, stop OpenPost and restore the previous release with its matching pre-upgrade backup. Switching images alone leaves the upgraded database in place.
+
+## Restore
+
+For a ZIP, follow the [web-app restore instructions](#back-up-from-the-web-app). For a data-folder or volume backup, use the steps below.
+
+<Steps>
+  <Step title="Prepare the new server.">
+    Install Docker Compose and use the same storage layout, image tag and paths as the backup.
+  </Step>
+  <Step title="Restore the files.">
+    Extract the archive into an empty folder, or restore the named volume from its backup, while
+    OpenPost is stopped. Put the same `.env` back, with the original secrets.
+  </Step>
+  <Step title="Start OpenPost.">
+    Run `docker compose up -d`, then `curl -fsS http://localhost:8080/api/v1/ready`.
+  </Step>
+  <Step title="Check your data.">
+    Sign in, open a saved post with media and inspect a scheduled post. Reconnect any provider whose
+    app or token was revoked since the backup.
+  </Step>
+</Steps>
+
+## Check health
+
+OpenPost has two endpoints, both under `/api/v1/`:
+
+| Endpoint         | Answers                                                                             | Healthy response                                    |
+| ---------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `/api/v1/health` | Is the process alive? Docker uses this for the container health check.              | `200` with `"status":"ok"`                          |
+| `/api/v1/ready`  | Can it serve work? It queries the database, and checks object storage on S3 setups. | `200` with `"status":"ready"` and `"database":"ok"` |
+
+```sh
+curl -fsS https://post.example.com/api/v1/health
+curl -fsS https://post.example.com/api/v1/ready
+```
+
+Use your own domain. Check readiness after every restart and from outside your reverse proxy. `ready` returns `503` while the server is shutting down (`process is draining`), when the database does not answer (`database is not ready`), or when S3 storage is unreachable (`object storage is not ready`).
+
+For a failed post, open the affected variant, fix its provider or media problem and retry it.
+
+## Troubleshoot
+
+Start with `docker compose logs --tail=100 openpost`. Replace `docker compose` with `docker` and use `docker logs --tail=100 openpost` if you started it with `docker run`. For provider and callback errors, use [fix a connection](/self-hosting/integrations/troubleshooting) first.
+
+### The container keeps restarting
+
+The server exits at startup when its configuration or storage is wrong, and the last log lines name the reason.
+
+- `OPENPOST_ENCRYPTION_KEY is not set`, `is shorter than 32 characters` or `is a published example value`, followed by `does not decrypt with it`: the key is weak and the stored data was encrypted with a different one, so OpenPost cannot replace the key [automatically](/self-hosting/upgrade-to-v8#weak-secrets-from-v7) and changed nothing. Set `OPENPOST_ENCRYPTION_KEY` to the key that encrypted the data.
+- `... protected by a different key that is not in /data/secrets/instance.json`: OpenPost replaced a weak key earlier and the secrets file is gone. Restore `/data/secrets/instance.json` from your backup; the weak value in your configuration cannot read the data any more.
+- `the generated encryption key ... does not match` or `cannot decrypt this database's data`: the database was encrypted with a key OpenPost does not have. Set `OPENPOST_ENCRYPTION_KEY` to the original key, or restore `/data/secrets/instance.json` from your backup.
+- On Hosted, any secret that is unset, short or a published example stops the server; set a strong value.
+- A permission or database startup error: the image fixes the ownership of `/data` and drops root, so remove any `user:` line from your Compose file. On a bind mount, check that the filesystem allows ownership changes (some NAS shares do not), and that the disk is not full.
+- Any other configuration error: run `docker compose run --rm --no-deps openpost ./openpost check-config`. It prints `"status":"ok"` or the setting that is invalid.
+- A schema or recovery error after a downgrade or interrupted restore: restore the database backup that matches the image you run.
+
+### The health check fails
+
+If `/api/v1/health` fails, the process is not running or the port is wrong. Check `docker compose ps` and that you request the published port. If `/api/v1/ready` returns `503`, read the message. A database error means the disk is full, the bundled PostgreSQL did not start, or `OPENPOST_DATABASE_URL` is unreachable. An object storage error means the S3 bucket, endpoint or keys are wrong. A `502` or `504` from your domain, while the local check passes, is the reverse proxy: point it at the right port and network.
+
+### The database is not reachable
+
+With an external PostgreSQL, `docker compose logs --tail=100 openpost` names the failure. Check these in order:
+
+- Reachability: the host and port in `OPENPOST_DATABASE_URL` must resolve from inside the container. In Compose, use the service name (`postgres`), not `localhost`, and keep `depends_on` with `condition: service_healthy`.
+- Version: OpenPost needs PostgreSQL 17.
+- `sslmode`: managed providers usually require TLS. Add `?sslmode=require`, or `sslmode=verify-full` with the provider's CA. A server without TLS needs `sslmode=disable`.
+- Bundled PostgreSQL: leave `OPENPOST_DATABASE_URL` unset if you want it. When the variable is set, the bundled database does not start.
+
+### Permission denied to create extension
+
+OpenPost needs the `citext`, `pg_trgm` and `unaccent` extensions. They ship with PostgreSQL contrib and are trusted, so the database owner can create them. The error means the user in `OPENPOST_DATABASE_URL` does not own the database, or the server lacks the contrib package.
+
+Make the user the owner with `ALTER DATABASE openpost OWNER TO openpost;`, or have an administrator run `CREATE EXTENSION IF NOT EXISTS citext; CREATE EXTENSION IF NOT EXISTS pg_trgm; CREATE EXTENSION IF NOT EXISTS unaccent;` in that database once. On a managed provider, enable the three extensions in its settings. The official `postgres:17-alpine` image includes contrib.
+
+### The database URL is rejected
+
+A password with characters such as `@`, `:`, `/`, `?`, `#` or `%` must be percent-encoded in the URL: `p@ss/word` becomes `p%40ss%2Fword`. Generate a password with `openssl rand -hex 24` to avoid escaping. In Compose, write a literal `$` as `$$`. The URL form is `postgres://user:password@host:5432/database?sslmode=require`.
+
+### The import from v7 failed
+
+The log names the failing table or check, and OpenPost leaves the v7 file untouched. Fix the cause and restart, or follow [Upgrade to v8](/self-hosting/upgrade-to-v8#roll-back) to go back.
+
+### Sign-in fails or loops behind a proxy
+
+OpenPost accepts a browser write only when the request's `Origin` matches its own scheme and host. Behind a proxy that fails in three ways:
+
+- `OPENPOST_TRUSTED_PROXY_CIDRS` is empty. OpenPost then ignores `X-Forwarded-Proto`, sees `http` and rejects your `https` origin with `cross-site session request rejected`. Set it to the proxy's address as OpenPost sees it.
+- The proxy changes `Host`. OpenPost ignores `X-Forwarded-Host`, so forward the original `Host` header.
+- `OPENPOST_APP_URL` is not your public HTTPS origin.
+
+Recreate the container after changes, then sign in and save a draft. See [reverse proxy](/self-hosting/reverse-proxy#proxy-setup). If you are signed out after every restart, the JWT secret is changing between starts; set it once in `.env`. A single sign-out after upgrading to v8 is expected when the v7 JWT secret was [weak or missing](/self-hosting/upgrade-to-v8#weak-secrets-from-v7).
+
+### Connecting an account fails at the callback
+
+The provider returns to `OPENPOST_APP_URL` plus the callback path, so the address in the provider app must match it exactly. Also check that nothing in front of OpenPost, such as a login wall or tunnel access rule, blocks `/api/v1/accounts/` callbacks and `/api/v1/webhooks/`. Follow [fix a connection](/self-hosting/integrations/troubleshooting#the-callback-url-is-rejected).
+
+### Images and video do not load
+
+- Open the media URL in a private window. If it is on `localhost` or a private host, set `OPENPOST_MEDIA_URL` to `https://post.example.com/media` and recreate the container.
+- Make sure the proxy forwards `/media/` to OpenPost without adding its own login.
+- For local storage, the media folder must be writable and contain the files. A database restore without the matching media leaves missing files.
+- For S3 storage, check `OPENPOST_S3_PUBLIC_BASE_URL` and the bucket's public access.
+
+Social networks that fetch media need the same public address; see [media download errors](/self-hosting/integrations/troubleshooting#media-cannot-be-downloaded).
+
+### A restore is refused
+
+- `this backup was made with a different encryption key` means you need the original `OPENPOST_ENCRYPTION_KEY`. Restore it in `.env` or put the original `/data/secrets/instance.json` back if OpenPost generated it. Recreate the container and upload the ZIP again.
+- `this backup was made by a newer version of OpenPost` means the running release does not recognize the backup's schema. Use the release that created the ZIP or a compatible newer release.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/configuration"
+    icon="Settings"
+    title="Configure your instance"
+    description="URLs, storage, secrets and every managed setting."
+  />
+  <Card
+    href="/self-hosting/reverse-proxy"
+    icon="Globe"
+    title="Set up the reverse proxy"
+    description="HTTPS, trusted proxies and upload limits."
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    icon="Unplug"
+    title="Fix a connection"
+    description="Provider, callback and media errors."
+  />
+</WhatsNext>

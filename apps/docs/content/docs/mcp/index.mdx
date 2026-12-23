@@ -1,0 +1,98 @@
+---
+title: AI assistants
+description: Let ChatGPT, Claude, Codex, or another assistant work in your OpenPost workspace.
+icon: Bot
+full: true
+---
+
+<BeforeYouStart>
+
+- An OpenPost workspace
+- An assistant that supports MCP, or a terminal for the CLI
+
+</BeforeYouStart>
+
+## Connect in three steps
+
+<Steps>
+  <Step title="Open the setup guide for your assistant below." />
+  <Step title="Sign in and choose what it may do.">
+    For MCP, request `mcp:read` to review schedules. OAuth defaults to `mcp:full` if you omit the
+    scope. Full access also allows edits, drafts, and publishing within your permissions.
+  </Step>
+  <Step title="Check the connection.">
+    Ask the assistant to list your workspaces and review one schedule without changes. If you grant
+    write access, ask for an unpublished draft and check it in OpenPost before scheduling.
+  </Step>
+</Steps>
+
+## Chat assistants
+
+<FeatureTiles>
+  <FeatureTile
+    href="/mcp/chatgpt"
+    mark="/docs/clients/chatgpt.svg"
+    monochrome
+    title="ChatGPT"
+    description="Review schedules and write drafts."
+  />
+  <FeatureTile
+    href="/mcp/claude"
+    mark="/docs/clients/claude.svg"
+    title="Claude web"
+    description="Add a custom connector."
+  />
+  <FeatureTile
+    href="/mcp/claude-desktop"
+    mark="/docs/clients/claude.svg"
+    title="Claude Desktop"
+    description="Use account settings or a local bridge."
+  />
+  <FeatureTile
+    href="/mcp/grok"
+    mark="/docs/clients/grok.svg"
+    monochrome
+    title="Grok"
+    description="Add a custom connector."
+  />
+  <FeatureTile
+    href="/mcp/perplexity"
+    mark="/docs/clients/perplexity.svg"
+    title="Perplexity"
+    description="Add a remote connector."
+  />
+</FeatureTiles>
+
+## Coding assistants
+
+<FeatureTiles>
+  <FeatureTile href="/mcp/codex" mark="/docs/clients/codex.svg" title="Codex" />
+  <FeatureTile href="/mcp/claude-code" mark="/docs/clients/claude.svg" title="Claude Code" />
+  <FeatureTile href="/mcp/cursor" mark="/docs/clients/cursor.svg" monochrome title="Cursor" />
+  <FeatureTile href="/mcp/vs-code" mark="/docs/clients/vscode.svg" title="VS Code" />
+  <FeatureTile
+    href="/mcp/github-copilot"
+    mark="/docs/clients/github-copilot.svg"
+    monochrome
+    title="GitHub Copilot"
+  />
+  <FeatureTile href="/mcp/gemini-cli" mark="/docs/clients/gemini.svg" title="Gemini CLI" />
+  <FeatureTile href="/mcp/devin" mark="/docs/clients/devin.svg" monochrome title="Devin" />
+  <FeatureTile href="/mcp/antigravity" mark="/docs/clients/antigravity.svg" title="Antigravity" />
+  <FeatureTile href="/mcp/opencode" mark="/docs/clients/opencode.svg" monochrome title="OpenCode" />
+  <FeatureTile href="/mcp/openclaw" mark="/docs/clients/openclaw.svg" title="OpenClaw" />
+  <FeatureTile href="/mcp/hermes" mark="/docs/clients/hermes.png" title="Hermes Agent" />
+</FeatureTiles>
+
+- On Hosted, use `https://app.openpo.st/mcp`. If your client limits the number of tools, use `https://app.openpo.st/mcp/code`.
+- For a [self-hosted instance](/mcp/mcp-guide#connect-a-self-hosted-instance), use your public HTTPS origin or the local bridge for a private instance. Cloud connectors cannot reach `localhost` or a private network address.
+
+## Choose a connection
+
+| Connection                    | You need                               | Use it for                                   |
+| ----------------------------- | -------------------------------------- | -------------------------------------------- |
+| [MCP](/mcp/mcp-guide)         | Remote HTTP MCP or a local MCP command | OpenPost tools inside a conversation         |
+| [OpenPost skill](/mcp/skills) | Agent Skills and terminal access       | OpenPost instructions for a coding assistant |
+| [CLI](/automate/cli)          | Terminal access                        | Scripts, CI, and exact command sequences     |
+
+The skill teaches a coding assistant to use the CLI. Skip it when MCP already works. Building an application instead? Use the [SDK](/automate/sdk) or the [HTTP API](/automate/api).

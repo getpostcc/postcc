@@ -1,0 +1,72 @@
+---
+title: Export and publish
+description: Export instantly without re-encoding or render with presets, captions, and chapters, then attach straight to a post.
+icon: Upload
+---
+
+Export the sequence as a video, audio file or image sequence, or send it to your workspace's Media library and open the post composer. Select **Export** in the header (or press <Kbd>⇧</Kbd>+<Kbd>⌘</Kbd>+<Kbd>E</Kbd>).
+
+## Instant export vs full render
+
+The banner across the top of the export dialog tells you which export path applies before you start:
+
+- **Instant export**: copies the original video and audio packets straight through with no re-encoding. Quality matches the source and export finishes in about a second.
+- **Export**: re-encodes the video whenever you added text, burned-in captions, effects, transitions, speed changes, reframing, or mixed incompatible sources.
+
+When a cut prevents instant export, open **Details** in the banner to see the exact reason and a one-click fix:
+
+- **Make it instant**: snaps blocked cuts to clean keyframe boundaries in one undoable edit (showing the time difference first).
+- **Use source size** or **Use** the source file format: matches the output settings to your footage.
+- **Show on timeline**: jumps straight to the clip that needs rendering.
+
+## Configure your export
+
+<Screenshot
+  src="/docs/assets/screenshots/video-export-light.webp"
+  darkSrc="/docs/assets/screenshots/video-export-dark.webp"
+  alt="The video Export dialog with range, preset, file name and Use in a post."
+  caption="Choose range and preset, then export or use the file in a post."
+/>
+
+- **Type**: **Video**, **Audio**, or **Frames** (PNG, JPEG, or WebP image sequence).
+- **Range**: **Whole timeline**, **In/Out** marks, or **Selected clips**.
+- **File name**: updates its extension automatically when you change formats.
+- **Preset**: **Same as source** appears whenever instant export is available. Otherwise choose **Best quality**, **Recommended**, **Small file**, or **Vertical** (on vertical canvases).
+- **Change format**: pick a container (`MP4`, `MOV`, `WebM`, `MKV`), codec (`H.264`, `HEVC`, `VP9`, `AV1` when supported on this device), quality, and resolution.
+- **Captions** (shown when your sequence has captions): **Burn in** (renders onto the picture), **SRT file**, **Embedded track**, or **Off**.
+- **Chapters** (shown when your sequence has named markers): ready to copy into a YouTube or podcast description.
+
+Open the **More export options** menu in the dialog to split an export into one file per marker section, or into fixed 10-, 30-, or 60-second chunks.
+
+## Follow progress and reuse exports
+
+Select **Export** to queue the job and close the dialog so you can keep editing. A progress pill appears beside **Export** in the header. When the file finishes, the toast reports which path ran and offers **Download**, **Use in a post**, and **Open**.
+
+Click the arrow beside **Export** in the header to open your export queue and previous exports for this project. From there you can cancel or retry running jobs, download finished files, or attach an earlier export to a post.
+
+## Attach directly to a post
+
+Choose **Use in a post** in the export dialog (or on a finished export toast) to export with your chosen settings, upload the video to your workspace's Media library, and open the composer with the video attached.
+
+Project media stays private to the video project until you export with **Use in a post**. If **Use in a post** is unavailable, open the project from a workspace; you can still download the exported file to your computer.
+
+## If something goes wrong
+
+- **If an export pauses or stops after reloading the tab,** keep the tab open while rendering, then open the **Export** arrow menu to retry the saved job.
+- **If an option says your browser cannot encode that format,** open **Change format** and switch codec or container (for example, `H.264` in `MP4` or `VP9` in `WebM`).
+- **If instant export falls back to a full render,** open **Details** in the export banner to see which clip or cut blocked packet copying.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    icon="PenLine"
+    title="Write and publish a post"
+    description="Turn your exported video into channel-ready posts."
+  />
+  <Card
+    href="/video-editor/browser-and-recovery"
+    icon="LifeBuoy"
+    title="Browser support and recovery"
+    description="Recover interrupted exports, missing files, and revisions."
+  />
+</WhatsNext>

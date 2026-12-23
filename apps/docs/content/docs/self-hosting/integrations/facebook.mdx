@@ -1,0 +1,127 @@
+---
+title: Facebook
+description: Connect a Facebook Page with a Meta app or Zernio.
+icon: facebook
+---
+
+<Callout type="tip" title="Skip the developer setup">
+  Publish text or one photo to a Page without creating a Meta app. [Connect through
+  Zernio](#connect-through-zernio).
+</Callout>
+
+## Connect through Meta
+
+OpenPost connects Facebook Pages, not personal timelines. A person signs in through Meta, grants Page permissions, and chooses a Page they can manage.
+
+### What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to your instance's public HTTPS origin, and `OPENPOST_MEDIA_URL` set to a public HTTPS address before testing image, video or Story posts
+- A [Meta developer account](https://developers.facebook.com/) and a Facebook Page that your test user can manage. Pages in a Business Portfolio may need full control and business access
+- A plan for Meta app review and, where required, business verification. Development-mode testing with app-role users is not production approval for anyone else
+
+</BeforeYouStart>
+
+### Configure the Meta app
+
+<Steps>
+  <Step title="Create or open an app with Facebook Login.">
+    In the [Meta for Developers dashboard](https://developers.facebook.com/apps/), create an app that supports **Facebook Login**, or open one you control. Add the Facebook Login product or the use case the dashboard offers.
+  </Step>
+  <Step title="Add the redirect URI.">
+    In **Facebook Login → Settings**, add this **Valid OAuth Redirect URI**, using your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/facebook/callback
+```
+
+  </Step>
+  <Step title="Request the permissions OpenPost asks for.">
+    OpenPost includes these in consent:
+
+```text
+business_management
+pages_show_list
+pages_read_engagement
+pages_read_user_content
+pages_manage_engagement
+pages_manage_metadata
+pages_manage_posts
+pages_messaging
+```
+
+Complete Meta's review for your intended users. Comment access needs `pages_read_user_content`, and Messenger conversation reads need `pages_manage_metadata`. OpenPost requests `pages_messaging` even when you do not enable Direct messages.
+
+  </Step>
+  <Step title="Copy the App ID and App Secret.">
+    They are under **App settings → Basic**. While the app is in development mode, confirm your test user has a role on it and can manage the target Page.
+  </Step>
+</Steps>
+
+Meta's [Pages API overview](https://developers.facebook.com/docs/pages-api/) and [Facebook Login documentation](https://developers.facebook.com/docs/facebook-login/) describe Page access and OAuth configuration.
+
+### Save the credentials in OpenPost
+
+In **Settings → Instance → Configuration → Provider apps**, choose **Facebook Pages** and enter the App ID as the client ID and the App Secret as the client secret. To use the environment instead, add an `OPENPOST_PROVIDER_APPS` entry with `"provider": "facebook"`, your client ID and secret as `client_id` and `client_secret`, and `redirect_uri` set to `https://post.example.com/api/v1/accounts/facebook/callback`, with your own domain. Restart OpenPost afterwards. The [provider apps](/self-hosting/configuration#provider-apps) section has the JSON format and says which method wins.
+
+### Connect and test
+
+<Steps>
+  <Step title="Open Accounts and choose Facebook.">
+    Sign in as the person who manages the Page and grant the requested permissions.
+  </Step>
+  <Step title="Choose the Page Meta returns.">
+    Publish a short text test and confirm its status in OpenPost and on the Page.
+  </Step>
+  <Step title="Test media separately.">
+    Meta fetches the file from your public HTTPS media URL. Optional Comments and replies, Direct
+    messages and Analytics start disabled per Page. Enable and verify only the features your
+    approved app supports.
+  </Step>
+</Steps>
+
+### Troubleshoot
+
+#### The redirect is rejected
+
+Compare the Meta **Valid OAuth Redirect URI**, your saved `redirect_uri` and `OPENPOST_APP_URL` exactly.
+
+#### No Page appears
+
+Confirm the signed-in person can manage the Page, gave access to it in the consent flow, and that the app has the Page permissions. Check Business Portfolio access if applicable.
+
+#### Connected, but a post fails
+
+Read Meta's permission or media error. Confirm `pages_manage_posts` is granted and, for media, fetch the URL from outside your network. Reconnect after changing permissions.
+
+#### A Reel or video upload fails with `robots.txt` or HTTP 403
+
+Meta downloads hosted Reel and Story media with its `meta-externalfetcher` crawler. Allow `meta-externalfetcher` in your `robots.txt`, exempt your public media host from Cloudflare AI crawler blocking or bot-fight rules, and avoid gzip compression on video responses so `Content-Length` and byte-range requests stay intact.
+
+## Connect through Zernio
+
+In **Accounts**, choose **Connect** for Facebook, then **Continue with Zernio**. Sign in to Facebook and select a Page you manage. Check the Page name before scheduling. Personal timelines aren’t supported.
+
+If the option is missing, ask your instance admin to [enable Facebook for this workspace](/self-hosting/integrations/zernio#choose-a-profile-and-allowed-networks).
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations/instagram"
+    title="Connect Instagram"
+    description="Use the same Meta app for Instagram."
+    icon="Image"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

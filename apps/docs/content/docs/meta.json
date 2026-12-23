@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "index",
+    "guides",
+    "video-editor",
+    "image-editor",
+    "workflows",
+    "mcp",
+    "automate",
+    "api-reference",
+    "self-hosting"
+  ],
+  "defaultOpen": true
+}

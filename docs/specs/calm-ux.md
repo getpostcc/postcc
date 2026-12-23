@@ -1,0 +1,61 @@
+# Calm UX
+
+OpenPost serves solo founders and creators who do not want to waste time. Small teams and agencies must still work. The product should feel calm, approachable, and delightful. This contract supersedes older visual guidance where they conflict.
+
+## Principles
+
+1. Each screen answers one question. Lead with the answer, not the mechanism.
+2. One filled accent action per screen. Everything else is outline or ghost.
+3. Say things once. A sentence that repeats the title, a label, or the state goes.
+4. A notice appears only when the reader can act on it. Explanation belongs in a tooltip, a help link, or the empty state. Keep functional warnings, recovery controls, provider limits, and inspectable status. Calm is not hiding truth.
+5. Nothing is unexplained. A disabled control says why. An empty state offers the next action.
+6. Unmeasured is not zero. Show `-` for unmeasured values and state coverage once.
+
+## Visual system
+
+- Default theme: `crisp-cobalt`, the Crisp style (`packages/ui/src/lib/themes/builtins/styles.ts`) in the Cobalt color (`colors.ts`): a cool near-white canvas, navy ink, hairline cards, and solid actions in the brand blue. A style may set `accentActions` so primary actions take the color's focal fill; Crisp does. Built-in themes are any style in any color; a color replaces only accent tokens. Styles with a tinted canvas also take a tone (Warm, Gray, Slate). Saved organization and Workspace themes keep precedence.
+- Type: Geist. `text-sm` (14px) for controls and body; `text-xs` is 13px and the minimum outside editors. Editors set `data-density="editor"` and keep 12px. Never use arbitrary sizes under 13px outside editors.
+- Sentence case. No uppercase tracking labels.
+- Separate regions with spacing and one soft border, never nested cards. Cards are for groups that act as one object.
+- In the Dithered style, dither is the signature and ties the product together: focal, primary, and ordinary buttons, charts, progress, skeletons, empty states, and brand moments. The default Fresh style draws the same elements as flat fills. Ordinary buttons keep their outline and surface fill so they never look disabled. Quiet buttons stay plain.
+- Motion is short and purposeful: 160ms to 240ms ease-out, respecting reduced motion, no idle animation.
+- Touch targets stay 44px on coarse pointers. Keep visible focus in both schemes.
+
+## Shared grammar
+
+- `PageContainer`: title equals the navigation label. `description` only when it reports state. Default to none.
+- One tab idiom: underline `Tabs` for peer views, or `PageTabs` when each tab is a route. Both share the theme recipe and sit on their own full-width row. Use a segmented view switch only for two or three representations of the same data, such as List and Calendar. Tabs never clip; phones scroll them or use a select.
+- Filters: one row, with search and a single filter popover. Do not stack navigation, filter, and sort rows.
+- `InlineNotice`: error and warning that need action. Success goes through toast. Info rarely.
+- `EmptyState`: one short title, at most one line of help, and an action when one exists.
+- Rows: one line, title first, status as a quiet badge, metadata in muted text. Hide zero counts.
+- Tooltips are rare. A pointer moving across a page should almost never raise one. Use the shared `Tip` (`@openpost/ui/components/tooltip`) and never a native `title` for a user-facing hint. One provider in the root layout opens the first tooltip after a 700 ms pause and its neighbours at once.
+  - Judge each one as a user would: a control someone clicks often, or whose icon they already know, never gets one. Having a shortcut is not a reason; shortcuts live in the shortcuts dialog.
+  - Editor tools whose icon names a specialist idea (ripple trim, linked selection, mark in and out, corner pin, white point): its name, shortcut and one short sentence as `hint`.
+  - Truncated names: the full text, only when cut off (`TruncatedText`, `TruncatedName`).
+  - Glyphs that are the only place a fact appears: an account avatar with no name beside it, a relative time's full date, a warning or caveat icon.
+  - Disabled controls: why, in a few words. Wrap a disabled button so the tooltip still opens. Show nothing while the control is enabled, and nothing that only says there is nothing to undo.
+  - No tooltip on common icons (settings, preview, refresh, undo and redo, play and transport, zoom, fullscreen, mute, add, upload, download, copy, duplicate, delete, archive, reset, visibility, lock, alignment, shapes, panel collapse, close, more actions, search, edit, favorite, drag handles), on anything with a visible label (buttons, rows, cards, tiles, tabs, headings, inputs), on unread dots and other states a list already shows, on direct-manipulation handles, or as a second copy of visible text. Never hold information a task needs (touch users cannot hover; use `HintButton` in editor panels for that), and never put actions in a tooltip.
+
+## Navigation
+
+Desktop: logo, workspace switcher, notifications, New post. Then one list: Posts, Inbox, Analytics, Links, Create, Studio, Media, Automations. Unlabeled groups read as an arbitrary split. Below it, Up next shows the scheduled count and the next few slots, then Drafts when enabled. Footer: Accounts, Settings, profile.
+
+Phone: Posts, New, Inbox, More, all labelled. More owns Analytics, Links, Create, Studio, Media, Automations, Accounts, Settings, Workspace, and Profile.
+
+⌘K (Ctrl+K elsewhere) opens one command palette everywhere signed in, including the editors: pages, settings tabs, Create actions, posts and the open editor's commands. The sidebar shows it under New post; phones open it from More.
+
+Find people lives under Inbox. Reposts lives under Automations. Posting schedule lives with the queue. Editors, Templates, Voice profiles, and Prompts live in Studio.
+
+`/` stays the composer URL. App entry at `/` without parameters follows the device landing preference: Posts by default, New post for writing-first users, who also get Drafts in the sidebar. Every composer entry goes through `ui.startNewPost()`.
+
+## Surfaces
+
+- **Onboarding**: one question about what you want to see when you open the app, each choice explained in one line, connect one account inline, write the first post. Keep the draft through connection. No plan card, no feedback box.
+- **Composer**: spacious canvas, live preview beside it on wide screens by default, one primary action. Disabled actions explain themselves.
+- **Posts**: one header row, single-line rows, about ten per screen, no zero counters.
+- Calendar shows sidebar drafts by default on desktop unless the user has hidden them. Dropping a draft sets a tentative time. Scheduling remains explicit. The draft menu offers the same action without dragging.
+- **Inbox**: title Inbox, Unread default, search plus one filter popover, All, Comments, Messages, Reviews. Per-account collection problems sit behind one Collection issues control in the header, never one banner per account. A feature the owner turned off is not an issue.
+- **Create** opens one Scratchpad for working notes, attributed inspiration and existing drafts. Write opens the current draft beside recent work. Edits autosave with revision checks. Writing help can suggest a change before an account is connected. Applying a suggestion and teaching a voice from a correction are separate choices. Board groups the work, Gallery lets you browse it and Week proposes drafts before notes on the days the writer chooses. Saved sources stay out of automatic plans. Editors can also place undated work in Calendar and return to it in Create. Save before generating. Keep source excerpts separate from publishable text. The shell owns one builder so generation survives navigation. Scheduling remains explicit.
+- **Analytics**: one sentence, tiles that switch the dithered chart, one coverage line, dashes for unmeasured.
+- **Settings**: left rail. You, Workspace, and Plan. Organization and Instance appear only for people who can use them. Branding merges into one page. Accounts is its own destination. Appearance shows every assignable theme as one grid that applies on click; the app is the preview. Admins open Theme Studio (`/themes`), a standalone page with no sidebar, to build custom themes, set the organization default, and pick each workspace's theme. Search and filters appear only when a list is long enough to need them.

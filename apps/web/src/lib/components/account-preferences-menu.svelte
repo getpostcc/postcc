@@ -1,0 +1,93 @@
+<script lang="ts">
+	import { canInstallApp, installApp } from '#lib/pwa/install.ts';
+	import { showToast } from '#lib/toast.ts';
+	import { goto } from '$app/navigation';
+	import { get } from 'svelte/store';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import * as DropdownMenu from '@openpost/ui/components/dropdown-menu';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { FEEDBACK_SHORTCUT, formatShortcut } from '#lib/shortcuts.ts';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { authConfigurationQueryOptions } from '@openpost/query-catalog';
+	import { authQueryAPI } from '#lib/query/auth.ts';
+	let { onNavigate }: { onNavigate?: () => void } = $props();
+	const authConfiguration = createQuery(() => authConfigurationQueryOptions(authQueryAPI));
+
+	async function handleLogout() {
+		const route = `${window.location.pathname}${window.location.search}`;
+		onNavigate?.();
+		if (
+			!(await auth.logout()) ||
+			get(auth).user ||
+			`${window.location.pathname}${window.location.search}` !== route
+		)
+			return;
+		await goto(resolveAppPath('/login'));
+	}
+</script>
+
+<DropdownMenu.Label class="grid gap-0.5">
+	<span class="truncate">{$auth.user?.display_name}</span>
+	<span class="truncate font-normal text-muted-foreground">{$auth.user?.email}</span>
+</DropdownMenu.Label>
+<DropdownMenu.Separator />
+<DropdownMenu.Item
+	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
+	onclick={() => {
+		onNavigate?.();
+		goto(resolveAppPath('/settings?tab=profile'));
+	}}
+>
+	<ThemeIcon role="settings" class="size-4 text-muted-foreground" />{m.sidebar_profile_settings()}
+</DropdownMenu.Item>
+<DropdownMenu.Item
+	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
+	onclick={() => {
+		onNavigate?.();
+		ui.isPreferencesOpen = true;
+	}}
+>
+	<ThemeIcon role="controls" class="size-4 text-muted-foreground" />{m.common_preferences()}
+</DropdownMenu.Item>
+<DropdownMenu.Separator />
+<DropdownMenu.Item
+	class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
+	onclick={() => {
+		onNavigate?.();
+		ui.openFeedback();
+	}}
+>
+	<ThemeIcon role="feedback" class="size-4 text-muted-foreground" />{m.feedback_open()}
+	<DropdownMenu.Shortcut>{formatShortcut(FEEDBACK_SHORTCUT)}</DropdownMenu.Shortcut>
+</DropdownMenu.Item>
+{#if $canInstallApp}
+	<DropdownMenu.Item
+		class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11"
+		onclick={() => {
+			onNavigate?.();
+			void installApp().catch(() => showToast(m.pwa_install_failed(), 'error'));
+		}}
+	>
+		<ThemeIcon role="download" class="size-4 text-muted-foreground" />{m.pwa_install_action()}
+	</DropdownMenu.Item>
+{/if}
+{#if authConfiguration.data?.source_url}
+	{@const sourceURL = authConfiguration.data.source_url}
+	<DropdownMenu.Item class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11">
+		{#snippet child({ props })}
+			<a {...props} href={sourceURL} target="_blank" rel="noreferrer" onclick={onNavigate}>
+				<ThemeIcon
+					role="external-link"
+					class="size-4 text-muted-foreground"
+				/>{m.source_code_link()}
+			</a>
+		{/snippet}
+	</DropdownMenu.Item>
+{/if}
+<DropdownMenu.Separator />
+<DropdownMenu.Item class="min-h-9 gap-3 [@media(pointer:coarse)]:min-h-11" onclick={handleLogout}>
+	<ThemeIcon role="logout" class="size-4 text-muted-foreground" />{m.common_sign_out()}
+</DropdownMenu.Item>

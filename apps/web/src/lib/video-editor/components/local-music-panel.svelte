@@ -1,0 +1,512 @@
+<script lang="ts">
+	import { isAbortError, toUserMessage } from '#lib/errors.ts';
+	import { onDestroy, onMount } from 'svelte';
+	import { m } from '#lib/paraglide/messages.js';
+	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Select from '@openpost/ui/components/select';
+	import { SliderRow } from '#lib/components/editor-density/index.ts';
+	import { Textarea } from '@openpost/ui/components/textarea';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import {
+		clearActiveMediaDrag,
+		mediaDragData,
+		writeMediaDragData
+	} from '#lib/video-editor/media/media-drag.ts';
+	import {
+		ACE_STEP_HIGH_DOWNLOAD_BYTES,
+		ACE_STEP_STANDARD_DOWNLOAD_BYTES
+	} from '#lib/video-editor/local-ai/model-manifest.ts';
+	import {
+		ACE_STEP_MAX_DURATION_SECONDS,
+		ACE_STEP_MIN_DURATION_SECONDS,
+		generateLocalMusic,
+		inspectMusicGenerationStorage,
+		inspectMusicGenerationSupport,
+		musicGenerationTags,
+		type GenerateLocalMusicOptions,
+		type GeneratedMusic,
+		type MusicGenerationStorageStatus,
+		type MusicGenerationSupport
+	} from '#lib/video-editor/local-ai/music/ace-step-service.ts';
+	import {
+		commitGeneratedAudio,
+		type CommitGeneratedAudioOptions
+	} from '#lib/video-editor/local-ai/commit-generated-audio.ts';
+	import { mediaTaskId, mediaTasks } from '#lib/video-editor/media/media-tasks.svelte.ts';
+	import type { LocalGenerationProgress } from '#lib/video-editor/local-ai/types.ts';
+	import { modelDownloadNote } from '#lib/video-editor/local-ai/model-i18n.ts';
+	import LocalWorkProgress from './local-work-progress.svelte';
+
+	/** Downloads from this size on ask first. */
+	const LARGE_DOWNLOAD_BYTES = 500_000_000;
+	import type { AudioQuality } from 'ai-music-js';
+	import type { ProjectAssetImporter } from '@openpost/editor-shared/media';
+
+	type GenerateMusic = (options: GenerateLocalMusicOptions) => Promise<GeneratedMusic>;
+	type CommitAudio = typeof commitGeneratedAudio;
+	type InspectStorage = typeof inspectMusicGenerationStorage;
+
+	let {
+		projectId,
+		oninserted,
+		generateMusic = generateLocalMusic,
+		commitAudio = commitGeneratedAudio,
+		inspectStorage = inspectMusicGenerationStorage,
+		supported,
+		importProjectAsset
+	}: {
+		projectId: string;
+		oninserted: (itemId: string) => void;
+		generateMusic?: GenerateMusic;
+		commitAudio?: CommitAudio;
+		inspectStorage?: InspectStorage;
+		supported?: boolean;
+		importProjectAsset?: ProjectAssetImporter;
+	} = $props();
+
+	interface Generation {
+		id: string;
+		result: GeneratedMusic;
+		url: string;
+		mediaId?: string;
+		saving: boolean;
+	}
+
+	const presets = [
+		{
+			label: m.video_editor_local_music_preset_cinematic(),
+			prompt:
+				'Cinematic electronic instrumental, rising pulse, deep drums, clear edit points, polished mix'
+		},
+		{
+			label: m.video_editor_local_music_preset_upbeat(),
+			prompt:
+				'Upbeat modern pop instrumental, bright guitars and synths, crisp drums, memorable hook'
+		},
+		{
+			label: m.video_editor_local_music_preset_ambient(),
+			prompt: 'Calm ambient instrumental, warm pads, sparse piano, gentle motion, no percussion'
+		},
+		{
+			label: m.video_editor_local_music_preset_lofi(),
+			prompt: 'Relaxed lo-fi hip hop instrumental, dusty drums, warm keys, subtle vinyl texture'
+		}
+	];
+
+	let selectedPreset = $state('0');
+	const selectedPresetLabel = $derived(presets[Number(selectedPreset)]?.label ?? presets[0].label);
+	let prompt = $state(presets[0].prompt);
+	let durationSeconds = $state(10);
+	let audioQuality = $state<AudioQuality>('standard');
+	let generating = $state(false);
+	let progress = $state<LocalGenerationProgress | null>(null);
+	let error = $state('');
+	let support = $state<MusicGenerationSupport | null>(null);
+	let storage = $state<MusicGenerationStorageStatus | null>(null);
+	let checkingStorage = $state(false);
+	let storageRevision = 0;
+	let generations = $state<Generation[]>([]);
+	let abortController: AbortController | null = null;
+	let confirmingDownload = $state(false);
+	let generationStartedAt = $state(0);
+	const downloadBytes = $derived(
+		audioQuality === 'high' ? ACE_STEP_HIGH_DOWNLOAD_BYTES : ACE_STEP_STANDARD_DOWNLOAD_BYTES
+	);
+
+	function musicStageLabel(stage: LocalGenerationProgress['stage']): string {
+		if (stage === 'downloading') return m.video_editor_local_music_downloading();
+		if (stage === 'preparing') return m.video_editor_local_music_preparing();
+		if (stage === 'finalizing') return m.video_editor_local_music_finalizing();
+		return m.video_editor_local_music_generating();
+	}
+
+	function formatBytes(bytes: number): string {
+		// Music model downloads quote decimal (SI) sizes, matching their listings.
+		return formatByteSize(bytes, { base: 'si' }) ?? '—';
+	}
+
+	function selectPreset(value: string): void {
+		const preset = presets[Number(value)];
+		if (!preset) return;
+		selectedPreset = value;
+		prompt = preset.prompt;
+	}
+
+	function changeQuality(value: string): void {
+		if (value !== 'standard' && value !== 'high') return;
+		audioQuality = value;
+		void refreshStorage();
+	}
+
+	async function refreshStorage(): Promise<void> {
+		const revision = ++storageRevision;
+		checkingStorage = true;
+		try {
+			const next = await inspectStorage(audioQuality);
+			if (revision === storageRevision) storage = next;
+		} catch {
+			if (revision === storageRevision) storage = null;
+		} finally {
+			if (revision === storageRevision) checkingStorage = false;
+		}
+	}
+
+	function supportMessage(): string {
+		if (support?.reason === 'secure-context-required') {
+			return m.video_editor_local_music_secure_context();
+		}
+		if (support?.reason === 'webgpu-unavailable') {
+			return m.video_editor_local_music_webgpu_required();
+		}
+		return m.video_editor_local_music_desktop_required();
+	}
+
+	async function generate(downloadConfirmed = false): Promise<void> {
+		if (
+			generating ||
+			!support?.supported ||
+			checkingStorage ||
+			storage?.sufficient === false ||
+			!prompt.trim()
+		)
+			return;
+		// A large first download asks once, with its size, before it starts.
+		if (!downloadConfirmed && (storage?.missingBytes ?? 0) >= LARGE_DOWNLOAD_BYTES) {
+			confirmingDownload = true;
+			return;
+		}
+		generating = true;
+		generationStartedAt = Date.now();
+		error = '';
+		progress = null;
+		const abort = new AbortController();
+		abortController = abort;
+		const taskId = mediaTaskId('music-generation', projectId);
+		const revision = mediaTasks.start({
+			id: taskId,
+			kind: 'music-generation',
+			label: m.video_editor_local_music(),
+			stage: 'preparing',
+			progress: 0,
+			totalBytes: downloadBytes,
+			onCancel: () => abort.abort()
+		});
+		try {
+			const result = await generateMusic({
+				prompt,
+				durationSeconds,
+				audioQuality,
+				signal: abort.signal,
+				onProgress: (next) => {
+					progress = next;
+					mediaTasks.update(
+						taskId,
+						{
+							stage: next.stage,
+							progress: next.progress,
+							receivedBytes: next.receivedBytes,
+							totalBytes: next.totalBytes ?? downloadBytes
+						},
+						revision
+					);
+				}
+			});
+			generations = [
+				{
+					id: crypto.randomUUID(),
+					result,
+					url: URL.createObjectURL(result.blob),
+					saving: false
+				},
+				...generations
+			];
+		} catch (caught) {
+			if (!isAbortError(caught)) {
+				error = toUserMessage(caught, m.video_editor_music_generate_failed());
+			}
+		} finally {
+			mediaTasks.finish(taskId, revision);
+			if (abortController === abort) abortController = null;
+			generating = false;
+			progress = null;
+		}
+	}
+
+	async function save(generation: Generation, insert: boolean): Promise<void> {
+		if (generation.saving) return;
+		generation.saving = true;
+		error = '';
+		try {
+			const options: CommitGeneratedAudioOptions = {
+				projectId,
+				tags: musicGenerationTags(generation.result),
+				importAsset: importProjectAsset,
+				existingMediaId: generation.mediaId,
+				...(insert && { insertAtFrame: timelineStore.currentFrame })
+			};
+			const committed = await commitAudio(generation.result, options);
+			generation.mediaId = committed.media.id;
+			if (committed.itemId) oninserted(committed.itemId);
+		} catch (caught) {
+			error = toUserMessage(caught, m.video_editor_generated_audio_save_failed());
+		} finally {
+			generation.saving = false;
+		}
+	}
+
+	function remove(generation: Generation): void {
+		URL.revokeObjectURL(generation.url);
+		generations = generations.filter((candidate) => candidate.id !== generation.id);
+	}
+
+	function startPreviewDrag(event: DragEvent, generation: Generation): void {
+		if (!event.dataTransfer || generation.saving || !generation.mediaId) return;
+		writeMediaDragData(
+			event.dataTransfer,
+			mediaDragData('media', generation.mediaId, generation.result.prompt)
+		);
+	}
+
+	onMount(() => {
+		if (supported !== undefined) {
+			support = { supported };
+			if (supported) void refreshStorage();
+			return;
+		}
+		void inspectMusicGenerationSupport().then((result) => {
+			support = result;
+			if (result.supported) void refreshStorage();
+		});
+	});
+
+	onDestroy(() => {
+		abortController?.abort();
+		for (const generation of generations) URL.revokeObjectURL(generation.url);
+	});
+</script>
+
+<div class="@container flex h-full min-h-0 flex-col" data-testid="local-music-panel">
+	<div class="space-y-1.5 border-b border-[var(--video-editor-border)] p-2">
+		<div>
+			<label for="local-music-preset" class="block text-xs text-[var(--video-editor-muted)]">
+				{m.common_starting_point()}
+			</label>
+			<Select.Root
+				type="single"
+				value={selectedPreset}
+				disabled={generating}
+				onValueChange={selectPreset}
+			>
+				<Select.Trigger
+					id="local-music-preset"
+					aria-label={m.common_starting_point()}
+					class="mt-0.5 h-8 w-full justify-between rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)] data-placeholder:text-[var(--video-editor-muted)]"
+				>
+					<span class="truncate">{selectedPresetLabel}</span>
+				</Select.Trigger>
+				<Select.Content
+					class="video-editor-theme bg-[var(--video-editor-panel)] text-[var(--video-editor-text)]"
+				>
+					{#each presets as preset, index}
+						<Select.Item value={String(index)}>{preset.label}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+		</div>
+
+		<div>
+			<label for="local-music-prompt" class="block text-xs text-[var(--video-editor-muted)]">
+				{m.video_editor_local_music_prompt()}
+			</label>
+			<Textarea
+				id="local-music-prompt"
+				class="mt-0.5 min-h-20 resize-y rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 py-1.5 text-xs leading-relaxed text-[var(--video-editor-text)] placeholder:text-[var(--video-editor-muted)] focus-visible:border-[var(--video-editor-focus-border)]"
+				bind:value={prompt}
+				disabled={generating}
+				maxlength={1000}
+				placeholder={m.video_editor_local_music_prompt_placeholder()}
+			/>
+		</div>
+
+		<div class="grid grid-cols-1 gap-1.5 @min-[18rem]:grid-cols-[minmax(0,1fr)_minmax(9rem,1fr)]">
+			<div class="min-w-0">
+				<label for="local-music-duration" class="text-xs text-[var(--video-editor-muted)]">
+					{m.video_editor_local_music_duration()}
+				</label>
+				<SliderRow
+					label={m.video_editor_local_music_duration()}
+					showLabel={false}
+					value={durationSeconds}
+					min={ACE_STEP_MIN_DURATION_SECONDS}
+					max={ACE_STEP_MAX_DURATION_SECONDS}
+					step={1}
+					precision={0}
+					suffix="s"
+					disabled={generating}
+					onValueChange={(v) => (durationSeconds = v)}
+					onValueCommit={(v) => (durationSeconds = v)}
+					class="mt-0.5"
+				/>
+			</div>
+			<div class="min-w-0">
+				<label for="local-music-quality" class="text-xs text-[var(--video-editor-muted)]">
+					{m.common_quality()}
+				</label>
+				<Select.Root
+					type="single"
+					value={audioQuality}
+					disabled={generating}
+					onValueChange={changeQuality}
+				>
+					<Select.Trigger
+						id="local-music-quality"
+						aria-label={m.common_quality()}
+						class="mt-0.5 h-8 w-full min-w-0 justify-between overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] px-2 text-xs text-[var(--video-editor-text)] shadow-none hover:translate-y-0 hover:bg-[var(--video-editor-panel)]"
+					>
+						<span class="min-w-0 truncate pe-1 text-start">
+							{audioQuality === 'high' ? m.common_high() : m.video_editor_local_music_standard()}
+						</span>
+					</Select.Trigger>
+					<Select.Content
+						class="video-editor-theme bg-[var(--video-editor-panel)] text-[var(--video-editor-text)]"
+					>
+						<Select.Item value="standard">{m.video_editor_local_music_standard()}</Select.Item>
+						<Select.Item value="high">{m.common_high()}</Select.Item>
+					</Select.Content>
+				</Select.Root>
+			</div>
+		</div>
+
+		{#if storage && !storage.sufficient}
+			<InlineNotice
+				tone="error"
+				size="compact"
+				message={m.video_editor_local_music_storage_shortfall({
+					available: formatBytes(storage.effectiveAvailableBytes ?? 0),
+					required: formatBytes(storage.missingBytes + storage.headroomBytes)
+				})}
+			/>
+		{:else if storage && storage.missingBytes > 0 && !confirmingDownload && !generating}
+			<p class="text-xs text-[var(--video-editor-muted)]">
+				{modelDownloadNote(storage.missingBytes)}
+			</p>
+		{/if}
+		{#if support && !support.supported}
+			<InlineNotice tone="warning" size="compact" message={supportMessage()} />
+		{/if}
+
+		{#if error}
+			<InlineNotice tone="error" size="compact" message={error} />
+		{/if}
+
+		{#if generating}
+			<LocalWorkProgress
+				label={musicStageLabel(progress?.stage ?? 'preparing')}
+				fraction={progress?.progress ?? null}
+				receivedBytes={progress?.stage === 'downloading' ? progress.receivedBytes : undefined}
+				totalBytes={progress?.stage === 'downloading' ? progress.totalBytes : undefined}
+				startedAt={generationStartedAt}
+				phase={progress?.stage}
+			/>
+		{/if}
+
+		{#if confirmingDownload && storage}
+			<div class="flex flex-wrap items-center gap-2" data-music-download-confirm>
+				<p class="min-w-0 flex-1 text-xs text-[var(--video-editor-text)]">
+					{m.video_editor_local_music_confirm_download({
+						size: formatBytes(storage.missingBytes)
+					})}
+				</p>
+				<Button size="xs" variant="ghost" onclick={() => (confirmingDownload = false)}>
+					{m.common_cancel()}
+				</Button>
+				<Button
+					size="xs"
+					variant="secondary"
+					onclick={() => {
+						confirmingDownload = false;
+						void generate(true);
+					}}
+				>
+					{m.common_download()}
+				</Button>
+			</div>
+		{:else}
+			<Button
+				size="sm"
+				class="w-full"
+				variant={generating ? 'outline' : 'secondary'}
+				disabled={!generating &&
+					(!support?.supported ||
+						checkingStorage ||
+						storage?.sufficient === false ||
+						!prompt.trim())}
+				onclick={generating ? () => abortController?.abort() : () => void generate()}
+			>
+				{#if generating}<ProtectedIcon
+						icon="loading"
+						class="size-3 animate-spin motion-reduce:animate-none"
+					/>{/if}
+				{generating ? m.video_editor_local_ai_cancel() : m.video_editor_local_music_generate()}
+			</Button>
+		{/if}
+	</div>
+
+	<div class="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
+		{#each generations as generation (generation.id)}
+			<article
+				class="min-w-0 cursor-grab overflow-hidden rounded border border-[var(--video-editor-border)] bg-[var(--video-editor-panel)] p-1.5 active:cursor-grabbing"
+				draggable={generation.mediaId !== undefined && !generation.saving}
+				ondragstart={(event) => startPreviewDrag(event, generation)}
+				ondragend={clearActiveMediaDrag}
+			>
+				<div class="mb-1 flex items-start justify-between gap-1">
+					<div class="min-w-0">
+						<p class="line-clamp-2 text-xs leading-tight text-[var(--video-editor-muted)]">
+							{generation.result.prompt}
+						</p>
+						<p class="mt-0.5 text-xs text-[var(--video-editor-muted)]">
+							{generation.result.duration.toFixed(0)}s
+						</p>
+					</div>
+					<button
+						type="button"
+						class="shrink-0 rounded p-1 text-[var(--video-editor-muted)] hover:bg-[var(--video-editor-control)] hover:text-[var(--video-editor-text)] focus-visible:outline-2 focus-visible:outline-[var(--video-editor-focus)]"
+						onclick={() => remove(generation)}
+						aria-label={m.video_editor_local_music_remove_preview()}
+					>
+						<ThemeIcon role="delete" class="size-3" />
+					</button>
+				</div>
+				<audio
+					class="h-7 w-full max-w-full min-w-0"
+					controls
+					preload="metadata"
+					src={generation.url}
+				></audio>
+				<div class="mt-1 grid grid-cols-2 gap-1">
+					<Button
+						size="xs"
+						variant="outline"
+						disabled={generation.saving || generation.mediaId !== undefined}
+						onclick={() => void save(generation, false)}
+					>
+						{generation.mediaId ? m.image_editor_saved() : m.common_save()}
+					</Button>
+					<Button
+						size="xs"
+						variant="secondary"
+						disabled={generation.saving}
+						onclick={() => void save(generation, true)}
+					>
+						<ThemeIcon role="add" class="size-3" />
+						{m.video_editor_local_music_save_insert()}
+					</Button>
+				</div>
+			</article>
+		{/each}
+	</div>
+</div>

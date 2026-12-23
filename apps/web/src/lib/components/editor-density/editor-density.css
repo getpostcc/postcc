@@ -1,0 +1,162 @@
+/**
+ * Editor-density workstation scale.
+ *
+ * Same theme tokens, smaller metrics. Import once where editors mount
+ * (a slice follow-up wires this into the editor shells); every component in
+ * this directory already falls back to the literal px values when the scope
+ * class is absent, so rendering never depends on this import.
+ *
+ * Density targets (fine pointer): 22px fields, 25px menus/bars, 32px primary.
+ * Coarse pointers keep 44px targets via per-component pointer:coarse rules.
+ */
+.editor-density {
+	--editor-22: 22px;
+	--editor-25: 25px;
+	--editor-32: 32px;
+	--editor-radius: 5px;
+}
+
+/* Tabular figures everywhere a value is read at rest. */
+.editor-density-nums {
+	font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Shared editor tool buttons: bordered 22px chips (44px on coarse pointers)
+ * for editor headers and docks. Scoped to .editor-density so hosts opt in;
+ * metrics fall back to the literal px values from the density scale above.
+ */
+.editor-density .editor-tool,
+.editor-density .editor-tool-icon {
+	display: flex;
+	height: var(--editor-22, 22px);
+	align-items: center;
+	justify-content: center;
+	border: 1px solid var(--video-editor-border);
+	border-radius: 0.25rem;
+	font-size: 0.625rem;
+}
+.editor-density .editor-tool {
+	gap: 0.25rem;
+	padding-inline: 0.375rem;
+}
+.editor-density .editor-tool-icon {
+	width: var(--editor-22, 22px);
+}
+.editor-density .editor-tool:hover:not(:disabled),
+.editor-density .editor-tool-icon:hover:not(:disabled) {
+	background: var(--video-editor-control-hover);
+}
+.editor-density .editor-tool:focus-visible,
+.editor-density .editor-tool-icon:focus-visible {
+	outline: 2px solid var(--video-editor-focus);
+	outline-offset: 1px;
+}
+.editor-density .editor-tool:disabled,
+.editor-density .editor-tool-icon:disabled {
+	cursor: not-allowed;
+	opacity: 0.45;
+}
+@media (pointer: coarse) {
+	.editor-density .editor-tool,
+	.editor-density .editor-tool-icon {
+		height: 2.75rem;
+		min-height: 2.75rem;
+		min-width: 2.75rem;
+	}
+	.editor-density .editor-tool-icon {
+		width: 2.75rem;
+	}
+}
+
+/*
+ * EditorTabs: the one underline tab idiom inside editors, independent of the
+ * theme's tab recipe. Unlayered, so it wins over the primitive's utilities
+ * and the recipe rules in the utilities layer.
+ */
+[data-editor-tabs] {
+	gap: 0;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] {
+	display: flex;
+	width: 100%;
+	height: auto;
+	min-height: 0;
+	justify-content: flex-start;
+	gap: 0.125rem;
+	padding: 0 0.5rem;
+	overflow-x: auto;
+	overflow-y: hidden;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: inset 0 -1px 0 var(--video-editor-border);
+	scrollbar-width: none;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'] {
+	flex: none;
+	height: 2rem;
+	min-height: 0;
+	min-width: 0;
+	padding: 0 0.5rem;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: var(--video-editor-muted);
+	font-size: 0.75rem;
+	font-weight: 500;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']:hover {
+	background: transparent;
+	color: var(--video-editor-text);
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'][data-state='active'] {
+	background: transparent;
+	color: var(--video-editor-text);
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']::after {
+	position: absolute;
+	inset: auto 0.25rem 0;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--video-editor-primary);
+	content: '';
+	opacity: 0;
+	transition: opacity 160ms ease-out;
+}
+[data-editor-tabs]
+	> [data-slot='tabs-list']
+	> [data-slot='tabs-trigger'][data-state='active']::after {
+	opacity: 1;
+}
+[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']:focus-visible {
+	box-shadow: none;
+	outline: 2px solid var(--video-editor-focus);
+	outline-offset: -2px;
+}
+@media (pointer: coarse) {
+	[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger'] {
+		height: 2.75rem;
+		min-width: 2.75rem;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	[data-editor-tabs] > [data-slot='tabs-list'] > [data-slot='tabs-trigger']::after {
+		transition: none;
+	}
+}
+
+/* Inspector rows stay quiet: keyframe and reset controls appear with the row.
+   Opacity keeps the layout stable, and authored keys stay visible. */
+@media (hover: hover) and (pointer: fine) {
+	[data-property-affordance]:not([data-keyed]) {
+		opacity: 0;
+		transition: opacity 120ms ease-out;
+	}
+
+	*:hover > [data-property-affordance],
+	*:focus-within > [data-property-affordance],
+	[data-property-affordance]:focus-visible {
+		opacity: 1;
+	}
+}

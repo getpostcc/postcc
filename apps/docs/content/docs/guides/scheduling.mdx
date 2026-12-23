@@ -1,0 +1,119 @@
+---
+title: Schedule posts
+description: Queue posts into your posting times, pick an exact time when it matters, and plan the week in Calendar.
+icon: CalendarClock
+---
+
+Use **Queue next slot** for the next opening in your posting schedule. For a launch or event, choose **Schedule** to set a specific date and time.
+
+<BeforeYouStart>
+
+- A post with at least one account selected. See [Write a post](/guides/publishing).
+
+</BeforeYouStart>
+
+## Queue a post
+
+In the composer header, choose **Queue next slot** or **Queue ·** followed by the suggested time. Check **Posts → Scheduled** or **Up next** in the sidebar for the queued post.
+
+Until you [set your posting times](#set-your-posting-times), OpenPost suggests 8:00, 12:00 and 18:00 every day in the workspace timezone. If nothing is free in the next month, it says **No open posting time was found.** Add more times or pick one by hand.
+
+## Pick an exact time
+
+<Steps>
+  <Step title="Open the arrow beside the publish button and choose Schedule.">
+    Check which posts are already scheduled for the selected day.
+  </Step>
+  <Step title="Choose the time.">
+
+    Type "tomorrow at 9am" or "in 3 hours". You can also choose **Next free slot**, **In 3 hours**, or tomorrow at 9:00. To set a time manually, choose a date and enter the **Publish time** or pick one of your **Saved times**.
+
+  </Step>
+  <Step title="Check the timezone and timing.">
+    The dialog shows the workspace timezone. Admins can change it in [Settings → General](/guides/settings#general).
+    Under **Randomize publish time**, choose **Exact time** to avoid a shift of up to an hour earlier or later.
+  </Step>
+  <Step title="Choose Schedule.">
+    Check the post's time in **Posts → Scheduled**.
+  </Step>
+</Steps>
+
+**Clear schedule** removes the selected time and keeps the draft.
+
+To publish immediately instead, choose **Publish now** from the same menu.
+
+## Set your posting times
+
+Open **Posts** and choose **Posting schedule**, or go to **Settings → Posting schedule**. Admins can change these settings. Other members can view them.
+
+1. Under **Weekly times**, choose **Add time** and enter a **Publishing time**. Pick its **Active days**.
+2. To fill a week quickly, choose **Create a weekly pattern**. Enter **Suggested posts per day**, a **Start time** and **End time**, then **Generate**. If you already have times, OpenPost asks before it uses **Replace times**.
+3. Open **Time variation and composer time range**. Under **Vary each post’s time by**, choose a range or **No offset (exact time)**.
+
+**Composer time picker** sets the earliest time, latest time, and interval in the schedule dialog. To get an email when the queue runs low or empties, set up [Queue reminders](/guides/notifications#queue-reminders) in **Settings → Notifications**.
+
+## Schedule several drafts
+
+Preview dates for up to 20 drafts before you confirm.
+
+<Steps>
+  <Step title="Open Posts → Drafts and choose Select drafts.">
+    Select the posts you want to schedule.
+  </Step>
+  <Step title="Choose Schedule selected.">
+    In **Schedule drafts**, set a **Start date** and **End date**. Choose **Use workspace posting
+    slots**, or a **Time** and **Days between posts**.
+  </Step>
+  <Step title="Choose Preview dates.">
+    Check each draft's proposed date. Change one date or untick a draft without moving the others.
+    Drafts that already had a date are marked **Saved date retained**.
+  </Step>
+  <Step title="Choose Confirm remaining dates." />
+</Steps>
+
+If a draft fails, fix the issue shown beside it and confirm again. The other posts keep their dates. OpenPost schedules posts from the same [series](/guides/ideas#plan-a-series) on different days.
+
+## Plan the week in Calendar
+
+Open **Posts** and choose **Calendar**. Choose **Week** to compare posting times or **Month** to find open days. **Today** takes you back to the current date. Use **Filters** to narrow by workspace, platform, account, or status.
+
+Drag a draft from the sidebar onto a day in **Month** or a time slot in **Week**. You can also open the draft’s **⋯** menu and choose **Plan on calendar**. Move the dashed draft to change its time. It stays a draft until you schedule it.
+
+To pencil in an idea, choose **No date**, pick a note from [Create](/guides/ideas) and choose a day. Dashed entries are tentative. Open one to keep writing in Create. Only scheduling a finished post sets a delivery time.
+
+<Screenshot
+  src="/docs/assets/screenshots/calendar-detail-light.webp"
+  darkSrc="/docs/assets/screenshots/calendar-detail-dark.webp"
+  alt="A month in Calendar. Published posts sit on past days, scheduled posts on the days ahead, each with its account avatars and time."
+  caption="Check the accounts and time on each published or scheduled post in Month view."
+/>
+
+- **Create a post:** choose **Create post**.
+- **Open a post:** select it to see its accounts and status.
+- **Move a post in Calendar:** drag it to another day or time. The move saves when you drop it, and a message confirms the new date. Press <Kbd>Esc</Kbd> to cancel a drag. You cannot move a post into the past or move one that already published.
+- **On a phone:** Calendar shows one day at a time under a strip of dates. Tap a date, or use the arrow keys, to change day.
+
+## Change a scheduled post
+
+Open the post from **Posts**, **Up next**, or Calendar. Edit it, then choose **Save changes**. To change only the time, open the arrow menu and choose **Change schedule**. **Move to drafts** takes it out of the queue and keeps it.
+
+## If something goes wrong
+
+- **If the button says Fix 2 issues to schedule,** select it to jump to the first issue.
+- **If a post published at the wrong hour,** check the timezone in **Settings → General**. Times follow the workspace, not your device.
+- If a post still shows **Scheduled** after its time, wait a minute and check each account's status in [Posts](/guides/posts).
+- **If Calendar refuses a move,** pick a future time. Published posts stay where they are.
+
+<WhatsNext>
+  <Card
+    href="/guides/posts"
+    title="Find and manage posts"
+    description="Check delivery and retry a failure."
+  />
+  <Card
+    href="/guides/publishing"
+    title="Write a post"
+    description="Threads, polls, and per-account versions."
+  />
+  <Card href="/workflows" title="Automations" description="Turn feeds and releases into drafts." />
+</WhatsNext>

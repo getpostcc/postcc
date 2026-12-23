@@ -1,0 +1,260 @@
+package account_saver
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/workspaceaccess"
+	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+)
+
+func accountSaverActor(userID string) workspaceaccess.ActorFacts {
+	return workspaceaccess.ActorFacts{UserID: userID}
+}
+
+// createTestDB creates a PostgreSQL database for testing.
+func createTestDB(t *testing.T) *bun.DB {
+	return testdb.New(t)
+}
+
+func seedWorkspaceMember(t *testing.T, db *bun.DB, workspaceID, userID string) {
+	now := time.Now().UTC()
+	_, err := db.NewInsert().Model(&models.User{ID: userID, Email: userID + "@example.test"}).On("CONFLICT DO NOTHING").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Organization{ID: "organization-" + workspaceID, Name: workspaceID, CreatedAt: now, UpdatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: workspaceID, OrganizationID: "organization-" + workspaceID, Name: workspaceID, CreatedAt: now}).On("CONFLICT DO NOTHING").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{
+		WorkspaceID: workspaceID,
+		UserID:      userID,
+		Role:        "admin",
+	}).Exec(context.Background())
+	require.NoError(t, err)
+}
+
+func loadAccountGrant(t *testing.T, db *bun.DB, account *models.SocialAccount) models.OAuthGrant {
+	t.Helper()
+	require.NotEmpty(t, account.OAuthGrantID)
+	var grant models.OAuthGrant
+	require.NoError(t, db.NewSelect().Model(&grant).Where("id = ?", account.OAuthGrantID).Scan(context.Background()))
+	return grant
+}
+
+func TestSaveAccountsFromInputsKeepsDestinationsDistinctFromGrantSubject(t *testing.T) {
+	for _, tc := range []struct {
+		provider, firstID, secondID, scope    string
+		firstCapabilities, secondCapabilities map[string]string
+	}{
+		{"linkedin", "urn:li:person:member-1", "urn:li:organization:42", "w_member_social w_organization_social", map[string]string{"linkedin_account_type": "person"}, map[string]string{"linkedin_account_type": "organization"}},
+		{"facebook", "page-1", "page-2", "pages_show_list pages_manage_posts", nil, nil},
+		{"youtube", "channel-1", "channel-2", "https://www.googleapis.com/auth/youtube.upload", nil, nil},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			db := createTestDB(t)
+			encryptor := crypto.NewTokenEncryptor("test-secret-key-for-testing-only")
+			saver := NewAccountSaver(db, encryptor)
+			ctx := context.Background()
+			seedWorkspaceMember(t, db, "workspace-1", "user-1")
+			token := &platform.TokenResult{
+				AccessToken: "member-token",
+				Extra:       map[string]string{"user_id": "member-1", "scope": tc.scope},
+			}
+
+			accounts, err := saver.SaveAccountsFromInputs(ctx, []SaveAccountInput{
+				{
+					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", PlatformName: tc.provider,
+					AccountID: tc.firstID, AccountUsername: "Ada", Token: token,
+					CapabilityState: tc.firstCapabilities,
+				},
+				{
+					Actor: accountSaverActor("user-1"), UserID: "user-1", WorkspaceID: "workspace-1", PlatformName: tc.provider,
+					AccountID: tc.secondID, AccountUsername: "OpenPost", Token: token,
+					CapabilityState: tc.secondCapabilities,
+				},
+			})
+			require.NoError(t, err)
+			require.Len(t, accounts, 2)
+			require.Equal(t, tc.firstID, accounts[0].AccountID)
+			require.Equal(t, tc.secondID, accounts[1].AccountID)
+			require.NotEqual(t, accounts[0].Slug, accounts[1].Slug)
+
+			var stored []models.SocialAccount
+			require.NoError(t, db.NewSelect().Model(&stored).Order("created_at ASC").Scan(ctx))
+			require.Len(t, stored, 2)
+			require.Equal(t, stored[0].OAuthGrantID, stored[1].OAuthGrantID)
+			grant := loadAccountGrant(t, db, &stored[0])
+			require.Equal(t, "member-1", grant.ProviderSubject)
+			decrypted, decryptErr := encryptor.Decrypt(grant.AccessTokenEnc)
+			require.NoError(t, decryptErr)
+			require.Equal(t, "member-token", decrypted)
+		})
+	}
+}
+
+func TestClientConnectionPersistsGrantAndRejectsRevokedMembership(t *testing.T) {
+	db := createTestDB(t)
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"))
+	seedWorkspaceMember(t, db, "workspace-client", "client")
+	_, err := db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleApprover).Where("workspace_id = ? AND user_id = ?", "workspace-client", "client").Exec(t.Context())
+	require.NoError(t, err)
+	input := SaveAccountInput{Actor: accountSaverActor("client"), UserID: "client", WorkspaceID: "workspace-client", PlatformName: "linkedin", AccountID: "urn:li:person:client", AccountUsername: "Client", Token: &platform.TokenResult{AccessToken: "client-token", Extra: map[string]string{"user_id": "client", "scope": "w_member_social"}}}
+	account, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.NotEmpty(t, loadAccountGrant(t, db, account).ID)
+	_, err = db.NewUpdate().Model((*models.WorkspaceMember)(nil)).Set("role = ?", models.WorkspaceRoleViewer).Where("workspace_id = ? AND user_id = ?", "workspace-client", "client").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = saver.SaveAccountFromInput(t.Context(), input)
+	require.Error(t, err)
+}
+
+// The plan's accounts are the organization's: an account connected in one of
+// its Workspaces takes a place the others cannot use.
+func TestConnectingCountsTheOrganizationsAccounts(t *testing.T) {
+	db := createTestDB(t)
+	plan := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).
+		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 1}})
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"), plan)
+	seedWorkspaceMember(t, db, "workspace-a", "owner")
+	_, err := db.NewInsert().Model(&models.Workspace{ID: "workspace-b", OrganizationID: "organization-workspace-a", Name: "B"}).Exec(t.Context())
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "workspace-b", UserID: "owner", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
+	require.NoError(t, err)
+	seedWorkspaceMember(t, db, "workspace-apart", "owner")
+	connect := func(workspaceID, accountID string) error {
+		_, err := saver.SaveAccountFromInput(t.Context(), SaveAccountInput{
+			Actor: accountSaverActor("owner"), UserID: "owner", WorkspaceID: workspaceID, PlatformName: "linkedin",
+			AccountID: accountID, AccountUsername: accountID,
+			Token: &platform.TokenResult{AccessToken: "token-" + accountID, Extra: map[string]string{"user_id": accountID, "scope": "w_member_social"}},
+		})
+		return err
+	}
+
+	require.NoError(t, connect("workspace-a", "first"))
+	var limited SocialAccountLimitError
+	require.ErrorAs(t, connect("workspace-b", "second"), &limited, "the organization's one account is connected in its other workspace")
+	require.NoError(t, connect("workspace-apart", "third"), "another organization has its own plan")
+	// Connecting the same account again takes no new place.
+	require.NoError(t, connect("workspace-a", "first"))
+}
+
+// TestSaveAccount_Mastodon tests saving a Mastodon account.
+
+// TestSaveAccount_Threads tests that Threads user ID is extracted from token extra.
+
+// TestSaveAccount_EncryptionError tests handling of encryption failures.
+
+// TestSaveAccount_DatabaseError tests handling of database failures.
+
+// The account-save boundary covers single connections and multi-destination OAuth.
+func TestAccountPhotosSurviveReconnectAndFailedDownloads(t *testing.T) {
+	db := createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"))
+	cache := &avatarCacheStub{url: "/avatars/avatar_account_first.jpg"}
+	saver.SetAvatarCache(cache)
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "facebook", AccountID: "page", AccountUsername: "Page", AccountAvatarURL: "https://cdn.example/photo?signature=temporary", Token: &platform.TokenResult{AccessToken: "token"}}
+	account, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, cache.url, account.AccountAvatarURL)
+	var stored models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", account.ID).Scan(t.Context()))
+	require.Equal(t, cache.url, stored.AccountAvatarURL)
+	require.Empty(t, cache.deleted)
+
+	// Download failures do not break connection or overwrite an existing photo.
+	cache.err = errors.New("provider unavailable")
+	reconnected, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, account.ID, reconnected.ID)
+	require.Equal(t, account.AccountAvatarURL, reconnected.AccountAvatarURL)
+	require.Empty(t, cache.deleted)
+	input.AccountID = "new-page"
+	withoutPhoto, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.Empty(t, withoutPhoto.AccountAvatarURL, "never persist a temporary URL when caching fails")
+
+	// A successful replacement retires the previous stored object after commit.
+	cache.err = nil
+	cache.url = "/avatars/avatar_account_replaced.jpg"
+	input.AccountID = "page"
+	replacement, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, cache.url, replacement.AccountAvatarURL)
+	require.Equal(t, []string{account.AccountAvatarURL}, cache.deleted)
+
+	// Providers that omit a picture preserve the last saved version.
+	input.AccountAvatarURL = ""
+	unchanged, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	require.Equal(t, replacement.AccountAvatarURL, unchanged.AccountAvatarURL)
+}
+
+type avatarCacheStub struct {
+	url     string
+	err     error
+	deleted []string
+}
+
+func (c *avatarCacheStub) CacheAvatar(context.Context, string, string) (string, error) {
+	return c.url, c.err
+}
+func (c *avatarCacheStub) Delete(_ context.Context, url string) error {
+	c.deleted = append(c.deleted, url)
+	return nil
+}
+
+func TestNativeReconnectDoesNotClaimPublishingAccount(t *testing.T) {
+	ctx, db := t.Context(), createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	_, err := db.ExecContext(ctx, "INSERT INTO publishing_connections (id, workspace_id, backend, backend_user_id, backend_workspace_id) VALUES ('connection','ws','zernio','u','w')")
+	require.NoError(t, err)
+	bound := models.SocialAccount{
+		ID: "bound", WorkspaceID: "ws", Platform: "instagram", AccountID: "ig", Slug: "instagram-ada", IsActive: true,
+		PublishingBackend: models.PublishingBackendZernio, PublishingConnectionID: "connection", BackendAccountID: "destination", AccessTokenEnc: []byte{},
+	}
+	_, err = db.NewInsert().Model(&bound).Exec(ctx)
+	require.NoError(t, err)
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "instagram", AccountID: "ig", AccountUsername: "ada", Token: &platform.TokenResult{AccessToken: "native-token"}}
+	native, err := saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.NotEqual(t, bound.ID, native.ID)
+	require.NotEqual(t, bound.Slug, native.Slug)
+	require.Empty(t, native.PublishingConnectionID)
+	require.NotEmpty(t, native.OAuthGrantID)
+	again, err := saver.SaveAccountFromInput(ctx, input)
+	require.NoError(t, err)
+	require.Equal(t, native.ID, again.ID)
+}
+
+// A platform that refused the credential leaves the account marked until it is
+// connected again; without the reset the account would stay blocked and the
+// next break would notify nobody.
+func TestReconnectClearsARefusedCredential(t *testing.T) {
+	db := createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	input := SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "discord", AccountID: "hook", AccountUsername: "Launch bot", Token: &platform.TokenResult{AccessToken: "token"}}
+	account, err := saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).
+		Set("preflight_failure = ?", "reconnect_required").Where("id = ?", account.ID).Exec(t.Context())
+	require.NoError(t, err)
+
+	_, err = saver.SaveAccountFromInput(t.Context(), input)
+	require.NoError(t, err)
+
+	var stored models.SocialAccount
+	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", account.ID).Scan(t.Context()))
+	require.Empty(t, stored.PreflightFailure)
+	require.False(t, stored.PreflightSuccessAt.IsZero())
+}

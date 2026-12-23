@@ -1,0 +1,80 @@
+<script lang="ts">
+	import type { components } from '#lib/api/types.js';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { Button } from '@openpost/ui/components/button';
+	import { m } from '#lib/paraglide/messages.js';
+
+	type InstanceUser = components['schemas']['InstanceUserResponse'];
+
+	interface Props {
+		user: InstanceUser;
+		busy: boolean;
+		disabled?: boolean;
+		onImpersonate: (user: InstanceUser) => void;
+		onChangePlan: (user: InstanceUser) => void;
+		/** Present where the instance has a free plan whose limits can be raised. */
+		onAdjustAllowance?: (user: InstanceUser) => void;
+	}
+
+	let {
+		user,
+		busy,
+		disabled = false,
+		onImpersonate,
+		onChangePlan,
+		onAdjustAllowance
+	}: Props = $props();
+</script>
+
+<div class="flex flex-wrap items-center gap-1.5">
+	<Button
+		variant="outline"
+		size="sm"
+		onclick={() => onChangePlan(user)}
+		disabled={busy || disabled}
+		aria-label={m.settings_instance_change_plan_user({
+			user: user.display_name.trim() || user.email
+		})}
+	>
+		{#if busy}
+			<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
+		{:else}
+			<ThemeIcon role="billing" class="size-3.5" />
+		{/if}
+		{m.settings_instance_change_plan()}
+	</Button>
+	{#if onAdjustAllowance}
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={() => onAdjustAllowance(user)}
+			disabled={busy || disabled}
+			aria-label={m.settings_instance_adjust_allowance_user({
+				user: user.display_name.trim() || user.email
+			})}
+		>
+			<ThemeIcon role="add" class="size-3.5" />
+			{m.settings_instance_adjust_allowance()}
+		</Button>
+	{/if}
+	{#if user.is_admin}
+		<span class="text-xs text-muted-foreground">{m.common_not_available()}</span>
+	{:else}
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={() => onImpersonate(user)}
+			disabled={busy || disabled}
+			aria-label={m.settings_instance_impersonate_user({
+				user: user.display_name.trim() || user.email
+			})}
+		>
+			{#if busy}
+				<ProtectedIcon icon="loading" class="size-3.5 animate-spin motion-reduce:animate-none" />
+			{:else}
+				<ThemeIcon role="user" class="size-3.5" />
+			{/if}
+			{m.settings_instance_impersonate()}
+		</Button>
+	{/if}
+</div>

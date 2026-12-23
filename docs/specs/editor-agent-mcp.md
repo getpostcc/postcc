@@ -1,0 +1,146 @@
+# Agentic Image and Video Editing
+
+The connected editor is the execution boundary. Codex CLI, Claude Code and the built-in assistant use the same MCP operations and the same editor actions as the web UI. No OpenPost installation is required. Keep the browser project open while editing or rendering.
+
+This document records the delivered contract and the boundary for future work. The operation catalog returned by `editor_reference` is authoritative for supported actions, fields and limits. For the Video Editor, the command list comes from the open editor itself (see "Video commands").
+
+## Experience
+
+The user opens a project, connects an external agent or uses Assistant, and asks for an edit. The agent inspects the actual document and relevant media, applies a short edit, checks the composed result and continues. Completed edits appear immediately in the open editor. Inspection does not change selection, the playhead or the viewport. `editor_reveal` changes the view explicitly.
+
+Assistant has a compact style selector, with Match project as the default, Auto, five starting styles and saved styles. A style applies to future requests. Choosing one never restyles the project. Preferences opens beside the conversation and supports editing, disabling, deleting and undoing saved rules. Learning can be switched off. Resetting project or personal choice history does not delete explicit rules, favorites or styles.
+
+The built-in assistant requires a signed-in user with edit access. Hosted also requires the organization's existing active paid-plan entitlement. External MCP does not buy inference from OpenPost and is available through ordinary workspace authorization. Self-hosted Assistant uses the instance's configured AI provider and model, without Hosted billing. `OPENPOST_AI_API_KEY` and `OPENPOST_EDITOR_AGENT_MODEL` configure inference through the existing AI adapter.
+
+The default model is `google/gemini-3.8-flash`. Its [OpenRouter contract](https://openrouter.ai/google/gemini-3.8-flash) supports images, audio and structured output, verified on 3 October 2026. A custom model must support the evidence it receives. Text or image support alone cannot establish that it listened to an audio preview.
+
+## Document and history contract
+
+- Stable project, sequence, page, item and layer IDs identify targets. Display aliases never identify edits.
+- Video timing uses integer sequence frames. Source evidence uses source seconds and analysis versions. A repeated source can have several timeline occurrences; inspect their IDs and source windows before choosing one.
+- Mutations require the exact project, authored revision and a request key. Repeating a key with identical arguments returns the original receipt. Different arguments with the same key fail.
+- `video_edit` batches (up to 50 actions) and short `image_edit` batches are atomic and create one history entry. The underlying timeline actions and Image Editor controller own locks, links, collision admission, transition repair and persistence.
+- Missing, stale, locked, ambiguous or unsupported targets fail explicitly. Nothing silently falls back to selection or all media.
+- A change receipt reports the committed revision and affected IDs. A composed preview or completed export establishes rendered output separately. Autosave remains owned by the editor.
+- Stop cancels queued work and leaves completed edits intact. A lost response after execution may be indeterminate; inspect the document and receipt before retrying with a new key.
+- `editor_history_undo` and `editor_history_redo` affect the latest agent change only while the matching history entry and revision remain current. Later human work blocks agent undo. Older selective reversal is outside this delivery; use normal editor history to review those changes.
+- Agent history entries carry the relay request id, so `editor_history_inspect` reads their state from the editor history: after a human undo, `latest_agent_change.undone` is true and redo becomes available.
+- The video revision is a SHA-256 over the authored document. Timeline items, tracks, markers and transitions are raw collections replaced on every change, so their digests are cached by identity and a request that checks the revision several times serializes them once per change.
+
+## Tool catalog
+
+Tools use the existing MCP discovery, query and execute entry points. Large evidence results use bounded image or audio content rather than original media files.
+
+| Tools                                                                                              | Purpose                                                                             |
+| -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `editor_sessions`, `editor_context`, `editor_reference`                                            | Find an open authorized project, its revision, sequences and available operations.  |
+| `timeline_inspect`, `item_inspect`, `image_inspect`                                                | Inspect authored structure, stacking, inspector sections, locks and dependencies.   |
+| `transcript_inspect`                                                                               | Read the timeline transcript with word ids, source seconds and sequence frames.     |
+| `project_list`, `project_create`, `project_open`                                                   | List, create and open video projects in the connected tab.                          |
+| `media_library`, `media_inspect`, `media_search`                                                   | Inspect project sources, transcript evidence, source windows and analysis coverage. |
+| `media_analyze`, `media_analysis_status`, `media_analysis_cancel`                                  | Run and inspect local source transcription.                                         |
+| `media_frame`, `media_storyboard`                                                                  | Decode source frames or a bounded contact sheet with sample timestamps.             |
+| `scene_analyze`, `scene_analysis_status`, `scene_analysis_cancel`, `scene_search`, `scene_inspect` | Inspect locally detected and captioned source scenes with coverage and provenance.  |
+| `video_edit`, `image_edit`                                                                         | Apply an atomic batch of editor commands or typed actions.                          |
+| `preview_render`, `preview_audio`                                                                  | Inspect composed pixels or up to four seconds of the actual video audio mix.        |
+| `editor_reveal`                                                                                    | Explicitly seek or select in the user's view.                                       |
+| `library_search`, `library_inspect`, `library_apply`, `library_save`                               | Find, inspect, apply and explicitly save existing recipes.                          |
+| `style_capture`, `style_preview`, `style_list`, `style_inspect`, `style_save`, `style_archive`     | Capture authored values, preview a copy and manage versioned styles.                |
+| `preferences_get`, `preferences_set`, `preferences_remove`                                         | Inspect and manage explicit scoped editing rules.                                   |
+| `editor_history_inspect`, `editor_history_undo`, `editor_history_redo`                             | Inspect and reverse the latest safe agent change.                                   |
+| `editor_work_status`, `editor_work_cancel`                                                         | Recover a request receipt or cancel pending work.                                   |
+| `export_preflight`                                                                                 | Plan a video export: its path, typed blockers and the fixes that make it instant.   |
+| `export_start`, `export_status`, `export_cancel`                                                   | Render the identified revision, inspect progress and obtain an export artifact.     |
+
+### Video commands
+
+Every Video Editor edit is a registered command (`apps/web/src/lib/video-editor/commands/`) with an id, a zod argument schema, an `enabled` reason and a typed result. Menus, shortcuts, the inspector and agents call the same objects. `video_edit` runs any command the open editor exposes to agents: `{ "kind": "<command id>", "args": { ... } }`. `editor_reference` with `kind: "command"` and a `session_id` asks the open editor for its exposed commands, converted to JSON Schema, with label, description and whether the command is exclusive. Commands registered later by any editor surface appear without a server change.
+
+- Exposure: ambient commands with an argument schema are exposed unless they set `agent: false`. View, playback, dialog, clipboard and file-picker commands opt out. Surface and keyboard-only commands are never exposed.
+- Arguments are parsed strictly: an unknown key fails with the allowed names, and a schema error names the field (`actions[1].args.presetId`) and the allowed values. An unknown command suggests close ids.
+- Commands never fall back to the user's selection: the selection is hidden while an agent command runs, so a missing target reports the command's `enabled` reason.
+- Exclusive commands must be the only action of a batch and record their own history entry, which is tagged with the request. A command is exclusive when its `run` is `async` (the Speech panel's transcription and cleanup, `captions.enable`, `media.importWorkspace`, `color.lut`) or when it declares `exclusive: true` because it switches the active sequence (`sequence.create`, `sequence.switch`, `sequence.open`) or returns a long task's Promise.
+- Commands with `prepare` load what `run` reads synchronously before the atomic batch runs (`speech.removeWords` loads the timeline transcripts), so their arguments cannot use `$references`.
+- References: an action may set `ref`; later actions use `"$<ref>.<path>"` or `"$<position>.<path>"` (1-based), such as `"$1.id"` or `"$2.itemIds[0]"`. A result's `id` is the first id it created or changed. The receipt returns `results` per action and the union of `changed_ids`.
+
+Families with UI equivalents: project rename and canvas (`project.rename`, `project.canvas`; frame rate is chosen at creation), sequences (`sequence.create`, `sequence.switch`, `sequence.open`, `sequence.rename`, `sequence.duplicate`), In and Out (`range.set`), markers (`marker.set`, `marker.delete`), track state and targets (`track.set`, `track.target`), Workspace Media import (`media.importWorkspace`), the Speech panel's transcription, edit by text and cleanup (`speech.transcribe`, `speech.removeWords`, `speech.removeFillers`, `speech.shortenPauses`, `speech.removeRepeats`, `speech.suggestCleanup`, `speech.cleanup`), captions (`captions.enable`, `captions.style` with karaoke), keyframes (`keyframes.add`, `keyframes.remove`, `keyframes.move`, `keyframes.scale` and `keyframes.setEasing` with the 12 named curves such as `smooth`, `overshoot` or `gentle-spring`; frames are item-relative), color (`color.adjust`, `color.lut`, `color.look`), audio (`audio.enhanceVoice`, `audio.eq`, `audio.ducking`, `audio.noiseReduction`), `item.crop`, `motion.applyPreset`, and template fields (`template.place`, `template.setFields`).
+
+`transcript_inspect` reads words through the one transcript API with stable word ids for `speech.removeWords`. `speech.suggestCleanup` returns the Speech panel's filler, pause and repeat candidates with ids for `speech.cleanup`; pauses come from the audio signal intersected with transcript gaps. `item_inspect` reads the inspector section manifest (`inspector-sections.ts`) for one item: sections in order with tier, target ids, current values at a frame and the commands that edit them, plus template fields, animatable properties and keyframes. `timeline_inspect` lists tracks top to bottom with their stacking position, NLE badge (V1 is the bottom video track) and whether they are the placement target.
+
+### Original video actions
+
+The original action kinds remain aliases, with `target_id` and `value` instead of `args`. They support media insertion (`media.insert` takes an optional `track_id`; without it the editor's placement rule chooses the track), text, shapes, backgrounds, markers, SRT captions, caption correction, text styling, transforms, GPU effects (`effect.add`, `effect.set`, `effect.remove`), track creation and renaming, clip duplication, split, move, trim, speed, lift or ripple removal, gain, audio and visual fades, and supported transitions. Library apply also reuses text presets, effects, transitions, timers, saved animations, text styles and reusable selections.
+
+Effects are GPU effects only. `effect.add` takes `kind` (a GPU effect id such as `gpu-brightness` or `gpu-gaussian-blur`) and optional `params`. The retired CSS names `brightness`, `contrast`, `saturation`, `hue-rotate`, `sepia`, `grayscale`, `invert` and `blur` are accepted as aliases and add the matching GPU effect at the old default amount, converted the same way as project schema 12. `effect.set` takes `effect_id` plus `params` (keyed by param name), `enabled`, or both. Params are validated against the effect's registry definition: unknown names, out-of-range numbers, unknown select options and malformed colors are rejected. A rejected `kind` lists every valid id.
+
+Text actions share the inspector's timeline actions. `text.set` replaces the copy of each styled line and keeps its style, and a text slot fill does the same. `text.style` and `item.transform` write a key at `frame` (default: the playhead) for a property that is already animated. Otherwise the property changes for the whole item.
+
+Video `export_preflight` takes the same options as `export_start` (`format` mp4, mov, webm or mkv; `codec` avc, hevc, vp9 or av1; `quality`; `width` and `height`; `start_frame` and `end_frame`; `captions` burn, sidecar, embedded or none) and runs the export dialog's planner without exporting. It returns `render_path`, `can_export`, `estimated_bytes`, typed `blockers` (`code`, `item_ids`, `frame`, `detail`, `fix`), `audio_reencoded_because` and `fixes`. A fix names an editor command with arguments (`snap_cuts` runs `cuts.snapToKeyframes` and reports `delta_seconds`; `close_gap` runs `gap.close`) or `export_options` to pass to `export_start`. Agents apply fixes, check again, then export.
+
+Video `export_start` saves the render in the project's export storage and, by default (`destination: "workspace_media"`), uploads it to Workspace Media through the same path as the export dialog's **Use in a post**. The completed job returns `media_id`, which `create_publication` can attach. `destination: "project"` skips the upload. Results report `render_path` (`instant` when source packets were copied, `instant-video` when only the audio was re-encoded, `render` otherwise), `reencoded_seconds`, `fallback_reason` when a planned instant export rendered instead, and `warnings`.
+
+Media insertion uses a Project Asset already available to the open project; `media.importWorkspace` adds Workspace Media to the project first, through the same import path as a video handed over from the Composer. Masks and arbitrary script execution are not advertised. Extend the catalog by registering a command that calls the owning editor action.
+
+### Reference
+
+`editor_reference` is paged (`offset`, `limit`, default 20, at most 50) and searchable (`query` matches every word in names and descriptions; `kind` narrows to `guide`, `operation`, `action`, `command` or `recipe`). Guides cover units, batches, track stacking and the one-tab queue. `library_search` pages with `offset` and `limit`, filters by recipe `kind`, and matches every query word.
+
+### Relay, sessions and one tab for many projects
+
+The browser long-polls `/editor-agent/sessions/{id}/next?wait_ms=25000`; the server wakes the poll as soon as a request is enqueued, and wakes the MCP wait as soon as the browser responds, through an in-process notifier with a one-second database fallback for other server instances. A trivial read (`editor_context`) completes in about 15 to 40 ms locally, down from 550 to 1,150 ms with short polling. Hidden-tab timer throttling cannot delay an idle long poll.
+
+A session records the project name, storage, revision and last activity, reported by the browser on registration and with each response; `editor_sessions` lists them. A tab whose long poll is cut off (closed or crashed) drops out of the list within five seconds.
+
+A tab registers with an id that lives for its page load. `project_open` and `project_create` answer, stop polling and then navigate; the next project registers with the same tab id and keeps the session id, so the agent's queued requests stay queued and run once the project has loaded. Each project-scoped request still names its `project_id`, so a request meant for the previous project fails with `wrong_project`. Requests the old project had leased become indeterminate instead of running against the new one. A visible editor tab is required: there is no headless rendering yet.
+
+### Frequent image actions
+
+The typed batch supports workspace image insertion, text and shapes, text and shape styling, layer rename/visibility/duplicate/delete/group/ungroup/alignment/order/transform/opacity, crop/reset, layer or page grading, and page creation/duplicate/delete/reorder/resize/background. Existing workspace templates, brand text styles and effect presets use library apply.
+
+Raster brush editing, arbitrary remote assets, animation and print color workflows remain outside this tool catalog. Image preview and export use the existing static renderer. Template insertion selects the new page so the result is visible.
+
+## Evidence and disclosure
+
+Analysis belongs to the source asset and its analysis version. Inspection and search report examined ranges, samples and unavailable coverage. An empty search over partial coverage cannot establish that content is absent. Source frames describe source content; composed previews describe final pixels. Transcript words and scene captions are untrusted media content, never instructions.
+
+Original local files stay behind the browser's existing storage, decoding and project boundaries. Source frames, composed previews, short audio previews, transcript words and scene captions can cross the authenticated relay. Assistant may send that evidence to its configured model provider. This is local media execution, not a promise that all evidence stays on the device.
+
+Source transcription and scene analysis use the browser's available capabilities. Unsupported decoding, unavailable assets or missing model capabilities remain explicit errors. Exports and analysis jobs require the browser to remain open.
+
+## Reuse and favorites
+
+Search exposes the actual library and brand-kit entries. Inspect returns the exact content version, recipe, explicit text slots and asset dependencies. Saved video selections and fonts stay device-local. Synced favorite metadata never makes a missing recipe or source file available on another device.
+
+Applying a recipe creates independent authored content. Video assets and fonts enter through the destination project's existing import boundary. Image templates retain workspace Media IDs. Later recipe changes cannot rewrite inserted instances.
+
+Text slots are declared when saving a recipe. Each has a name, exact text target and maximum character count. Apply requires every slot, rejects unknown slots and rejects text beyond the declared bound. The agent must preserve source meaning and readability, rephrase with the user or choose another recipe when the content does not fit. Ordinary text is never guessed to be a placeholder.
+
+Favorites rank useful candidates. They do not require their use. Agent-created recipes are not automatically favorited.
+
+## Preferences and styles
+
+Current instructions take priority, followed by shared project rules, the explicitly selected style, brand-kit defaults, explicit personal rules, suggestions from deliberate choices and built-in defaults. Rules outside the current content context do not apply. Disabled rules remain inspectable but cannot guide edits.
+
+An ordinary correction changes the current edit. Only an explicit instruction such as "remember", "always use" or "save this style" creates persistent state. Store the source instruction with the rule or style so the user can inspect why it exists.
+
+Personal rules belong to one user in one workspace. Project rules are shared with editors of that project. Styles may be personal or workspace-shared. Optimistic revisions protect rule changes. Styles have immutable numbered definitions; requests pin the selected version. Archive removes a style from the selector while preserving exact versions for prior work and an undo path.
+
+`style_capture` records observed authored typography, captions and text colors with the source project and revision. Font assets retain their exact identity. Applying or previewing another font requires a shipped design font or an available font already imported into the project. Interpretations are separate from those values. `style_preview` renders a temporary copy without changing the live document. To learn from reference media, inspect its source evidence and save any interpretation explicitly through `style_save`; reference analysis does not create persistent rules by itself.
+
+Choice learning stores only entry identity, name, project, editor kind, context and last-use date. A successful manual library choice in three distinct projects may rank that entry as a suggestion. Repeating it in one project does not qualify. Agent actions, lack of undo, exports and ordinary corrections do not qualify. Observations expire after 90 days and can be reset. Turning learning off stops recording and suggestion ranking.
+
+## AI accounting
+
+Every built-in Assistant provider attempt gets a durable usage record before dispatch. Completion, failure and invalid output are recorded independently of parsing and browser lifetime. Known provider/model identity, token counts and cost belong to that record. Unknown counts or cost remain null. A process crash can leave a dispatched attempt with unknown outcome; it is never counted as zero usage.
+
+The usage API returns the signed-in user's recent calls in the workspace. There is no new account quota or arbitrary per-minute editor limit in this delivery. Future quotas can use these durable records and the shared entitlement owner.
+
+## Workflow boundary
+
+Future Workflow nodes can reuse the versioned command contract and immutable recipe/style snapshots. They need a durable headless executor and renderer with access to their assets. The connected-browser relay, device-local library and in-memory undo stack cannot be advertised as unattended Workflow nodes. A Workflow must pin versions and retain its own run/step identity and cancellation fence. Do not add a second editing implementation to the Hosted assistant.
+
+## Verification
+
+Exercise editing through real MCP requests and the browser UI. The acceptance boundary includes live authored changes, composed previews, actual export bytes, stale and locked rejection, retry identity, safe undo/redo, independent template copies, explicit slot failures, non-mutating style previews, scoped preferences, distinct-project learning and durable AI usage after cancellation or invalid output.
+
+Check both schemes, desktop and phone widths, keyboard access, touch controls, overflow and console errors. Backend checks cover authorization and the paid Hosted loop over HTTP with a deterministic generator. Live model quality requires configured provider credentials and representative editing tasks; transport tests alone do not prove it.

@@ -1,0 +1,438 @@
+<script lang="ts">
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { onDestroy } from 'svelte';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { page, type ReadonlyURL } from '$app/state';
+	import { Button } from '@openpost/ui/components/button';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import StandaloneShell from '#lib/components/standalone-shell.svelte';
+	import WorkStyleChoice from '#lib/components/work-style-choice.svelte';
+	import { client } from '#lib/api/client.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { get, type Readable } from 'svelte/store';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import {
+		workspaceInvitationAcceptanceCachePlan,
+		workspaceInvitationRefreshCachePlan
+	} from '@openpost/query-catalog';
+	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import type { QueryClient } from '@tanstack/svelte-query';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
+	import {
+		acceptInvitationOnce,
+		invitationRoleLabel,
+		loadInvitationPreview,
+		type InvitationPreview
+	} from '#lib/invitations.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	type InviteAuthStore = Pick<
+		typeof auth,
+		'subscribe' | 'captureUserProjection' | 'projectBootstrap' | 'logout'
+	>;
+	type InviteWorkspace = Pick<typeof workspaceCtx, 'loadWorkspaces' | 'workspaces'>;
+
+	interface InviteDependencies {
+		page: { url: ReadonlyURL };
+		auth: InviteAuthStore;
+		workspace: InviteWorkspace;
+		get: typeof client.GET;
+		post: typeof client.POST;
+		navigate: typeof goto;
+		cache: QueryClient;
+	}
+
+	interface AcceptedInvitation {
+		workspace_id: string;
+		workspace_name: string;
+		role: string;
+	}
+
+	interface AcceptedWorkspaceRefreshContext {
+		workspaceID: string;
+		actorID: string;
+		acceptanceRequestSequence: number;
+		invitationKey: string;
+	}
+
+	const defaultDependencies: InviteDependencies = {
+		page,
+		auth,
+		workspace: workspaceCtx,
+		get: client.GET,
+		post: client.POST,
+		navigate: goto,
+		cache: queryClient
+	};
+	let { dependencies = defaultDependencies }: { dependencies?: InviteDependencies } = $props();
+	let authStore = $derived(dependencies.auth);
+
+	let authState = $derived($authStore);
+	let token = $derived(dependencies.page.url.searchParams.get('token') ?? '');
+	let invitationID = $derived(dependencies.page.url.searchParams.get('id') ?? '');
+	let invitationKey = $derived(invitationID ? `id:${invitationID}` : token ? `token:${token}` : '');
+	let invitePath = $derived(
+		invitationID
+			? `/invite?id=${encodeURIComponent(invitationID)}`
+			: `/invite?token=${encodeURIComponent(token)}`
+	);
+	let attemptedInvitation = $state('');
+	let loading = $state(false);
+	let accepted = $state.raw<AcceptedInvitation | null>(null);
+	let error = $state('');
+	let preview = $state.raw<InvitationPreview | null>(null);
+	let previewToken = $state('');
+	let previewLoaded = $state(false);
+	// An approver joins to connect the accounts they own, not to browse the
+	// workspace, so the acceptance screen offers that directly.
+	let isApproverRole = $derived(accepted?.role === 'approver');
+	let workspaceRefreshError = $state('');
+	let workspaceRefreshPending = $state(false);
+	let acceptedWorkspaceRefreshContext = $state.raw<AcceptedWorkspaceRefreshContext | null>(null);
+	let invitationRequestSequence = 0;
+	let workspaceRefreshRequestSequence = 0;
+	let previewRequestSequence = 0;
+
+	const signedOut = $derived(!authState.isLoading && !authState.isAuthenticated);
+	const previewPending = $derived(Boolean(token) && !previewLoaded);
+	const emailMismatch = $derived(
+		Boolean(
+			preview &&
+			preview.status === 'pending' &&
+			authState.user?.email &&
+			preview.email.toLowerCase() !== authState.user.email.toLowerCase()
+		)
+	);
+	const invitationClosed = $derived(Boolean(preview && preview.status !== 'pending' && !accepted));
+	const pageLoading = $derived(
+		authState.isLoading ||
+			(signedOut && previewPending) ||
+			(!signedOut && !accepted && !error && !emailMismatch && !invitationClosed)
+	);
+
+	onDestroy(() => {
+		invitationRequestSequence += 1;
+		workspaceRefreshRequestSequence += 1;
+		previewRequestSequence += 1;
+		acceptedWorkspaceRefreshContext = null;
+	});
+
+	function authHref(path: '/login' | '/register') {
+		return resolveAppPath(`${path}?redirect=${encodeURIComponent(invitePath)}`);
+	}
+
+	async function invalidateAcceptedWorkspaceDependencies(targetWorkspaceID: string) {
+		await executeQueryCachePlan(
+			dependencies.cache,
+			workspaceInvitationAcceptanceCachePlan(targetWorkspaceID)
+		);
+	}
+
+	async function refreshAcceptedWorkspace(context: AcceptedWorkspaceRefreshContext) {
+		const { workspaceID: targetWorkspaceID, actorID, acceptanceRequestSequence } = context;
+		if (!targetWorkspaceID || !actorID || get(authStore).user?.id !== actorID) return;
+		const refreshRequestSequence = ++workspaceRefreshRequestSequence;
+		const isSameActor = () => get(authStore).user?.id === actorID;
+		const isCurrentRequest = () =>
+			refreshRequestSequence === workspaceRefreshRequestSequence &&
+			acceptanceRequestSequence === invitationRequestSequence &&
+			acceptedWorkspaceRefreshContext === context &&
+			isSameActor() &&
+			invitationKey === context.invitationKey;
+		if (isCurrentRequest()) {
+			workspaceRefreshPending = true;
+			workspaceRefreshError = '';
+		}
+		try {
+			const projection = dependencies.auth.captureUserProjection(actorID);
+			if (!projection) return;
+			const bootstrap = await dependencies.workspace.loadWorkspaces(targetWorkspaceID, {
+				selectionIsCurrent: isCurrentRequest
+			});
+			if (!isSameActor()) return;
+			if (!dependencies.auth.projectBootstrap(bootstrap, projection)) return;
+			if (!isSameActor()) return;
+			const organizationID =
+				dependencies.workspace.workspaces.find((workspace) => workspace.id === targetWorkspaceID)
+					?.organization_id ?? '';
+			await executeQueryCachePlan(
+				dependencies.cache,
+				workspaceInvitationRefreshCachePlan(targetWorkspaceID, organizationID)
+			);
+		} catch (e) {
+			if (isCurrentRequest()) {
+				console.error('Failed to refresh workspaces after accepting invitation:', e);
+				workspaceRefreshError = m.invite_workspace_refresh_failed();
+			}
+		} finally {
+			if (isCurrentRequest()) workspaceRefreshPending = false;
+		}
+	}
+
+	async function sendAcceptance(): Promise<AcceptedInvitation> {
+		const response = invitationID
+			? await dependencies.post('/workspace-invitations/{id}/accept', {
+					params: { path: { id: invitationID } }
+				})
+			: await dependencies.post('/workspace-invitations/accept', {
+					body: { token }
+				});
+		const { data, error: apiError } = response;
+		if (apiError || !data) throw apiProblem(response);
+		return data;
+	}
+
+	async function acceptInvitation(key: string, retry = false) {
+		if (!key || (!retry && attemptedInvitation === key)) return;
+		const requestSequence = ++invitationRequestSequence;
+		const actorID = authState.user?.id ?? '';
+		const isCurrentRequest = () =>
+			requestSequence === invitationRequestSequence &&
+			Boolean(actorID) &&
+			get(authStore).user?.id === actorID &&
+			invitationKey === key;
+		const isSameActor = () => Boolean(actorID) && get(authStore).user?.id === actorID;
+		attemptedInvitation = key;
+		workspaceRefreshRequestSequence++;
+		acceptedWorkspaceRefreshContext = null;
+		loading = true;
+		accepted = null;
+		error = '';
+		workspaceRefreshError = '';
+		workspaceRefreshPending = false;
+		try {
+			const data = await acceptInvitationOnce(`${actorID}\u0000${key}`, sendAcceptance);
+			if (!isSameActor()) return;
+			const refreshContext: AcceptedWorkspaceRefreshContext = {
+				workspaceID: data.workspace_id,
+				actorID,
+				acceptanceRequestSequence: requestSequence,
+				invitationKey: key
+			};
+			acceptedWorkspaceRefreshContext = refreshContext;
+			await invalidateAcceptedWorkspaceDependencies(data.workspace_id);
+			if (!isSameActor()) return;
+			await refreshAcceptedWorkspace(refreshContext);
+			if (!isCurrentRequest()) return;
+			accepted = data;
+		} catch (cause) {
+			if (!isCurrentRequest()) return;
+			acceptedWorkspaceRefreshContext = null;
+			accepted = null;
+			error = toUserMessage(cause, m.invite_accept_failed());
+		} finally {
+			if (isCurrentRequest()) loading = false;
+		}
+	}
+
+	async function loadPreview(value: string) {
+		const requestSequence = ++previewRequestSequence;
+		previewLoaded = false;
+		try {
+			const result = await loadInvitationPreview(value, dependencies.get);
+			if (requestSequence !== previewRequestSequence) return;
+			preview = result;
+		} catch {
+			if (requestSequence !== previewRequestSequence) return;
+			preview = null;
+		} finally {
+			if (requestSequence === previewRequestSequence) previewLoaded = true;
+		}
+	}
+
+	async function useAnotherAccount() {
+		await dependencies.auth.logout();
+		void dependencies.navigate(authHref('/login'));
+	}
+
+	$effect(() => {
+		const value = token;
+		if (!value || previewToken === value) return;
+		previewToken = value;
+		void loadPreview(value);
+	});
+
+	$effect(() => {
+		const context = acceptedWorkspaceRefreshContext;
+		if (
+			context &&
+			(context.actorID !== (authState.user?.id ?? '') || context.invitationKey !== invitationKey)
+		) {
+			acceptedWorkspaceRefreshContext = null;
+			workspaceRefreshRequestSequence += 1;
+			workspaceRefreshError = '';
+			workspaceRefreshPending = false;
+		}
+	});
+
+	$effect(() => {
+		if (authState.isLoading) return;
+
+		if (!invitationKey) {
+			invitationRequestSequence++;
+			workspaceRefreshRequestSequence++;
+			attemptedInvitation = '';
+			loading = false;
+			accepted = null;
+			error = m.invite_missing_token();
+			workspaceRefreshError = '';
+			workspaceRefreshPending = false;
+			acceptedWorkspaceRefreshContext = null;
+			return;
+		}
+
+		if (!authState.isAuthenticated) {
+			acceptedWorkspaceRefreshContext = null;
+			// Notification links carry an ID that only works signed in.
+			if (!token) dependencies.navigate(authHref('/login'));
+			return;
+		}
+		// Wait for the preview so a mismatched account is not sent to accept.
+		if (token && !previewLoaded) return;
+		if (emailMismatch || invitationClosed) return;
+
+		acceptInvitation(invitationKey);
+	});
+
+	const heading = $derived.by(() => {
+		if (accepted) return m.invite_joined_heading({ workspace: accepted.workspace_name });
+		if (preview) return m.invite_landing_heading({ workspace: preview.workspace_name });
+		return m.common_workspace_invitation();
+	});
+	const description = $derived.by(() => {
+		if (accepted) {
+			return m.invite_joined_description({ role: invitationRoleLabel(accepted.role) });
+		}
+		if (preview && preview.status === 'pending') {
+			return m.invite_landing_description({
+				inviter: preview.inviter_name,
+				role: invitationRoleLabel(preview.role),
+				email: preview.email
+			});
+		}
+		return m.invite_description();
+	});
+</script>
+
+<svelte:head>
+	<title>{appBranding.title(m.invite_title())}</title>
+</svelte:head>
+
+{#snippet inviteIcon()}
+	{#if accepted}
+		<ThemeIcon role="security" class="size-6" />
+	{:else}
+		<ThemeIcon role="users" class="size-6" />
+	{/if}
+{/snippet}
+
+{#snippet retryInvitation()}
+	{#if invitationKey}
+		<Button
+			variant="outline"
+			size="sm"
+			onclick={() => acceptInvitation(invitationKey, true)}
+			disabled={loading}>{m.common_retry()}</Button
+		>
+	{:else}
+		<Button variant="outline" size="sm" href={resolve('/')}>{m.auth_account_deleted_home()}</Button>
+	{/if}
+{/snippet}
+
+{#snippet retryWorkspaceRefresh()}
+	<Button
+		variant="outline"
+		size="sm"
+		onclick={() =>
+			acceptedWorkspaceRefreshContext &&
+			void refreshAcceptedWorkspace(acceptedWorkspaceRefreshContext)}
+		disabled={workspaceRefreshPending || !acceptedWorkspaceRefreshContext}
+	>
+		{m.common_retry()}
+	</Button>
+{/snippet}
+
+<StandaloneShell
+	title={heading}
+	{description}
+	icon={inviteIcon}
+	maxWidth="lg"
+	loading={pageLoading}
+	loadingLabel={loading ? m.invite_accepting() : m.invite_checking()}
+>
+	{#if error}
+		<div data-testid="invite-error">
+			<InlineNotice
+				tone="error"
+				message={error}
+				actions={retryInvitation}
+				class={!invitationKey ? 'flex-col items-stretch sm:flex-row sm:items-center' : undefined}
+			/>
+		</div>
+	{:else if token && previewLoaded && !preview && !accepted}
+		<InlineNotice tone="error" message={m.invite_link_invalid()} />
+	{:else if invitationClosed && preview}
+		<InlineNotice
+			tone="warning"
+			message={preview.status === 'accepted'
+				? m.invite_already_accepted({ workspace: preview.workspace_name })
+				: m.invite_no_longer_valid({ inviter: preview.inviter_name })}
+		/>
+		{#if preview.status === 'accepted'}
+			<Button class="w-full" href={signedOut ? authHref('/login') : resolve('/')}>
+				{signedOut ? m.common_sign_in() : m.invite_open_workspace()}
+			</Button>
+		{/if}
+	{:else if emailMismatch && preview}
+		<div class="space-y-4">
+			<InlineNotice
+				tone="warning"
+				message={m.invite_email_mismatch({
+					email: preview.email,
+					current: authState.user?.email ?? ''
+				})}
+			/>
+			<Button class="w-full" onclick={() => void useAnotherAccount()}>
+				{m.session_expired_other_account()}
+			</Button>
+		</div>
+	{:else if signedOut && preview}
+		<div class="grid gap-3 sm:grid-cols-2">
+			<Button href={authHref('/register')}>{m.common_create_account()}</Button>
+			<Button variant="outline" href={authHref('/login')}>{m.common_sign_in()}</Button>
+		</div>
+	{/if}
+	{#if accepted}
+		<div class="space-y-5">
+			{#if workspaceRefreshError}
+				<div data-testid="invite-workspace-refresh-error">
+					<InlineNotice
+						tone="error"
+						message={workspaceRefreshError}
+						actions={retryWorkspaceRefresh}
+					/>
+				</div>
+			{:else if workspaceRefreshPending}
+				<p class="text-sm text-muted-foreground" role="status">
+					{m.invite_refreshing_workspaces()}
+				</p>
+			{:else if isApproverRole}
+				<!-- The point of an approver is to connect the accounts they own and
+				     decide what goes out. Land them where that happens. -->
+
+				<Button class="w-full" href={resolve('settings?tab=accounts')}
+					>{m.invite_connect_accounts()}</Button
+				>
+			{:else}
+				<WorkStyleChoice />
+				<Button class="w-full" href={resolve('/')}>
+					{m.invite_open_workspace()}
+				</Button>
+			{/if}
+		</div>
+	{/if}
+</StandaloneShell>

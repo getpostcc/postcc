@@ -1,0 +1,23 @@
+services:
+  openpost:
+    image: ghcr.io/getopenpost/openpost:latest
+    container_name: openpost
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+    env_file:
+      - .env
+
+    ports:
+      - "8080:8080"
+
+    volumes:
+      - openpost_data:/data
+
+    environment:
+      # These can be overridden by .env file
+      - OPENPOST_PORT=8080
+      - OPENPOST_MEDIA_PATH=/data/media
+
+volumes:
+  openpost_data:

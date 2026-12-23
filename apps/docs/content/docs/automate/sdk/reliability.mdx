@@ -1,0 +1,94 @@
+---
+title: Handle SDK jobs, conflicts, and errors
+description: Use jobs, revisions, and typed errors so a rerun never posts twice.
+icon: ShieldCheck
+---
+
+<BeforeYouStart>
+
+- A configured client, as in [TypeScript SDK](/automate/sdk)
+- Somewhere to store a post ID and job ID, such as your job's output
+
+</BeforeYouStart>
+
+Publishing runs in background jobs. Store the returned post ID and `job_id`, so a later process can pick up the check without creating the post again.
+
+```ts
+const action = await openpost.posts.publishNow(post.id, post.revision);
+if (action.job_id) {
+  const job = await openpost.jobs.wait(action.job_id);
+  console.log(job.status);
+}
+```
+
+`jobs.wait()` throws `operation_failed` when the job fails. It never reruns the action that created the job.
+
+## Handle typed errors
+
+```ts
+import { OpenPostError } from "@getopenpost/sdk";
+
+try {
+  await openpost.posts.schedule(id, revision);
+} catch (error) {
+  if (error instanceof OpenPostError && error.code === "conflict") {
+    const current = await openpost.posts.get(id);
+    console.log(current.revision);
+    // Compare the current post with your change before you retry.
+  }
+
+  if (error instanceof OpenPostError && error.code === "rate_limited") {
+    console.log("Wait before retrying:", error.retryAfterMs);
+  }
+  throw error;
+}
+```
+
+| Code               | Action                                                        |
+| ------------------ | ------------------------------------------------------------- |
+| `missing_config`   | Set the token, workspace, or instance                         |
+| `unauthorized`     | Replace an invalid, expired, or revoked token                 |
+| `forbidden`        | Check token scope, workspace binding, plan, and account state |
+| `conflict`         | Read the post again and reconcile its revision                |
+| `validation`       | Fix the request or the network's validation issues            |
+| `rate_limited`     | Wait for `retryAfterMs`                                       |
+| `operation_failed` | Read the job and the post's events                            |
+
+Every error also carries a `disposition`: `never`, `after-delay`, `after-reconnect`, or `reconcile-first`. `reconcile-first` means the request may have run, so read the saved post before you try again.
+
+<Callout type="warning" title="Retries can double-post">
+  The SDK retries one failed `GET` after a `429` or server error, and never retries a write. Replay
+  a write only after you read the saved post and see that the change is missing.
+</Callout>
+
+## Read the outcome per account
+
+A finished job does not mean every network published. `summarizePost(post)` returns `complete`, `partial`, or `pending`, with one outcome per account. An outcome of `unknown` needs a read of the post or the network before any retry.
+
+```ts
+import { summarizePost } from "@getopenpost/sdk";
+
+const summary = summarizePost(await openpost.posts.get(id));
+console.log(summary.status, summary.failed, summary.unknown);
+```
+
+<WhatsNext>
+  <Card
+    href="/automate/sdk/resources"
+    icon="ListTree"
+    title="SDK resources"
+    description="Every method and type."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="FileCode"
+    title="HTTP retries and jobs"
+    description="The rules behind the SDK."
+  />
+  <Card
+    href="/guides/troubleshooting"
+    icon="LifeBuoy"
+    title="Troubleshooting"
+    description="Fix a post that did not publish."
+  />
+</WhatsNext>

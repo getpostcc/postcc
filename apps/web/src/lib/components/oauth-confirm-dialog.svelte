@@ -1,0 +1,180 @@
+<script lang="ts">
+	import * as Dialog from '@openpost/ui/components/dialog';
+	import { Button } from '@openpost/ui/components/button';
+	import type { ProviderInfo } from '#lib/api/client.ts';
+	import { providerHasNativeConnection, providerReadiness } from './account-presentation';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import PlatformIcon from './platform-icon.svelte';
+	import ZernioMark from './zernio-mark.svelte';
+
+	interface Props {
+		open?: boolean;
+		provider: ProviderInfo | null;
+		title: string;
+		description?: string | null;
+		onConfirm: (connectionMode?: 'oauth' | 'instagram_login') => void;
+		onZernio: (method?: 'facebook_login') => void;
+		onRetry: () => void;
+		canConfigure: boolean;
+	}
+
+	let {
+		open = $bindable(false),
+		provider,
+		title,
+		description,
+		onConfirm,
+		onZernio,
+		onRetry,
+		canConfigure
+	}: Props = $props();
+	let instagram = $derived(provider?.platform === 'instagram');
+	const zernio = $derived(provider?.zernio_available);
+	const native = $derived(provider && providerHasNativeConnection(provider));
+	let instagramModes = $derived(provider?.configured_connection_modes ?? ['oauth']);
+</script>
+
+<Dialog.Root bind:open>
+	<Dialog.Content class="sm:max-w-md">
+		<Dialog.Header>
+			<Dialog.Title>
+				{m.accounts_oauth_confirm_title({
+					platform: provider ? title : m.accounts_callback_social_account()
+				})}
+			</Dialog.Title>
+			<Dialog.Description>
+				{#if instagram && native}
+					{m.accounts_instagram_professional_required()}
+				{:else if instagram}
+					{m.accounts_instagram_choose_method()}
+				{:else if zernio && native}
+					{m.accounts_choose_connection_method()}
+				{:else if zernio}
+					{m.accounts_zernio_connect_description({ platform: title })}
+				{:else}
+					{m.accounts_oauth_confirm_description()}
+				{/if}
+			</Dialog.Description>
+		</Dialog.Header>
+		{#if instagram || zernio}
+			<div class="grid min-w-0 gap-2">
+				{#if native && instagram}
+					{#each ['instagram_login', 'oauth'] as const as mode (mode)}
+						{@const direct = mode === 'instagram_login'}
+						{@const available = instagramModes.includes(mode)}
+						<Button
+							multiline
+							variant={direct ? 'default' : 'outline'}
+							class="min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start"
+							disabled={!available}
+							onclick={() => onConfirm(mode)}
+						>
+							<PlatformIcon platform={direct ? 'instagram' : 'facebook'} class="mt-0.5 size-4" />
+							<span class="min-w-0 flex-1 space-y-0.5">
+								<span class="block font-medium">
+									{direct ? m.accounts_instagram_direct() : m.accounts_instagram_facebook()}
+								</span>
+								<span class="block text-xs font-normal">
+									{direct
+										? m.accounts_instagram_direct_description()
+										: m.accounts_instagram_facebook_description()}
+								</span>
+								{#if !available}
+									<span class="block text-xs">{m.accounts_instagram_method_unavailable()}</span>
+								{/if}
+							</span>
+						</Button>
+					{/each}
+				{:else if native && provider}
+					<Button multiline class="min-h-11 w-full gap-3 px-3" onclick={() => onConfirm()}>
+						<PlatformIcon platform={provider.platform} class="size-4" />
+						{m.accounts_oauth_continue({ platform: title })}
+					</Button>
+				{/if}
+				{#if zernio}
+					<Button
+						multiline
+						variant={native ? 'outline' : 'default'}
+						class={instagram
+							? 'min-h-11 w-full items-start gap-3 px-3 py-2.5 text-start'
+							: 'min-h-11 w-full gap-3 px-3'}
+						onclick={() => onZernio()}
+					>
+						<span class={instagram ? 'mt-0.5' : ''}><ZernioMark /></span>
+						<span class="min-w-0 space-y-0.5" class:flex-1={instagram}>
+							<span class="block font-medium">{m.accounts_zernio_connect_continue()}</span>
+							{#if instagram}
+								<span class="block text-xs font-normal">
+									{m.accounts_zernio_connect_description({ platform: title })}
+								</span>
+							{/if}
+						</span>
+					</Button>
+					{#if instagram}
+						<Button
+							variant="ghost"
+							size="sm"
+							multiline
+							class="min-h-10 w-full gap-2"
+							onclick={() => onZernio('facebook_login')}
+						>
+							<PlatformIcon platform="facebook" class="size-4" />
+							{m.accounts_zernio_connect_facebook()}
+						</Button>
+					{/if}
+				{/if}
+				{#if !native && zernio && provider && provider.auth_mode !== 'zernio' && providerReadiness(provider).action === 'retry'}
+					<Button variant="outline" onclick={onRetry}
+						>{m.accounts_provider_retry_readiness()}</Button
+					>
+				{:else if !native && instagram && zernio && canConfigure}
+					<Button variant="outline" href={resolveAppPath('/settings?tab=configuration')}>
+						{m.accounts_instagram_native_setup()}
+					</Button>
+				{/if}
+			</div>
+		{:else}
+			{#if provider}
+				<p class="text-sm text-muted-foreground">{description}</p>
+			{/if}
+			<ol class="space-y-3 text-sm">
+				<li class="flex gap-3">
+					<span
+						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+						>1</span
+					>
+					<span>{m.accounts_oauth_step_redirect()}</span>
+				</li>
+				<li class="flex gap-3">
+					<span
+						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+						>2</span
+					>
+					<span>{m.accounts_oauth_step_approve()}</span>
+				</li>
+				<li class="flex gap-3">
+					<span
+						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
+						>3</span
+					>
+					<span>{m.accounts_oauth_step_return()}</span>
+				</li>
+			</ol>
+		{/if}
+		<Dialog.Footer>
+			<Dialog.Close>
+				{#snippet child({ props })}
+					<Button {...props} variant="outline">{m.common_cancel()}</Button>
+				{/snippet}
+			</Dialog.Close>
+			{#if !instagram && !zernio}
+				<Button onclick={() => onConfirm()}>
+					{m.accounts_oauth_continue({
+						platform: provider ? title : m.accounts_callback_social_account()
+					})}
+				</Button>
+			{/if}
+		</Dialog.Footer>
+	</Dialog.Content>
+</Dialog.Root>

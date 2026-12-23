@@ -1,0 +1,53 @@
+---
+title: Connect OpenClaw
+description: Connect an OpenClaw agent to your OpenPost workspace.
+icon: openclaw
+---
+
+<BeforeYouStart>
+
+- OpenClaw installed on the machine that runs your agent
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Add and authorize
+
+<Steps>
+  <Step title="Register the server.">
+
+```sh
+openclaw mcp set openpost \
+  '{"url":"https://app.openpo.st/mcp","transport":"streamable-http","auth":"oauth"}'
+```
+
+  </Step>
+  <Step title="Sign in.">
+
+```sh
+openclaw mcp login openpost
+```
+
+Complete the sign-in instructions printed by OpenClaw. Choose read-only access to inspect posts, or full access to let the agent change them.
+
+  </Step>
+  <Step title="Check the connection.">
+
+```sh
+openclaw mcp doctor --probe
+```
+
+Restart your active agent or gateway to refresh its tool list. Ask, "List my OpenPost workspaces," then name one and ask for this week's schedule without changing anything.
+
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**`mcp set` is unavailable.** Check your installed OpenClaw version against the current CLI guide.
+
+**The authorization expired.** Run `openclaw mcp login openpost` again. For a remote gateway, finish login on the host that stores the gateway's configuration.
+
+**A self-hosted URL is unreachable.** It must be reachable from the OpenClaw host. A gateway running elsewhere cannot use `localhost` to reach your laptop.
+
+See [OpenClaw MCP commands](https://docs.openclaw.ai/cli/mcp).

@@ -1,0 +1,267 @@
+package apitokens
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+	"github.com/uptrace/bun"
+)
+
+type blockLastUsedUpdateHook struct {
+	started chan struct{}
+	release chan struct{}
+	once    sync.Once
+}
+
+func newBlockLastUsedUpdateHook() *blockLastUsedUpdateHook {
+	return &blockLastUsedUpdateHook{
+		started: make(chan struct{}),
+		release: make(chan struct{}),
+	}
+}
+
+func (hook *blockLastUsedUpdateHook) BeforeQuery(ctx context.Context, event *bun.QueryEvent) context.Context {
+	if event.Operation() != "UPDATE" || !strings.Contains(event.Query, "last_used_at") {
+		return ctx
+	}
+	hook.once.Do(func() { close(hook.started) })
+	select {
+	case <-hook.release:
+	case <-ctx.Done():
+	}
+	return ctx
+}
+
+func (*blockLastUsedUpdateHook) AfterQuery(context.Context, *bun.QueryEvent) {}
+
+func TestGenerateTokenStoresHashOnlyAndDefaultExpiry(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedServiceUser(ctx, t, db)
+
+	service := NewService(db)
+	generated, err := service.GenerateTokenWithOptions(ctx, "user-1", "Laptop", "", GenerateOptions{
+		WorkspaceID: "ws-1",
+		Audience:    "https://app.openpost.test/mcp",
+		ClientID:    "desktop-client",
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, generated.Token)
+
+	parts := strings.SplitN(generated.Token, "_", 3)
+	require.Len(t, parts, 3)
+	require.Equal(t, "pcc", parts[0])
+	require.Len(t, parts[1], 8)
+	require.Len(t, parts[2], 43)
+
+	digest := sha256.Sum256([]byte(parts[2]))
+	wantHash := hex.EncodeToString(digest[:])
+	require.Equal(t, wantHash[:8], parts[1], "token prefix must be the leading digest bytes")
+
+	var persisted models.APIToken
+	require.NoError(t, db.NewSelect().Model(&persisted).Where("id = ?", generated.Model.ID).Scan(ctx))
+	require.Equal(t, wantHash, persisted.TokenHash, "stored hash must be the SHA-256 digest of the raw secret")
+	require.Equal(t, wantHash[:8], persisted.TokenPrefix)
+	require.NotContains(t, persisted.TokenHash, parts[2], "stored hash must never contain the raw secret")
+	require.Equal(t, "cli:full", persisted.Scope)
+	require.Equal(t, "ws-1", persisted.WorkspaceID)
+	require.Equal(t, "desktop-client", persisted.ClientID)
+	require.WithinDuration(t, time.Now().UTC().Add(90*24*time.Hour), persisted.ExpiresAt, 5*time.Second)
+}
+
+func TestGenerateTokenRejectsUnsafeLifetimesAndUnboundExternalScope(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().UTC()
+	svc := NewService(nil)
+	for _, tc := range []struct {
+		name, scope string
+		expiry      *time.Time
+		want        error
+	}{
+		{"zero expiry without opt-in", "cli:full", new(time.Time{}), ErrInvalidExpiry},
+		{"past expiry", "cli:full", new(now.Add(-time.Minute)), ErrInvalidExpiry},
+		{"expiry beyond maximum", "cli:full", new(now.Add(366 * 24 * time.Hour)), ErrInvalidExpiry},
+		{"external scope without installation", ScopeExternalApp, nil, ErrInvalidScope},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.GenerateToken(t.Context(), "user-1", "CI", tc.scope, tc.expiry)
+			require.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+func TestGenerateTokenNeverExpiresOnlyWhenRequestedAndStaysRevocable(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedServiceUser(ctx, t, db)
+	service := NewService(db)
+
+	generated, err := service.GenerateTokenWithOptions(ctx, "user-1", "Home server", ScopeAPIRead, GenerateOptions{
+		NeverExpires: true,
+	})
+	require.NoError(t, err)
+	require.True(t, generated.Model.ExpiresAt.IsZero())
+
+	nullExpiry, err := db.NewSelect().Model((*models.APIToken)(nil)).
+		Where("id = ? AND expires_at IS NULL", generated.Model.ID).Count(ctx)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, nullExpiry, "a never-expiring token must be stored without an expiry")
+
+	principal, err := service.ValidateToken(ctx, generated.Token)
+	require.NoError(t, err)
+	require.Equal(t, generated.Model.ID, principal.TokenID)
+	var used models.APIToken
+	require.NoError(t, db.NewSelect().Model(&used).Where("id = ?", generated.Model.ID).Scan(ctx))
+	require.False(t, used.LastUsedAt.IsZero(), "authentication must record use of a token without an expiry")
+
+	require.NoError(t, service.RevokeToken(ctx, "user-1", generated.Model.ID))
+	_, err = service.ValidateToken(ctx, generated.Token)
+	require.ErrorIs(t, err, ErrRevokedToken)
+
+	dated := time.Now().UTC().Add(time.Hour)
+	_, err = service.GenerateTokenWithOptions(ctx, "user-1", "Ambiguous", ScopeAPIRead, GenerateOptions{
+		ExpiresAt:    &dated,
+		NeverExpires: true,
+	})
+	require.ErrorIs(t, err, ErrInvalidExpiry)
+}
+
+func TestGenerateTokenAcceptsMaximumLifetimeWithClientClockSkew(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedServiceUser(ctx, t, db)
+
+	// The UI's "1 year" preset is exactly 365 days computed against the
+	// client's clock. A client slightly ahead of the server must not be
+	// rejected for requesting the documented maximum.
+	skewed := time.Now().UTC().Add(MaximumExpiration + time.Minute)
+	generated, err := NewService(db).GenerateToken(ctx, "user-1", "CI", DefaultScope, &skewed)
+	require.NoError(t, err)
+	require.WithinDuration(t, skewed, generated.Model.ExpiresAt, time.Second)
+}
+
+func TestValidateTokenRejectsInvalidExpiredAndRevokedTokens(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedServiceUser(ctx, t, db)
+
+	service := NewService(db)
+	expired, err := service.GenerateToken(ctx, "user-1", "Expired", "", nil)
+	require.NoError(t, err)
+	_, err = db.NewUpdate().Model((*models.APIToken)(nil)).Set("expires_at = ?", time.Now().UTC().Add(-time.Minute)).Where("id = ?", expired.Model.ID).Exec(ctx)
+	require.NoError(t, err)
+	_, err = service.ValidateToken(ctx, expired.Token)
+	require.ErrorIs(t, err, ErrExpiredToken)
+
+	active, err := service.GenerateToken(ctx, "user-1", "Revoked", "", nil)
+	require.NoError(t, err)
+	require.NoError(t, service.RevokeToken(ctx, "user-1", active.Model.ID))
+	_, err = service.ValidateToken(ctx, active.Token)
+	require.ErrorIs(t, err, ErrRevokedToken)
+
+	for _, unknown := range []string{"pcc_12345678_not-the-secret", "op_cli_12345678_not-the-secret", "other_12345678_not-the-secret"} {
+		_, err = service.ValidateToken(ctx, unknown)
+		require.ErrorIs(t, err, ErrInvalidToken, unknown)
+	}
+}
+
+// Tokens issued before the rename were handed out with the earlier prefix and
+// are stored by the hash of their secret alone, so they keep working.
+func TestTokenIssuedWithTheEarlierPrefixStaysValid(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.New(t)
+	seedServiceUser(ctx, t, db)
+	service := NewService(db)
+
+	generated, err := service.GenerateToken(ctx, "user-1", "Old script", "", nil)
+	require.NoError(t, err)
+	current, ok := strings.CutPrefix(generated.Token, "pcc_")
+	require.True(t, ok, "a new token starts with pcc_")
+	earlier := "op_cli_" + current
+
+	require.True(t, LooksLikeToken(earlier))
+	require.True(t, LooksLikeToken(generated.Token))
+	require.False(t, LooksLikeToken("eyJhbGciOiJIUzI1NiJ9.session.token"))
+	principal, err := service.ValidateToken(ctx, earlier)
+	require.NoError(t, err)
+	require.Equal(t, "user-1", principal.UserID)
+
+	require.NoError(t, service.RevokeToken(ctx, "user-1", generated.Model.ID))
+	_, err = service.ValidateToken(ctx, earlier)
+	require.ErrorIs(t, err, ErrRevokedToken, "removing the token removes it under either prefix")
+}
+
+func TestValidateTokenCannotReturnPrincipalAfterConcurrentRevocation(t *testing.T) {
+	db := testdb.New(t)
+	ctx := t.Context()
+	seedServiceUser(ctx, t, db)
+
+	service := NewService(db)
+	generated, err := service.GenerateToken(ctx, "user-1", "Race", ScopeAPIRead, nil)
+	require.NoError(t, err)
+
+	hook := newBlockLastUsedUpdateHook()
+	db.AddQueryHook(hook)
+	type validationResult struct {
+		principal *Principal
+		err       error
+	}
+	validated := make(chan validationResult, 1)
+	go func() {
+		principal, validateErr := service.ValidateToken(ctx, generated.Token)
+		validated <- validationResult{principal: principal, err: validateErr}
+	}()
+
+	select {
+	case <-hook.started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("validation did not reach its final active-token fence")
+	}
+	require.NoError(t, service.RevokeToken(ctx, "user-1", generated.Model.ID))
+	close(hook.release)
+
+	select {
+	case result := <-validated:
+		require.Nil(t, result.principal)
+		require.ErrorIs(t, result.err, ErrInvalidToken)
+	case <-time.After(5 * time.Second):
+		t.Fatal("validation did not finish after revocation")
+	}
+
+	var stored models.APIToken
+	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", generated.Model.ID).Scan(ctx))
+	require.False(t, stored.RevokedAt.IsZero())
+	require.True(t, stored.LastUsedAt.IsZero(), "a revoked token must not be marked as successfully used")
+}
+
+func seedServiceUser(ctx context.Context, t *testing.T, db *bun.DB) {
+	t.Helper()
+	_, err := db.NewInsert().Model(&models.User{
+		ID:           "user-1",
+		Email:        "user@example.com",
+		PasswordHash: "hash",
+	}).Exec(ctx)
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	_, err = db.NewInsert().Model(&models.Organization{ID: "org-1", Name: "Org", CreatedAt: now, UpdatedAt: now}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.Workspace{ID: "ws-1", OrganizationID: "org-1", Name: "Workspace", CreatedAt: now}).Exec(ctx)
+	require.NoError(t, err)
+}

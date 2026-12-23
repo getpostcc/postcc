@@ -1,0 +1,232 @@
+---
+title: Create and publish posts over HTTP
+description: Create a draft, choose each account's version, then validate, publish, and read the result over HTTP.
+icon: Send
+---
+
+<BeforeYouStart>
+
+- A token with **REST API read and change** access, as in [HTTP API](/automate/api)
+- Your workspace ID and the IDs of the connected accounts, from `GET /workspaces` and `GET /accounts`
+
+</BeforeYouStart>
+
+The API calls a post a `Publication` and its version for one account a `Rendition`. A post owns the source text, schedule, and status. Each version belongs to one connected account.
+
+## Create a draft
+
+<Tabs group="language">
+  <Tab title="curl">
+
+```sh
+curl https://app.openpo.st/api/v1/publications \
+  -X POST \
+  -H "Authorization: Bearer $OPENPOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: release-2026-09-19-draft" \
+  --data '{
+    "workspace_id": "ws_...",
+    "title": "Launch day",
+    "content_profile": "short_text",
+    "source_text": "The new import flow is live.",
+    "social_account_ids": ["acc_linkedin", "acc_x"]
+  }'
+```
+
+  </Tab>
+  <Tab title="TypeScript">
+
+```ts
+const draft = await openpost.publications.create({
+  workspace_id: "ws_...",
+  title: "Launch day",
+  content_profile: "short_text",
+  source_text: "The new import flow is live.",
+  social_account_ids: ["acc_linkedin", "acc_x"],
+});
+```
+
+  </Tab>
+</Tabs>
+
+Replace the `ws_...` and `acc_...` placeholders with your IDs. The `Idempotency-Key` makes a retry safe. Creating a post does not publish it. Omit `social_account_ids` for a draft without destinations. Pass `social_set_id` to start from a Social Set's accounts and defaults.
+
+Raw HTTP requests record `creation_source: "api"`.
+
+## Select people and company mentions
+
+Search through the account that will publish the post:
+
+```sh
+curl 'https://app.openpo.st/api/v1/accounts/acc_bluesky/mentions?query=alice' \
+  -H "Authorization: Bearer $OPENPOST_TOKEN"
+```
+
+For a Discord bot account, omit `query` to list roles and broadcast mentions. Type at least two characters to search for members.
+
+Use the returned stable `target` with its visible label in a segment's `settings.mentions`:
+
+```json
+{
+  "body": "Hi @alice",
+  "settings": {
+    "mentions": {
+      "version": 1,
+      "spans": [
+        {
+          "start": 3,
+          "end": 9,
+          "text": "@alice",
+          "target": {
+            "provider": "bluesky",
+            "kind": "person",
+            "id": "did:plc:ewvi7nxzyoun6zhxrhs64oiz"
+          }
+        }
+      ]
+    }
+  }
+}
+```
+
+- `start` and `end` are UTF-8 byte offsets, end excluded. In JavaScript, use `new TextEncoder().encode(prefix).length`, not string length.
+- The selected text must match exactly. Each field accepts up to 50 selections.
+- Choose targets per network. Bluesky supports people, Mastodon searches the connected instance, and LinkedIn looks up a company page by exact vanity name where the provider grants access. Permission and rate-limit failures come back as errors, not empty results.
+
+For an independent account version, put the text in `renditions[].segments[].body_override` and its annotations in that segment's `settings.mentions`. For a joined thread, pair each source's `body_override` with `source_overrides[].mentions`.
+
+When you edit, omitted metadata keeps existing selections and `spans: []` removes them. Safe text edits keep identities. An ambiguous edit fails without changing the draft, so send updated annotations.
+
+A literal qualified Mastodon address can trigger a mention without a selected token. Validation blocks publishing while a draft has unsupported mention choices.
+
+## Publish to an account connected through Zernio
+
+A workspace member with permission to connect accounts [signs in through a browser](/self-hosting/integrations/zernio#connect-an-account). An API token cannot start sign-in or manage the workspace key.
+
+`GET /accounts` identifies these connections with `publishing_backend: "zernio"`. Use the OpenPost account's `id` as `social_account_id`. The `platform` still names the social network. Leave the backend and the Zernio key out of your post request. WhatsApp Business supports message replies only.
+
+Use the account's resolved formats and settings. For example, an Instagram feed photo uses `image_post` with `instagram.feed`, one JPEG or PNG and no text card settings. Pinterest needs a numeric `board_id` string. YouTube needs a title and `privacy`. TikTok video (`tiktok.video`) and photo (`tiktok.photo`, 1–35 images) posts need `privacy_level` plus `content_preview_confirmed` and `express_consent_given` from the person publishing the post.
+
+OpenPost schedules and checks each destination separately. If a write times out, inspect the existing post before creating another one.
+
+## Text cards for Instagram and Pixelfed
+
+New direct Instagram and Pixelfed variants default to `text_card: "text_only"`. Social Set defaults are copied on creation, and explicit variant settings win. Existing variants are unchanged.
+
+Use `text_card: "always"` to prepend the card to attached media, or `"off"` to disable conversion:
+
+```json
+{
+  "social_account_id": "acc_instagram",
+  "output_profile": "instagram.feed",
+  "format_locked": true,
+  "settings": {
+    "text_card": "always",
+    "text_card_appearance": "dark",
+    "text_card_background": "gradient",
+    "text_card_rounded": true,
+    "text_card_shadow": true
+  }
+}
+```
+
+Appearance accepts `light` or `dark`; background accepts `solid`, `gradient` or `mesh`. Colors are six-digit hex values. Omit `text_card_color` and `text_card_color_end` to use the defaults. Read each `text_card_*` default from the resolved capability instead of hardcoding it. Use `instagram.story` for vertical Story cards. Reels are not converted. Text is limited to 2,200 characters and can span multiple images, within the destination's media count limit.
+
+`POST /api/v1/publications/preview-text-card` accepts `social_account_id`, effective `text`, `output_profile`, `attachment_count`, and the same `settings`. It returns private JPEG data URLs in `images` without saving media. MCP exposes this renderer through `preview_text_card`, returning image content directly.
+
+After saving, read `renditions[].segments[].output_media` for the ordered delivery assets. Generated entries have `role: "text_card"`. When editing or copying, keep using `media` for authored attachments and do not send generated cards back. Validation counts cards with the original media.
+
+## Shared polls
+
+Put a shared poll in a canonical segment's `settings.poll`. Choose a mode for each account; missing choices may save as a draft but block publishing.
+
+```json
+{
+  "segments": [
+    {
+      "body": "Help us plan.",
+      "settings": {
+        "poll": {
+          "question": "What should we build next?",
+          "options": [
+            { "id": "workflows", "text": "Workflows" },
+            { "id": "analytics", "text": "Better analytics" }
+          ],
+          "duration_seconds": 86400,
+          "destinations": {
+            "acc_x": { "mode": "native" },
+            "acc_bluesky": { "mode": "text" }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+- `native` uses the shared poll.
+- `text` appends the question and numbered answers.
+- `omit` posts without a poll.
+- `custom` needs an independent `poll` object (question, options, duration) in that destination choice.
+- `legacy` keeps the destination's existing `poll_*` settings when you add a shared poll.
+
+Option IDs must be unique and stable. Each answer is one line, and commas stay part of it. `multiple` and `hide_totals` need native destination support. When editing or copying, preserve the whole `settings.poll` object and keep generated poll text out of `body_override`.
+
+## Validate and publish
+
+Validate the saved Publication before scheduling or publishing:
+
+```sh
+curl https://app.openpo.st/api/v1/publications/pub_.../validate \
+  -X POST \
+  -H "Authorization: Bearer $OPENPOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data '{}'
+```
+
+Send the `revision` from the latest response when you schedule, publish, cancel, update, or replace versions. This example publishes now, so its job can be polled to completion:
+
+```sh
+curl https://app.openpo.st/api/v1/publications/pub_.../publish-now \
+  -X POST \
+  -H "Authorization: Bearer $OPENPOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: release-2026-09-19-publish" \
+  --data '{"expected_revision": 3}'
+```
+
+A `409` means the post changed after revision 3. Read it again before you write.
+
+<Callout type="warning" title="Publishing twice posts twice">
+  Send the same `Idempotency-Key` when you retry a publish. A new key for the same post can publish
+  it again.
+</Callout>
+
+To publish later, set `scheduled_at` to a future RFC 3339 time when you create or update the Publication, then call `/schedule` with the latest revision. Do not wait synchronously for that job: it stays pending until the scheduled time.
+
+## Inspect each destination
+
+Read `GET /publications/{id}` after the job finishes. Check each Rendition's status, provider URL, and error fields. Use `GET /publications/{id}/events` when you need the ordered lifecycle history.
+
+Start with the [create Publication reference](/api-reference/publications/create-publication), then use the operation list to find update bodies, Rendition fields, filters, cancellation, deletion, and failed-destination retries.
+
+<WhatsNext>
+  <Card
+    href="/automate/api/media"
+    icon="ImageUp"
+    title="Upload media"
+    description="Get a media ID to attach."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="ShieldCheck"
+    title="Handle retries and jobs"
+    description="Revisions, keys, and errors."
+  />
+  <Card
+    href="/api-reference/publications/create-publication"
+    icon="FileCode"
+    title="Create Publication reference"
+    description="Every field and response."
+  />
+</WhatsNext>

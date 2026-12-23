@@ -1,0 +1,164 @@
+---
+title: Media uploads
+description: Upload an image or video in three requests, then attach it to a post.
+icon: ImageUp
+---
+
+<BeforeYouStart>
+
+- A token with **REST API read and change** access, as in [HTTP API](/automate/api)
+- Your workspace ID, a local file, and `curl` and `jq`
+
+</BeforeYouStart>
+
+An upload takes three requests: create a session, send the bytes, complete the session. If the workspace already has identical ready media, the first response has `deduped: true`: use its `media_id` and skip the other two. In JavaScript, [`media.upload()`](/automate/sdk/posts#upload-and-attach-media) runs all three.
+
+<Steps>
+  <Step title="Create a session.">
+
+```bash
+OPENPOST_BASE="https://app.openpo.st"
+WORKSPACE_ID="ws_..."
+
+SESSION_JSON="$(curl "$OPENPOST_BASE/api/v1/media/upload-session" \
+  -X POST \
+  -H "Authorization: Bearer $OPENPOST_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: cover-2026-09-19" \
+  --data "$(jq -n \
+    --arg workspace_id "$WORKSPACE_ID" \
+    --arg filename "cover.png" \
+    --arg mime_type "image/png" \
+    --arg alt_text "Product import screen with the completed file list" \
+    '{workspace_id: $workspace_id, filename: $filename, mime_type: $mime_type, size: 48231, alt_text: $alt_text}')")"
+
+MEDIA_ID="$(printf '%s' "$SESSION_JSON" | jq -r '.media_id')"
+DEDUPED="$(printf '%s' "$SESSION_JSON" | jq -r '.deduped')"
+```
+
+The response includes `media_id`, `deduped`, `complete_url`, and an `upload` object with a method, URL, and headers. The following steps only run when `DEDUPED` is `false`.
+
+  </Step>
+  <Step title="Send the bytes.">
+
+Use the exact method and headers from `upload`. A relative target is an OpenPost endpoint and needs your bearer token. An absolute target is external storage.
+
+<Callout type="warning" title="Never send your token to external storage">
+  Send an absolute target only the headers OpenPost returned for it.
+</Callout>
+
+```bash
+if [ "$DEDUPED" = "false" ]; then
+  UPLOAD_METHOD="$(printf '%s' "$SESSION_JSON" | jq -r '.upload.method')"
+  UPLOAD_URL="$(printf '%s' "$SESSION_JSON" | jq -r '.upload.url')"
+  UPLOAD_HEADERS=()
+  while IFS= read -r header; do
+    UPLOAD_HEADERS+=(-H "$header")
+  done < <(printf '%s' "$SESSION_JSON" | jq -r '.upload.headers | to_entries[] | "\(.key): \(.value)"')
+
+  case "$UPLOAD_URL" in
+    http://* | https://*)
+      UPLOAD_TARGET="$UPLOAD_URL"
+      UPLOAD_EXTERNAL=true
+      ;;
+    /*)
+      UPLOAD_TARGET="$OPENPOST_BASE$UPLOAD_URL"
+      UPLOAD_EXTERNAL=false
+      ;;
+    *)
+      printf 'Unsupported upload URL: %s\n' "$UPLOAD_URL" >&2
+      exit 1
+      ;;
+  esac
+
+  if [ "$UPLOAD_EXTERNAL" = "true" ]; then
+    curl "$UPLOAD_TARGET" \
+      -X "$UPLOAD_METHOD" \
+      "${UPLOAD_HEADERS[@]}" \
+      --data-binary @cover.png
+  else
+    curl "$UPLOAD_TARGET" \
+      -X "$UPLOAD_METHOD" \
+      -H "Authorization: Bearer $OPENPOST_TOKEN" \
+      "${UPLOAD_HEADERS[@]}" \
+      --data-binary @cover.png
+  fi
+fi
+```
+
+  </Step>
+  <Step title="Complete the session.">
+
+Completion starts validation and media processing.
+
+```bash
+if [ "$DEDUPED" = "false" ]; then
+  RESULT_JSON="$(curl "$OPENPOST_BASE/api/v1/media/upload-session/$MEDIA_ID/complete" \
+    -X POST \
+    -H "Authorization: Bearer $OPENPOST_TOKEN" \
+    -H "Content-Type: application/json" \
+    --data "{\"workspace_id\":\"$WORKSPACE_ID\"}")"
+
+  MEDIA_ID="$(printf '%s' "$RESULT_JSON" | jq -r '.id')"
+fi
+```
+
+Use the completion response's `id` in Publication or Rendition media fields.
+
+<Callout title="Files larger than 5 GB">
+  Storage accepts one request of at most 5 GB. For a larger file, send `accept_multipart: true` when
+  you create the session. When `upload.mode` is `multipart`, upload the file in the parts that
+  `upload.multipart` describes: sign them with `parts_url`, `PUT` each part to its signed URL, then
+  complete the session. The SDK and CLI do this for you.
+</Callout>
+
+<Callout title="Completing a large file">
+  OpenPost reads the whole stored file to verify it, which can take minutes for a large video. Send
+  `"accept_pending": true` with the completion request. For a file larger than 512 MiB, the server
+  then answers `202` with a `Retry-After` header and verifies the file in the background. Repeat the
+  same request after that many seconds until it returns `200` with the media. Without the flag, the
+  request waits for verification, and a proxy in front of the server may time it out. The SDK, CLI
+  and apps send the flag for you.
+</Callout>
+
+The [create upload session reference](/api-reference/media/create-media-upload-session) has the exact request and response schemas.
+
+  </Step>
+</Steps>
+
+## Fit an image to a destination
+
+After uploading an image, call `POST /api/v1/media/{id}/prepare-image` with a connected `account_id`, its explicit `output_profile` from [capability resolution](/api-reference/capabilities/resolve-publishing-capabilities), and any destination `settings` used for that resolution. The account and image must belong to the same workspace, and the caller needs editor access. A scoped API token needs `media:write`.
+
+```json
+{
+  "account_id": "account_...",
+  "output_profile": "instagram.feed",
+  "alt_text": "The completed product import screen"
+}
+```
+
+OpenPost pads and downscales the image to the account's limits without cropping, and may re-encode it to fit formats and byte limits. JPEG padding is white; PNG and WebP keep transparent padding. Animated images are rejected. An image that cannot fit returns an error.
+
+The response has `status: "ready"` and a separate `media` object with its ID, `width`, `height`, and `parent_media_id`. Attach the returned ID explicitly: the original asset and existing posts are unchanged. Repeating the request reuses a matching copy. Validate the complete post separately before publishing.
+
+<WhatsNext>
+  <Card
+    href="/automate/api/publications"
+    icon="Send"
+    title="Create and publish posts"
+    description="Attach the media ID to a draft."
+  />
+  <Card
+    href="/guides/media-limits"
+    icon="Ruler"
+    title="Media limits"
+    description="File sizes and formats per network."
+  />
+  <Card
+    href="/automate/api/reliability"
+    icon="ShieldCheck"
+    title="Handle retries and jobs"
+    description="Reuse an Idempotency-Key safely."
+  />
+</WhatsNext>

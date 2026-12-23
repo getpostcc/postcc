@@ -1,0 +1,278 @@
+@import 'tailwindcss';
+@import '@openpost/dither/style.css';
+@import 'tw-animate-css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/manrope/wght.css';
+@import '@fontsource-variable/dm-sans/wght.css';
+@import '@fontsource-variable/space-grotesk/wght.css';
+@import '@fontsource-variable/playfair-display/wght.css';
+@import '@fontsource-variable/source-serif-4/wght.css';
+@import '@fontsource/anton/400.css';
+@import '@fontsource/bebas-neue/400.css';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/inter-tight';
+@import '@fontsource-variable/orbitron';
+@import '@fontsource/roboto/latin-400.css';
+@import '@fontsource/roboto/latin-400-italic.css';
+@import '@fontsource/roboto/latin-500.css';
+@import '@fontsource/roboto/latin-500-italic.css';
+@import '@fontsource/roboto/latin-600.css';
+@import '@fontsource/roboto/latin-600-italic.css';
+@import '@fontsource/roboto/latin-700.css';
+@import '@fontsource/roboto/latin-700-italic.css';
+@import '@fontsource/roboto-slab/latin-400.css';
+@import '@fontsource/roboto-slab/latin-500.css';
+@import '@fontsource/roboto-slab/latin-700.css';
+
+/* Base editor roles. Declared on :root too so shared editor-kit controls (sliders, fields) render
+   correctly in the Image Editor and any surface outside the Video Editor theme scope. */
+:root,
+.video-editor-theme {
+	--video-editor-canvas: var(--background);
+	--video-editor-panel: var(--card);
+	--video-editor-control: var(--action-ordinary);
+	--video-editor-control-hover: var(--action-ordinary-hover);
+	--video-editor-border: var(--border);
+	--video-editor-muted: var(--muted-foreground);
+	--video-editor-text: var(--foreground);
+	--video-editor-focus: var(--ring);
+	--video-editor-focus-border: var(--ring);
+	--video-editor-field: var(--field);
+	--video-editor-field-text: var(--field-foreground);
+	--video-editor-selection: var(--selection);
+	--video-editor-selection-text: var(--selection-foreground);
+	--video-editor-primary: var(--action-primary);
+	--video-editor-primary-text: var(--action-primary-foreground);
+	--video-editor-danger: var(--action-destructive);
+	--video-editor-danger-text: var(--action-destructive-foreground);
+	--video-editor-warning: var(--warning);
+	--video-editor-warning-text: var(--warning-foreground);
+}
+
+.editor-protected-surface {
+	--video-editor-canvas: var(--editor-canvas);
+	--video-editor-panel: var(--editor-panel);
+	--video-editor-control: var(--editor-control);
+	--video-editor-control-hover: var(--editor-control-hover);
+	--video-editor-border: var(--editor-border);
+	--video-editor-muted: var(--editor-muted);
+	--video-editor-text: var(--editor-text);
+	--video-editor-focus: var(--editor-focus);
+	--video-editor-focus-border: var(--editor-focus-border);
+	--video-editor-field: var(--editor-control);
+	--video-editor-field-text: var(--editor-text);
+	--video-editor-selection: color-mix(in oklch, var(--editor-focus) 22%, var(--editor-panel));
+	--video-editor-selection-text: var(--editor-text);
+	--video-editor-primary: var(--editor-focus);
+	--video-editor-primary-text: var(--canvas-pasteboard);
+	--video-editor-danger: var(--action-destructive);
+	--video-editor-danger-text: var(--action-destructive-foreground);
+	--video-editor-warning: var(--warning);
+	--video-editor-warning-text: var(--warning-foreground);
+}
+
+/*
+ * Video Editor protected roles. Timeline lanes, keyframes, value graphs,
+ * easing curves, clips and scopes read these instead of literal colors so
+ * every editor surface follows the light and dark scheme. They derive from
+ * the protected editor tokens (`--editor-*`, `--timeline-*`), which the theme
+ * runtime sets per scheme on the theme scope, so portalled popovers resolve
+ * them too. Only hue roles that the protected palette does not carry (clip
+ * types, scope channels) need explicit light and dark values below.
+ */
+:root,
+.video-editor-theme,
+.editor-protected-surface {
+	/* Lanes and grids. */
+	--video-editor-lane: var(--timeline-track);
+	--video-editor-lane-alt: color-mix(in oklch, var(--timeline-track) 70%, var(--editor-panel));
+	--video-editor-grid: color-mix(in oklch, var(--editor-border) 55%, transparent);
+	--video-editor-grid-strong: var(--editor-border);
+	--video-editor-ruler-text: var(--editor-muted);
+
+	/* One accent for keys, selection, playhead and active curves. */
+	--video-editor-accent: var(--editor-focus);
+	--video-editor-accent-strong: color-mix(in oklch, var(--editor-focus) 62%, var(--editor-text));
+	--video-editor-accent-soft: color-mix(in oklch, var(--editor-focus) 18%, transparent);
+	--video-editor-accent-faint: color-mix(in oklch, var(--editor-focus) 8%, transparent);
+	--video-editor-accent-text: var(--editor-canvas);
+	--video-editor-playhead: var(--timeline-playhead);
+	--video-editor-range-fill: color-mix(in oklch, var(--editor-focus) 14%, transparent);
+	--video-editor-range-border: color-mix(in oklch, var(--editor-focus) 80%, var(--editor-text));
+
+	/* Keyframes and graphs. */
+	--video-editor-keyframe: var(--editor-focus);
+	--video-editor-keyframe-selected: var(--video-editor-accent-strong);
+	--video-editor-keyframe-outline: var(--editor-canvas);
+	--video-editor-keyframe-idle: color-mix(in oklch, var(--editor-muted) 75%, var(--editor-canvas));
+	--video-editor-graph-bg: var(--editor-canvas);
+	--video-editor-graph-surface: var(--editor-panel);
+	--video-editor-curve: var(--editor-focus);
+	--video-editor-curve-muted: color-mix(in oklch, var(--editor-muted) 55%, transparent);
+	--video-editor-handle: var(--editor-text);
+
+	/* Easing families on segment bars and curve thumbnails. */
+	--video-editor-easing-linear: color-mix(in oklch, var(--editor-muted) 70%, transparent);
+	--video-editor-easing-hold: var(--editor-muted);
+	--video-editor-easing-ease: var(--editor-focus);
+	--video-editor-easing-custom: var(--video-editor-accent-strong);
+
+	/* Floating labels and tooltips drawn over the canvas or timeline. */
+	--video-editor-overlay: color-mix(in oklch, var(--editor-panel) 94%, transparent);
+	--video-editor-overlay-border: var(--editor-border);
+	--video-editor-overlay-text: var(--editor-text);
+	--video-editor-overlay-muted: var(--editor-muted);
+
+	--video-editor-waveform: var(--timeline-waveform);
+
+	/* Fades wash a clip toward the canvas. */
+	--video-editor-fade-shade: color-mix(in oklch, var(--editor-canvas) 55%, transparent);
+}
+
+/* Hue roles the protected palette does not carry. */
+:root {
+	/* Clips per item type and their label. */
+	--video-editor-clip-video: oklch(0.74 0.06 250);
+	--video-editor-clip-audio: oklch(0.72 0.06 300);
+	--video-editor-clip-image: oklch(0.78 0.05 250);
+	--video-editor-clip-text: oklch(0.8 0.03 290);
+	--video-editor-clip-subtitle: oklch(0.8 0.03 290);
+	--video-editor-clip-shape: oklch(0.78 0.1 45);
+	--video-editor-clip-adjustment: oklch(0.76 0.08 45);
+	--video-editor-clip-composition: oklch(0.72 0.07 255);
+	--video-editor-clip-label: oklch(0.2 0.01 50);
+	--video-editor-record: oklch(0.58 0.21 27);
+	--video-editor-easing-spring: oklch(0.58 0.14 160);
+
+	/* Caption style previews sit on a dark frame in both schemes, like video. */
+	--video-editor-caption-frame: oklch(0.2 0.006 55);
+	/* Social safe-area overlay: platform UI zones drawn over the preview. */
+	--video-editor-safe-zone: oklch(0.62 0.17 25 / 0.28);
+	--video-editor-safe-zone-border: oklch(0.72 0.17 25 / 0.85);
+
+	/* Scopes are measuring instruments: additive traces read on a dark field
+	   in both schemes, as in grading suites. */
+	--video-editor-scope-bg: oklch(0.12 0.004 55);
+	--video-editor-scope-grid: oklch(0.72 0.01 60 / 0.2);
+	--video-editor-scope-label: oklch(0.82 0.01 60 / 0.7);
+	--video-editor-scope-trace: oklch(0.86 0.01 70 / 0.82);
+	--video-editor-scope-red: oklch(0.68 0.19 22);
+	--video-editor-scope-green: oklch(0.82 0.17 150);
+	--video-editor-scope-blue: oklch(0.66 0.17 262);
+	--video-editor-scope-skin: oklch(0.82 0.14 80 / 0.8);
+
+	/* Drop shadows stay dark in both schemes. */
+	--video-editor-shadow: oklch(0 0 0 / 0.45);
+
+	/* Level meters are instruments too: one green, amber and red in both schemes. */
+	--video-editor-meter-well: var(--video-editor-scope-bg);
+	--video-editor-meter-low: oklch(0.72 0.17 150);
+	--video-editor-meter-mid: oklch(0.86 0.16 95);
+	--video-editor-meter-high: oklch(0.64 0.21 25);
+	--video-editor-meter-peak: oklch(0.98 0.003 85);
+	--video-editor-meter-clip-idle: oklch(0.45 0.04 25);
+
+	/* On-canvas guides sit over arbitrary video, so they keep one high-visibility
+	   hue (outlined in black and white by the tools) in both schemes. */
+	--video-editor-guide: oklch(0.78 0.16 45);
+	--video-editor-guide-strong: oklch(0.72 0.16 45);
+	--video-editor-guide-soft: oklch(0.66 0.14 45 / 0.35);
+	--video-editor-guide-pin: oklch(0.8 0.14 220);
+	--video-editor-guide-pin-edge: oklch(0.76 0.13 220);
+	--video-editor-guide-pin-fill: oklch(0.7 0.12 220 / 0.08);
+	--video-editor-guide-snap: oklch(0.76 0.16 340);
+}
+
+.dark {
+	--video-editor-clip-video: oklch(0.4 0.04 250);
+	--video-editor-clip-audio: oklch(0.35 0.03 300);
+	--video-editor-clip-image: oklch(0.45 0.05 250);
+	--video-editor-clip-text: oklch(0.55 0.02 290);
+	--video-editor-clip-subtitle: oklch(0.55 0.02 290);
+	--video-editor-clip-shape: oklch(0.5 0.12 45);
+	--video-editor-clip-adjustment: oklch(0.48 0.09 45);
+	--video-editor-clip-composition: oklch(0.42 0.07 255);
+	--video-editor-clip-label: oklch(0.96 0.004 85);
+	--video-editor-record: oklch(0.66 0.21 27);
+	--video-editor-easing-spring: oklch(0.74 0.13 160);
+}
+
+:is(.editor-protected-surface, [data-editor-protected]) {
+	scrollbar-color: var(--editor-border) var(--editor-canvas);
+}
+
+@source '../../../../packages/social-preview/src';
+
+@custom-variant dark (&:is(.dark *));
+@custom-variant rtl (&:where(:dir(rtl)));
+@custom-variant ltr (&:where(:dir(ltr)));
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+
+@import '@openpost/ui/style.css';
+
+/*
+ * Arabic letters join, so tracking utilities would break words apart. The
+ * interface language sets :lang(ar); authored text keeps its own spacing.
+ */
+@layer utilities {
+	:root:lang(ar) :is(body, body *):not([dir='ltr'], [dir='ltr'] *) {
+		letter-spacing: normal;
+	}
+}
+
+@layer components {
+	/*
+	 * Shared pasteboard checkerboard behind the image-editor canvas stage
+	 * and the template preview frame. Defined once here (not scoped) so the
+	 * two surfaces cannot drift apart; tokens follow the active color scheme.
+	 */
+	.pasteboard-checker {
+		--image-editor-checker-light: color-mix(
+			in oklch,
+			var(--canvas-pasteboard) 82%,
+			var(--canvas-grid)
+		);
+		--image-editor-checker-dark: var(--canvas-grid);
+		background-color: var(--image-editor-checker-light);
+		background-image:
+			linear-gradient(45deg, var(--image-editor-checker-dark) 25%, transparent 25%),
+			linear-gradient(-45deg, var(--image-editor-checker-dark) 25%, transparent 25%),
+			linear-gradient(45deg, transparent 75%, var(--image-editor-checker-dark) 75%),
+			linear-gradient(-45deg, transparent 75%, var(--image-editor-checker-dark) 75%);
+		background-position:
+			0 0,
+			0 8px,
+			8px -8px,
+			-8px 0;
+		background-size: 16px 16px;
+	}
+}
+
+/* App charts read in the interface type, in sentence case, at the 13px minimum (docs/specs/calm-ux.md). */
+:root {
+	--dither-chart-font: var(--theme-font-sans);
+	--dither-chart-case: none;
+	--dither-chart-tracking: normal;
+	--dither-chart-label-size: 0.8125rem;
+}
+
+/* The phone workspace shell scrolls the document, so give back pull to refresh. Editors and
+   desktop keep the base rule that stops the page from rubber-banding behind fixed frames. */
+@media (max-width: 47.999rem) {
+	html:has([data-document-scroll]) {
+		overscroll-behavior-y: auto;
+	}
+
+	/* Toasts rise above the bottom navigation (packages/ui sonner reads this). */
+	html:has([data-slot='mobile-bottom-nav']) {
+		--toast-bottom-clearance: calc(3.5rem + env(safe-area-inset-bottom));
+	}
+
+	/* While the on-screen keyboard is open the field being edited gets the screen
+	   (lib/on-screen-keyboard.ts): the bottom navigation and marked header rows step aside. */
+	html[data-keyboard-open] :is([data-slot='mobile-bottom-nav'], [data-keyboard-collapse]) {
+		display: none;
+	}
+}

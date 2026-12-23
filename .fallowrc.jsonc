@@ -1,0 +1,189 @@
+{
+  // Fallow structural analysis for OpenPost (TS/Svelte/JS side).
+  // Go is covered by golangci-lint (gocyclo + gocognit + dupl); see apps/server/.golangci.yml.
+  //
+  // Introduced dead code is gated through Fallow audit attribution.
+  // Complexity stays advisory through `health --report-only`; the combined
+  // `audit` command would independently enforce health thresholds.
+  //
+  // Knip stays in place for now (config/knip.jsonc). Fallow overlaps it on
+  // dead code; compare both before removing either.
+  "$schema": "./node_modules/fallow/schema.json",
+
+  // Manual reachability roots on top of framework auto-detection. Mirrors the
+  // entry knowledge in config/knip.jsonc, which per-workspace entries cannot
+  // express in fallow's single-root config.
+  "entry": [
+    // Browser suites (root project, no framework plugin).
+    "tests/**/*.spec.{js,ts}",
+    "tests/**/*.test.{js,ts}",
+    // Test runners execute these directly; without this, runner-owned files
+    // read as unreachable. Trade-off: exports used only inside test files go
+    // quiet (same posture as Knip's production gate, which drops tests).
+    "**/*.test.{js,mjs,ts}",
+    "**/*.spec.{js,mjs,ts}",
+    "e2e-docs/**/*.{js,mjs,ts}",
+    "playwright*.config.ts",
+    // SvelteKit route roots and config-driven entries the plugin cannot see.
+    "apps/web/src/routes/**/+*.{js,ts,svelte}",
+    "apps/web/src/hooks.{js,ts}",
+    "apps/web/src/lib/pwa/manifest.ts",
+    // Loaded by the service worker via an importScripts string in
+    // vite.config.ts, invisible to static import analysis.
+    "apps/web/static/pwa-cache-cleanup.js",
+    "apps/marketing/src/routes/**/+*.{js,ts,svelte}",
+    "apps/marketing/functions/**/*.{js,jsx,ts,tsx}",
+    // The launch film is loaded by its HTML page and run by its renderer.
+    "apps/marketing/launch-film/*.{js,mjs}",
+    // Fumadocs content roots (MDX pages are entries, not dead files).
+    "apps/docs/content/docs/**/*.mdx",
+    "apps/docs/*.{mjs,ts}",
+    "apps/docs/scripts/**/*.{js,mjs,ts}",
+    // The package subpath resolves to build output, so mark the authored editor
+    // used by the composer as the source root for this dynamic package boundary.
+    "packages/ui/src/lib/components/post-editor.svelte",
+    // Same boundary for the dithered charts: `@openpost/ui/components/dither` resolves to dist.
+    "packages/ui/src/lib/components/dither/index.ts",
+    // These public UI subpaths also resolve to dist.
+    "packages/ui/src/lib/components/color-picker.svelte",
+    "packages/ui/src/lib/components/{context-menu,dropdown-menu,menubar,tooltip}/index.ts",
+    // Published and shared library surfaces.
+    "packages/*/src/index.{js,mjs,ts}",
+    // n8n loads nodes/credentials from dist/ at runtime; the TS sources are
+    // the real entries (see the "n8n" field in that package.json).
+    "packages/n8n-nodes-openpost/nodes/**/*.ts",
+    "packages/n8n-nodes-openpost/credentials/**/*.ts",
+  ],
+
+  // Repository scripts run during development/builds, never in the shipped app.
+  // Keep their import graph live without classifying it as application runtime.
+  "framework": [
+    {
+      "name": "openpost-tooling",
+      "detection": { "type": "fileExists", "pattern": "scripts/tasks.mjs" },
+      "entryPoints": [
+        "scripts/**/*.{js,mjs,ts}",
+        "apps/web/scripts/render-video-editor-posters.ts",
+        "apps/marketing/scripts/sync-provider-reference-limits.mjs",
+        // PostCC's static website (apps/site). The build and the preview run
+        // directly with bun; the build copies the stylesheet by path.
+        "apps/site/build.mjs",
+        "apps/site/preview.mjs",
+        "apps/site/src/style.css",
+        "apps/site/src/site.js",
+        "apps/site/src/home.css",
+        "apps/site/src/home.js",
+        "apps/site/capture/og.mjs",
+        // PostCC's developer documentation (apps/developer-docs). The build
+        // runs directly with bun and copies the stylesheet and the script by path.
+        "apps/developer-docs/build.mjs",
+        "apps/developer-docs/src/style.css",
+        "apps/developer-docs/src/docs.js",
+      ],
+      "entryPointRole": "support",
+      "toolingDependencies": [
+        "@iconify-json/heroicons",
+        "@iconify-json/lucide",
+        "@iconify-json/ph",
+        "@iconify-json/tabler",
+        "@iconify/utils",
+        "@inlang/paraglide-js",
+        "@napi-rs/canvas",
+        "@posthog/rollup-plugin",
+        "github-slugger",
+        "js-yaml",
+        "parse5",
+        "tar",
+      ],
+    },
+  ],
+
+  // Excluded from every detector. Unioned with fallow's built-in defaults.
+  "ignorePatterns": [
+    // Separate fallow project with its own lockfile and config; run it with
+    // `fallow --root apps/mobile` (wired into `bun run fallow`).
+    "apps/mobile/**",
+    // Generated: OpenAPI types and Paraglide messages. Regenerate, never edit.
+    "packages/api-contract/src/schema.d.ts",
+    "packages/n8n-nodes-openpost/generated/**",
+    "apps/web/src/lib/paraglide/**",
+    // Vendored third-party runtime (TTS) and binary model blobs.
+    "apps/web/static/moss-tts/**",
+    "apps/web/static/image-editor-models/**",
+    // Ignored reference checkouts used for audits, not shipped code.
+    "docs/references/**",
+    "references/**",
+    // Test scaffolding mirrors config/knip.jsonc project exclusions.
+    "**/*.fixture.svelte",
+    "**/test-fixtures/**",
+    "**/*test-harness*.svelte",
+    "**/*test-boundary*.svelte",
+    "**/*participant-harness*.svelte",
+    "**/*test-utils*.ts",
+    "**/*test-fixtures*.ts",
+  ],
+
+  // PostgreSQL client and server tools come from the Devenv profile, not npm.
+  "ignoreBinaries": ["initdb", "pg_ctl", "pg_isready", "createdb", "psql"],
+
+  // Consumed through config files (module path strings), never imports.
+  "ignoreDependencies": ["@inlang/plugin-message-format", "@inlang/plugin-m-function-matcher"],
+
+  // Shipped to external consumers; their API surface is used outside this graph.
+  "publicPackages": ["@getopenpost/sdk", "@getopenpost/cli", "@getopenpost/n8n-nodes-openpost"],
+
+  // SDK resource methods are the package's public API; callers live outside
+  // this repository, so their class members are never traced as used here.
+  "overrides": [
+    {
+      "files": ["packages/sdk/src/resources/**"],
+      "rules": { "unused-class-members": "off" },
+    },
+  ],
+
+  // Report-only rollout: warn everything actionable, disable what is either
+  // by design or not modeled yet. Promote to "error" per rule with evidence.
+  "rules": {
+    "unused-files": "warn",
+    "unused-exports": "warn",
+    "unused-types": "warn",
+    "unused-dependencies": "warn",
+    "unused-dev-dependencies": "warn",
+    "unused-optional-dependencies": "warn",
+    "unused-enum-members": "warn",
+    "unused-class-members": "warn",
+    "unresolved-imports": "warn",
+    "unlisted-dependencies": "warn",
+    // shadcn-svelte barrels re-export the same component names per component;
+    // that is the design, not duplication.
+    "duplicate-exports": "off",
+    "circular-dependencies": "warn",
+    "re-export-cycles": "warn",
+    // No architecture boundaries or rule packs modeled yet; the diagnostics
+    // suggest stating that explicitly instead of leaving zeros ambiguous.
+    "boundary-violation": "off",
+    "policy-violation": "off",
+    "stale-suppressions": "warn",
+    "type-only-dependencies": "warn",
+    "test-only-dependencies": "warn",
+    // The root workspace is build tooling, so its devDependencies backing
+    // scripts/*.mjs are correct by npm semantics; triage, do not relocate.
+    "dev-dependencies-in-production": "warn",
+  },
+
+  "health": {
+    // Per-file ceilings for findings that are reviewed and deliberately
+    // kept whole. PageStrip grid cell (assessed 2026-09-18): the 54-line
+    // pageGrid snippet's branches (grabbed/insertion/active/drop-target
+    // states x a11y/dnd bindings) are inherent to a page grid cell;
+    // extracting the button into a child snippet relocates identical
+    // branchiness behind prop indirection for zero clarity gain.
+    "thresholdOverrides": [
+      {
+        "files": ["apps/web/src/lib/image-editor/components/page-strip.svelte"],
+        "maxCognitive": 25,
+        "reason": "Page grid cell states are inherent to the template; extraction relocates identical branchiness.",
+      },
+    ],
+  },
+}

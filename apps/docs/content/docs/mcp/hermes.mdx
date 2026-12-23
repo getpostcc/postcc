@@ -1,0 +1,52 @@
+---
+title: Connect Hermes Agent
+description: Add OpenPost to Hermes Agent as an OAuth MCP server.
+icon: hermes
+---
+
+<BeforeYouStart>
+
+- Hermes installed. A desktop app, CLI, or messaging gateway must read the same configuration and credentials.
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Configure and sign in
+
+<Steps>
+  <Step title="Merge the server entry.">
+
+Add this to `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  openpost:
+    url: "https://app.openpo.st/mcp"
+    auth: oauth
+```
+
+  </Step>
+  <Step title="Authenticate and test.">
+
+```sh
+hermes mcp login openpost
+hermes mcp test openpost
+```
+
+Complete the browser consent. Choose read-only access for inspection or full access for changes. Restart the agent session or use `/reload-mcp` to refresh its tools.
+
+  </Step>
+  <Step title="Check the connection.">
+    Ask, "List my OpenPost workspaces," then name one and request its scheduled posts.
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**Hermes does not see the tools.** Run `hermes mcp test openpost` again and check whether the server is enabled.
+
+**The gateway cannot find credentials.** Authenticate as the operating-system user running the gateway.
+
+**Sign-in fails on SSH or a headless host.** Follow Hermes' [remote OAuth guide](https://hermes-agent.nousresearch.com/docs/guides/oauth-over-ssh) to complete the browser callback.
+
+See [Hermes MCP configuration](https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp).

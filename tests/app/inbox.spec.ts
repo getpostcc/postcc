@@ -1,0 +1,334 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
+import { execute } from "./database";
+
+test("Inbox refresh recovers offline and ignores errors after leaving Messages", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `refresh-${randomUUID()}@example.com`);
+  await createWorkspace(request, token, "Refresh workspace");
+  await authenticatePage(page, token);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/v1/messages/refresh", async (route) => {
+    await pending.promise;
+    await route.abort();
+  });
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 1, job_ids: [] } }),
+  );
+  await page.route("**/api/v1/engagement/refresh", (route) => route.abort(), { times: 1 });
+  await page.goto("/inbox/messages");
+  const started = page.waitForRequest("**/api/v1/messages/refresh");
+  await page.getByRole("button", { name: "Refresh messages", exact: true }).click();
+  await started;
+  await page
+    .getByTestId("communications-navigation")
+    .getByRole("link", { name: "All", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Refresh activity", exact: true })).toBeVisible();
+  const failed = page.waitForEvent("requestfailed", (req) =>
+    req.url().endsWith("/messages/refresh"),
+  );
+  pending.resolve();
+  await failed;
+  const refresh = page.getByRole("button", { name: "Refresh activity", exact: true });
+  await refresh.click();
+  await expect(page.getByText("Couldn’t refresh activity. Try again.")).toBeVisible();
+  await refresh.click();
+  await expect(page.getByText("Checking for new activity.")).toBeVisible();
+  await expect(page.getByText("Couldn’t refresh messages. Try again.")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test.describe("inbox bulk read", () => {
+  test("mark all matching read", async ({ page, request }) => {
+    const { token } = await registerUser(request, `bulk-read-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, token, "Bulk read workspace");
+    await authenticatePage(page, token);
+    let read = false;
+    let attempts = 0;
+    await page.route("**/api/v1/accounts?**", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/engagement?**", (route) =>
+      route.fulfill({ json: { items: [], total: read ? 0 : 137, sync_states: [] } }),
+    );
+    await page.route("**/api/v1/engagement/read", async (route) => {
+      expect(route.request().postDataJSON()).toMatchObject({
+        workspace_id: workspace.id,
+        archived: true,
+      });
+      attempts++;
+      if (attempts === 1) return route.fulfill({ status: 503, json: { detail: "Unavailable" } });
+      read = true;
+      return route.fulfill({ json: { updated_count: 137 } });
+    });
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/inbox/engagement");
+    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Archived", exact: true }).check();
+    await page.keyboard.press("Escape");
+    const button = page.getByRole("button", { name: "Mark all read", exact: true });
+    await expect(button).toBeEnabled();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("PostCC could not start that action.")).toBeVisible();
+    await expect(button).toBeEnabled();
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Marked 137 matching items as read.")).toBeVisible();
+    await expect(button).toHaveCount(0);
+    expect(attempts).toBe(2);
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("inbox mentions and reviews", () => {
+  test("native mentions and reviews retain separate subjects, filters and review controls", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(180_000);
+    const email = `activity-${randomUUID()}@example.com`;
+    const auth = await registerUser(request, email);
+    const workspace = await createWorkspace(request, auth.token, "Account activity");
+    const account = randomUUID();
+    const blueskyAccount = randomUUID();
+    const review = randomUUID();
+    const mention = randomUUID();
+    const anotherMention = randomUUID();
+    const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
+    const subject = JSON.stringify({
+      kind: "review",
+      remote_id: "accounts/1/locations/2/reviews/3",
+      review: {
+        anonymous: true,
+        stars: 5,
+        owner_reply: { text: "Thanks for your feedback", state: "PENDING" },
+      },
+    });
+    execute(`
+      INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${quote(account)},${quote(workspace.id)},${quote(account)},'googlebusiness','accounts/1/locations/2','Sample business','\\x00',true);
+      INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES(${quote(blueskyAccount)},${quote(workspace.id)},${quote(blueskyAccount)},'bluesky','did:plc:sample','sample.bsky.social','\\x00',true);
+      INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES(${quote(account)},${quote(workspace.id)},'engagement',true,CURRENT_TIMESTAMP);
+      INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,subject_json,body,can_reply,last_seen_at) VALUES(${quote(review)},${quote(workspace.id)},${quote(account)},'googlebusiness','accounts/1/locations/2/reviews/3','review',${quote(subject)},'',true,CURRENT_TIMESTAMP);
+      ${[mention, anotherMention].map((id, index) => `INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,subject_json,body,author_name,can_reply,last_seen_at) VALUES(${quote(id)},${quote(workspace.id)},${quote(blueskyAccount)},'bluesky',${quote(id)},'mention',${quote(JSON.stringify({ kind: "post", remote_id: id }))},${quote(`Native mention ${index + 1}`)},'Alice',true,CURRENT_TIMESTAMP);`).join("\n")}
+      INSERT INTO user_notifications (id,user_id,workspace_id,type,title,body,payload_json,created_at)
+      SELECT gen_random_uuid(),users.id,${quote(workspace.id)},'new_engagement','New activity','',jsonb_build_object('engagement_id',activity.id),now()
+      FROM users CROSS JOIN (VALUES (${quote(review)}),(${quote(mention)})) AS activity(id) WHERE email=${quote(email)};
+    `);
+    await authenticatePage(page, auth.token);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => {
+      // Reloads abort in-flight route imports, and the app bounds its own chunk
+      // recovery; the rendered page is the evidence that it succeeded.
+      if (error.message.includes("Failed to fetch dynamically imported module")) return;
+      errors.push(error.message);
+    });
+    // Collection and provider writes are separate from these stored-reader checks.
+    await page.route("**/api/v1/engagement/refresh", (route) =>
+      route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+    );
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/inbox/engagement");
+    await page.reload();
+    const reviewRow = page.locator(`[data-engagement-id="${review}"]`);
+    const mentionRow = page.locator(`[data-engagement-id="${mention}"]`);
+    const bell = page.getByTestId("app-sidebar").getByTestId("sidebar-notifications");
+    await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+    await expect(reviewRow.getByRole("heading", { name: "Anonymous reviewer" })).toBeVisible();
+    await expect(reviewRow.getByText("Rating without written feedback")).toBeVisible();
+    await expect(reviewRow.getByText("Rating: 5/5")).toBeVisible();
+    await expect(reviewRow.getByText("Google moderation: Pending review")).toBeVisible();
+    await expect(
+      page.locator("section").filter({ has: mentionRow }).locator("[data-engagement-id]"),
+    ).toHaveCount(1);
+    await page
+      .getByTestId("communications-navigation")
+      .getByRole("link", { name: "Reviews", exact: true })
+      .click();
+    await expect(mentionRow).toHaveCount(0);
+    await expect(reviewRow).toBeVisible();
+    await reviewRow.getByRole("button", { name: "Reply", exact: true }).click();
+    const text = reviewRow.getByRole("textbox", { name: "Write a reply…", exact: true });
+    await text.fill("🚀".repeat(1025));
+    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeDisabled();
+    await expect(reviewRow.getByText("4100/4096 UTF-8 bytes")).toBeVisible();
+    await text.fill("Thanks 日本語");
+    await expect(reviewRow.getByRole("button", { name: "Send reply", exact: true })).toBeEnabled();
+    // The fixture has an owner reply, so removal may target only that reply.
+    await reviewRow.getByRole("button", { name: "More actions for Anonymous reviewer" }).click();
+    const menu = page.getByRole("menu");
+    await expect(
+      menu.getByRole("menuitem", { name: "Remove your reply", exact: true }),
+    ).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: /^Delete/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Mark all read", exact: true }).click();
+    await expect(page.getByText("Marked 1 matching item as read.")).toBeVisible();
+    await expect(bell).toHaveAccessibleName("Notifications, 1 unread");
+    const stored = await request.get(`/api/v1/engagement?workspace_id=${workspace.id}`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+    });
+    expect(stored.ok()).toBe(true);
+    const data = await stored.json();
+    expect(data.items.find((item: { id: string }) => item.id === review).read_at).toBeTruthy();
+    expect(data.items.find((item: { id: string }) => item.id === mention).read_at).toBeUndefined();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("inbox Meta recovery", () => {
+  test("persisted Meta permission outcomes offer account recovery and disappear after recovery", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `meta-collection-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Meta collection recovery");
+    const post = await createPublication(
+      request,
+      auth.token,
+      workspace.id,
+      "Audit collection only",
+    );
+    const accounts = ["facebook", "instagram", "threads"].map((platform) => ({
+      platform,
+      id: randomUUID(),
+      rendition: randomUUID(),
+      state: randomUUID(),
+    }));
+    const sql = execute;
+    sql(
+      accounts
+        .map(
+          (
+            a,
+          ) => `INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${a.id}','${workspace.id}','audit-${a.id}','${a.platform}','${a.id}','Audit ${a.platform}','\\x00',true);
+   INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${a.id}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+   INSERT INTO renditions(id,publication_id,social_account_id,target_key,platform,profile,status) VALUES('${a.rendition}','${post.id}','${a.id}','post','${a.platform}','short_text','published');
+   INSERT INTO engagement_sync_states(id,workspace_id,rendition_id,social_account_id,platform,status,error_code,error_message,next_sync_at) VALUES('${a.state}','${workspace.id}','${a.rendition}','${a.id}','${a.platform}','permission_required','meta:permission:200','Reconnect this account to resume engagement collection.','2030-01-01 00:00:00+00:00');`,
+        )
+        .join("\n"),
+    );
+    await authenticatePage(page, auth.token);
+    await page.goto("/inbox/engagement");
+    const writes: string[] = [];
+    page.on("request", (req) => {
+      if (
+        req.url().includes("/api/v1/") &&
+        !["GET", "HEAD"].includes(req.method()) &&
+        // Reading the inbox and reporting the signed-in language are not collection writes.
+        !["/api/v1/inbox/activity", "/api/v1/auth/language"].includes(new URL(req.url()).pathname)
+      )
+        writes.push(req.method() + " " + new URL(req.url()).pathname);
+    });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/inbox/engagement");
+    await page.reload();
+    const trigger = page.getByRole("button", { name: "Collection issues (3)", exact: true });
+    await trigger.focus();
+    await trigger.press("Enter");
+    const popup = page.locator('[data-slot="popover-content"]');
+    const links = popup.getByRole("link", { name: "Manage accounts", exact: true });
+    await expect(links).toHaveCount(3);
+    await expect(popup.getByRole("button", { name: "Refresh activity", exact: true })).toHaveCount(
+      0,
+    );
+    await expect(popup.getByText("We’ll check 1 post again.", { exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    // This checks presentation of the recovered read model; the public HTTP/job
+    // regression independently proves the service clears these fields.
+    sql(
+      `UPDATE engagement_sync_states SET status='ok',error_code='',error_message='',last_success_at=CURRENT_TIMESTAMP WHERE workspace_id='${workspace.id}'`,
+    );
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Collection issues/ })).toHaveCount(0);
+    expect(writes).toEqual([]);
+  });
+});
+
+test("Inbox follow-up flag survives a reload and clears from the follow-up view", async ({
+  page,
+  request,
+}) => {
+  const email = `follow-up-${randomUUID()}@example.com`;
+  const auth = await registerUser(request, email);
+  const workspace = await createWorkspace(request, auth.token, "Follow-up workspace");
+  const account = randomUUID();
+  const question = randomUUID();
+  const praise = randomUUID();
+  execute(`
+    INSERT INTO social_accounts(id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES('${account}','${workspace.id}','${account}','bluesky','did:plc:follow','follow.bsky.social','\\x00',true);
+    INSERT INTO account_features(social_account_id,workspace_id,feature,enabled,decided_at) VALUES('${account}','${workspace.id}','engagement',true,CURRENT_TIMESTAMP);
+    INSERT INTO engagement_items(id,workspace_id,social_account_id,platform,remote_id,kind,body,author_name,can_reply,last_seen_at) VALUES
+      ('${question}','${workspace.id}','${account}','bluesky','${question}','comment','Does this work with Threads too?','Marta',true,CURRENT_TIMESTAMP),
+      ('${praise}','${workspace.id}','${account}','bluesky','${praise}','comment','Love this launch','Jo',true,CURRENT_TIMESTAMP);
+  `);
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/engagement/refresh", (route) =>
+    route.fulfill({ json: { status: "queued", queued: 0, job_ids: [] } }),
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/inbox/engagement");
+  const martaRow = page.locator(`[data-engagement-id="${question}"]`);
+  await expect(martaRow).toContainText("Does this work with Threads too?");
+
+  // Flag Marta's question while reading it; reading does not clear the flag.
+  await martaRow.getByRole("button", { name: "Flag for follow-up", exact: true }).click();
+  await expect(page.getByText("Flagged for follow-up.")).toBeVisible();
+  // Mark as read sits next to the flag, so neither action needs hover or the overflow menu.
+  const markRead = martaRow.getByRole("button", { name: "Mark as read", exact: true });
+  await expect(markRead).toBeVisible();
+  await markRead.click();
+  await expect(page.getByText("Item marked as read.")).toBeVisible();
+  await expect(markRead).toHaveCount(0);
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
+  // Undo brings the comment back and returns the keyboard to it instead of the page top.
+  await page
+    .locator("[data-sonner-toast]", { hasText: "Item marked as read." })
+    .getByRole("button", { name: "Undo", exact: true })
+    .click();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
+  await expect(martaRow).toBeFocused();
+  await markRead.click();
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toBeFocused();
+
+  const followUps = page.getByTestId("inbox-follow-up-filter");
+  await followUps.click();
+  await expect(followUps).toHaveAttribute("aria-pressed", "true");
+  await expect(followUps).toBeFocused();
+  await expect(page).toHaveURL(/view=follow-up/);
+  await page.reload();
+  await expect(page.getByTestId("inbox-follow-up-filter")).toHaveAttribute("aria-pressed", "true");
+  await expect(martaRow).toBeVisible();
+  await expect(martaRow.getByTestId("engagement-follow-up-badge")).toBeVisible();
+  await expect(page.locator(`[data-engagement-id="${praise}"]`)).toHaveCount(0);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const author = martaRow.getByRole("heading", { name: "Marta" });
+  await expect(author).toBeVisible();
+  expect(await author.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  if (process.env.OPENPOST_CAPTURE_LINKS) {
+    await page.screenshot({ path: "tmp/links-ux-mockups/inbox-new.png", animations: "disabled" });
+  }
+  await martaRow.getByRole("button", { name: "Clear follow-up", exact: true }).click();
+  await expect(martaRow).toHaveCount(0);
+  await expect(page.getByText("Nothing to follow up")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Nothing to follow up")).toBeVisible();
+
+  // Clearing the flag keeps the read state.
+  await page.getByRole("button", { name: "Show all comments", exact: true }).click();
+  await expect(page).not.toHaveURL(/view=follow-up/);
+  await expect(martaRow).toHaveAttribute("data-unread", "false");
+  await martaRow.getByRole("button", { name: "Mark as unread", exact: true }).click();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
+  await page.reload();
+  await expect(martaRow).toHaveAttribute("data-unread", "true");
+});

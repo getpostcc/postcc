@@ -1,0 +1,96 @@
+---
+title: Install on NixOS
+description: Run OpenPost on NixOS as a Podman service from the maintained module, with secrets kept in sops-nix.
+icon: nixos
+---
+
+The maintained NixOS module runs OpenPost as a Podman container, stores its bundled PostgreSQL and media under `/var/lib/openpost/data`, and mounts secrets from sops-nix. It publishes the app on `127.0.0.1:8090`, so you bring your own reverse proxy. The image supports `linux/amd64` and `linux/arm64`, and Podman selects the native one.
+
+## What you need
+
+<BeforeYouStart>
+
+- NixOS with Podman and [sops-nix](https://github.com/Mic92/sops-nix) set up
+- A domain for the public address. The module derives the public and media URLs from it.
+- A [reverse proxy](/self-hosting/reverse-proxy) you manage
+- A release tag from [GitHub Releases](https://github.com/getopenpost/openpost/releases)
+
+</BeforeYouStart>
+
+## Configure the module
+
+<Steps>
+  <Step title="Import the module.">
+    Add the [module source](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/default.nix) and its adjacent [`runtime-contract.json`](https://github.com/rodrgds/nix-config/blob/main/modules/services/openpost/runtime-contract.json) to your NixOS configuration. The [generated module reference](https://github.com/getopenpost/openpost/blob/main/docs/reference/nix-module.md) contains the complete source.
+  </Step>
+  <Step title="Enable it.">
+
+Set your domain, timezone and a pinned image:
+
+```nix
+vps.openpost = {
+  enable = true;
+  edition = "selfhost";
+  domain = "post.example.com";
+  timezone = "Europe/Lisbon";
+  image = "ghcr.io/getopenpost/openpost:RELEASE_TAG";
+};
+```
+
+Replace `RELEASE_TAG` with the version you intend to run. `extraEnvironment`, `extraEnvironmentFiles` and `extraOptions` cover settings the module does not declare.
+
+  </Step>
+  <Step title="Add the secrets.">
+    Define the sops secrets the module declares, starting with `openpost_jwt_secret` and `openpost_encryption_key`. The module writes each as a `0400` file under `/run/secrets/openpost_*` and passes the matching `*_FILE` setting to the container. Keep provider, AI, email and storage credentials in the same boundary.
+  </Step>
+  <Step title="Switch.">
+    Run your normal NixOS switch.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Keep both secrets">
+  Back up the sops source for `openpost_encryption_key` and `openpost_jwt_secret`. Without the
+  encryption key, connected accounts cannot be read after a restore.
+</Callout>
+
+## Check your installation
+
+<Steps>
+  <Step title="Point the proxy at OpenPost.">
+    Send your domain to `127.0.0.1:8090` and keep the original host and scheme. If sign-in is
+    rejected, set `OPENPOST_TRUSTED_PROXY_CIDRS` through `extraEnvironment` to the address the proxy
+    connects from. See [trust the proxy](/self-hosting/reverse-proxy#trust-the-proxy).
+  </Step>
+  <Step title="Check readiness.">
+    Run `curl -fsS https://post.example.com/api/v1/ready` after each switch. Expect
+    `"status":"ready"` and `"database":"ok"`.
+  </Step>
+  <Step title="Create the first account.">
+    Open the app and register. It becomes the instance administrator.
+  </Step>
+</Steps>
+
+## Upgrade and back up
+
+Stop the container, back up `/var/lib/openpost/data` with the encrypted sops source and record the image tag. The bundled PostgreSQL is only consistent on disk when it is not running. Keep backups private and off the host. To upgrade, change the image tag and run your normal switch. A rollback may also need the data backup made for the previous version. The [maintenance guide](/self-hosting/maintenance) has the details.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/integrations"
+    icon="Plug"
+    title="Set up social integrations"
+    description="Create the provider apps your networks need."
+  />
+  <Card
+    href="/self-hosting/reverse-proxy"
+    icon="Globe"
+    title="Set up the reverse proxy"
+    description="HTTPS, trusted proxies and upload limits."
+  />
+  <Card
+    href="/self-hosting/maintenance#troubleshoot"
+    icon="LifeBuoy"
+    title="Troubleshoot an instance"
+    description="Restarts, health checks and sign-in problems."
+  />
+</WhatsNext>

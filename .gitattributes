@@ -1,0 +1,8 @@
+apps/web/static/image-editor-models/[0-9a-f]* binary
+apps/web/static/image-editor-models/*.json text diff merge
+patches/** -whitespace
+apps/mobile/patches/** -whitespace
+# The container runs this script; CRLF from a Windows checkout breaks its shebang.
+deploy/docker/entrypoint.sh text eol=lf
+# The backup container runs this script; CRLF from a Windows checkout breaks it.
+deploy/postcc/preview-backup.sh text eol=lf

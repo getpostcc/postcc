@@ -1,0 +1,115 @@
+---
+title: Automations
+description: Turn releases, feed items, and recurring tasks into posts that wait for your review.
+icon: Workflow
+full: true
+---
+
+<SectionHero href="https://app.openpo.st/workflows" action="Open Automations">
+  <Screenshot
+    src="/docs/assets/screenshots/workflows-detail-light.webp"
+    darkSrc="/docs/assets/screenshots/workflows-detail-dark.webp"
+    alt="A workflow on the canvas: a GitHub release trigger, a draft step, and a review step."
+    caption="A GitHub release starts this workflow. The draft waits for your review."
+  />
+</SectionHero>
+
+<BeforeYouStart>
+
+- A workspace with at least one connected account
+- Permission to edit the workspace, plus admin access to activate a workflow
+
+</BeforeYouStart>
+
+## Build your first workflow
+
+<Journey>
+  <Card
+    href="/workflows/first-workflow"
+    title="Draft a release announcement"
+    description="Use the GitHub release template to create a draft for review."
+  />
+  <Card
+    href="/workflows/triggers"
+    title="Choose a trigger"
+    description="A release, a feed item, a timer, or a post event."
+  />
+  <Card
+    href="/workflows/testing"
+    title="Test a workflow"
+    description="Preview with sample data or test a node with a real request."
+  />
+  <Card
+    href="/workflows/review-and-schedule"
+    title="Review and schedule"
+    description="Approve posts before they go out."
+  />
+</Journey>
+
+## Everything in Automations
+
+<FeatureTiles>
+  <FeatureTile
+    href="/workflows/editor"
+    icon="Workflow"
+    title="Build on the canvas"
+    description="Add, connect, and arrange steps."
+  />
+  <FeatureTile
+    href="/workflows/variables"
+    icon="Variable"
+    title="Variables"
+    description="Pass one step's output to the next."
+  />
+  <FeatureTile
+    href="/workflows/ai"
+    icon="Sparkles"
+    title="AI steps"
+    description="Write text and choose branches."
+  />
+  <FeatureTile
+    href="/workflows/connections"
+    icon="Plug"
+    title="Connections"
+    description="Call other APIs with saved keys."
+  />
+  <FeatureTile
+    href="/workflows/runs"
+    icon="History"
+    title="Runs"
+    description="Inspect, pause, and stop runs."
+  />
+  <FeatureTile
+    href="/workflows/reposts"
+    mark="/docs/assets/brand/features/repost.svg"
+    title="Reposts"
+    description="Repost after a delay or when a post meets a goal."
+  />
+</FeatureTiles>
+
+## Examples
+
+<Cards>
+  <Card
+    href="/workflows/examples/feed-digest"
+    title="Weekly feed digest"
+    description="Collect a week of articles into one post."
+  />
+  <Card
+    href="/workflows/examples/relevant-releases"
+    title="Share only relevant releases"
+    description="Use AI to check releases against your criteria."
+  />
+  <Card
+    href="/workflows/examples/api-to-post"
+    title="API response to post"
+    description="Choose which response fields to include in a draft."
+  />
+  <Card
+    href="/workflows/examples/comment-playbook"
+    title="Send a playbook from comments"
+    description="Message people who comment a keyword on a Reel."
+  />
+</Cards>
+
+To automate from outside OpenPost, use the [SDK, API, CLI, or n8n](/automate).

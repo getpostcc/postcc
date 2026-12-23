@@ -1,0 +1,32 @@
+{
+  "title": "Video Editor",
+  "icon": "Clapperboard",
+  "root": true,
+  "pages": [
+    "index",
+    "---Get started---",
+    "start",
+    "interface",
+    "---Edit---",
+    "media",
+    "timeline",
+    "inspector",
+    "---Make it look right---",
+    "text-and-graphics",
+    "effects-and-transitions",
+    "color",
+    "animation",
+    "---Sound and speech---",
+    "speech",
+    "audio",
+    "ai-tools",
+    "---Capture---",
+    "quick-trim",
+    "recorder",
+    "---Finish---",
+    "export-and-publish",
+    "---Reference---",
+    "shortcuts",
+    "browser-and-recovery"
+  ]
+}

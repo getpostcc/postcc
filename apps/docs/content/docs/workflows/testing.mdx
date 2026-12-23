@@ -1,0 +1,29 @@
+---
+title: Test previews, nodes, and live runs
+description: Run previews, test single nodes, and start live runs safely.
+icon: FlaskConical
+---
+
+Use **Run preview** to check fields and branches with sample data. **Test node** can contact a real service. **Run live** can create posts even when automatic runs are paused.
+
+## Preview the path
+
+Check which branch runs and what each field contains. Previews use example outputs for built-in actions, metrics, HTTP responses, and AI decisions. They skip waits and approvals and never create posts, generate AI content, or queue replies.
+
+## Test one node
+
+Workspace admins can use **Test node** to run a data transformation or make a real HTTP, feed, or AI call. Check the inspector input first. HTTP writes can change data on the remote service, and AI calls record usage.
+
+OpenPost records the result in run history and skips later steps.
+
+**Fetch an example** reads the source without starting a run or changing which items the trigger picks up next.
+
+## Start a live run
+
+Check the sample input and the actions in your saved workflow draft. Choose **Run live** only when you want those actions to run, including any posts or jobs they create.
+
+## Activate automatic runs
+
+[Publish the workflow](/workflows/triggers#activate-or-pause) to use the saved steps for future events. Activation alone does not publish a social post.
+
+Use [Inspect and stop runs](/workflows/runs) to inspect the result and [Review and schedule posts](/workflows/review-and-schedule) when the run reaches approval.

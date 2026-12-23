@@ -1,0 +1,42 @@
+<!doctype html>
+
+<html lang="%paraglide.lang%" dir="%paraglide.dir%">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/assets/brand/icon.svg" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+		/>
+		<link rel="manifest" href="/manifest.webmanifest" />
+		<link rel="apple-touch-icon" href="/assets/brand/apple-touch-icon.png" />
+		<meta name="theme-color" content="#f6f8fd" />
+		<script>
+			// The client-only app cannot inject ModeWatcher's head script before first paint.
+			let preference;
+			try {
+				preference = localStorage.getItem('mode-watcher-mode');
+			} catch {}
+			const dark =
+				preference === 'dark' ||
+				(preference !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+			document.documentElement.classList.toggle('dark', dark);
+			document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+			document.querySelector('meta[name="theme-color"]').content = dark ? '#0b0d12' : '#f6f8fd';
+		</script>
+		<style>
+			/* Paint the canvas even while the app stylesheet is still downloading. */
+			@layer base {
+				html {
+					background: light-dark(oklch(0.98 0.007 266), oklch(0.16 0.01 266));
+				}
+			}
+		</style>
+
+		%sveltekit.head%
+	</head>
+
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

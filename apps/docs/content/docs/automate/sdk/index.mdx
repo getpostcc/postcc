@@ -1,0 +1,173 @@
+---
+title: TypeScript SDK
+description: Install @getopenpost/sdk, authenticate with a developer token, and list your workspaces from Node.js, Bun, or Workers.
+icon: Braces
+---
+
+<BeforeYouStart>
+
+- Node.js 20 or newer, Bun, or Cloudflare Workers
+- An OpenPost account, Hosted or self-hosted
+- A developer token with `api:read` or `api:write` (step 2)
+
+</BeforeYouStart>
+
+The SDK has no runtime dependencies and uses the platform `fetch`. For another language, or an operation it lacks, use the [HTTP API](/automate/api).
+
+Use this prompt to have a coding agent read the current SDK guides and add scheduling to your project without sending a real post.
+
+<AgentPrompt>
+
+```text
+Add OpenPost publishing to this project with the TypeScript SDK, @getopenpost/sdk.
+
+Read these pages before you write code:
+- https://openpo.st/docs/automate/sdk/index.md
+- https://openpo.st/docs/automate/sdk/posts.md
+- https://openpo.st/docs/automate/sdk/reliability.md
+
+Then:
+1. Install @getopenpost/sdk with this project's package manager.
+2. Create one OpenPost client that reads OPENPOST_TOKEN and OPENPOST_WORKSPACE_ID from the environment. Never put the token in source code, and never print its value in commands, logs or your replies. Add both names to the example env file if the project has one.
+3. Add a function that creates a draft for the account IDs it is given, validates it, and schedules it for a given time.
+4. Store the post ID and job ID, and handle retries as the reliability page describes, so a rerun never posts twice.
+5. Tell me which token access to create in Settings > You > Developer access, and how to list my account IDs.
+
+Stop there. Do not publish or schedule a real post with my credentials until I ask.
+```
+
+</AgentPrompt>
+
+## Install
+
+<Steps>
+  <Step title="Install the package.">
+
+<Tabs group="package-manager">
+  <Tab title="npm">
+
+```sh
+npm install @getopenpost/sdk
+```
+
+  </Tab>
+  <Tab title="pnpm">
+
+```sh
+pnpm add @getopenpost/sdk
+```
+
+  </Tab>
+  <Tab title="Bun">
+
+```sh
+bun add @getopenpost/sdk
+```
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Create a developer token.">
+
+Open **Settings → You → Developer access** and create a token. Use one per integration, with the least access it needs, limited to one workspace, and with an expiry. See [token expiry](/automate/api#choose-token-expiry). Read it from an environment variable or secret store, never from source code.
+
+  </Step>
+  <Step title="Create the client.">
+
+```ts
+import { OpenPost } from "@getopenpost/sdk";
+
+const openpost = new OpenPost({
+  token: process.env.OPENPOST_TOKEN,
+  workspaceId: process.env.OPENPOST_WORKSPACE_ID,
+});
+```
+
+  </Step>
+  <Step title="List your workspaces.">
+
+```ts
+const workspaces = await openpost.workspaces.list();
+console.log(workspaces.map(({ id, name }) => ({ id, name })));
+```
+
+Use an ID from this response as `workspaceId`. A workspace-bound token cannot reach another workspace, even if your code passes its ID.
+
+  </Step>
+</Steps>
+
+## Configure the client
+
+The default origin is `https://app.openpo.st`. For self-hosting, set `baseUrl` to your OpenPost origin, without `/api/v1`:
+
+```ts
+const openpost = new OpenPost({
+  baseUrl: "https://social.example.com",
+  token: process.env.OPENPOST_TOKEN,
+  workspaceId: process.env.OPENPOST_WORKSPACE_ID,
+});
+```
+
+You can set these environment variables instead of constructor options:
+
+| Variable                | Purpose                                      |
+| ----------------------- | -------------------------------------------- |
+| `OPENPOST_TOKEN`        | Developer token                              |
+| `OPENPOST_URL`          | OpenPost origin                              |
+| `OPENPOST_INSTANCE`     | Fallback name for the OpenPost origin        |
+| `OPENPOST_WORKSPACE_ID` | Default workspace ID                         |
+| `OPENPOST_WORKSPACE`    | Fallback workspace value shared with the CLI |
+
+The SDK refuses to send a token over plain HTTP. For a local self-hosted instance on a network you control, pass `allowInsecureHttp: true`.
+
+Records you create through the SDK show `creation_source: "sdk"`.
+
+## Read Inbox activity
+
+```ts
+const workspaceId = openpost.workspaceId();
+const reviews = await openpost.inbox.list({
+  workspace_id: workspaceId,
+  kind: "review",
+  limit: 50,
+});
+
+const receipt = await openpost.inbox.act("REVIEW_ID", {
+  workspace_id: workspaceId,
+  action: "reply",
+  message: "Thanks for your feedback",
+  client_operation_id: crypto.randomUUID(),
+});
+await openpost.jobs.wait(receipt.job_id);
+const current = await openpost.inbox.get(workspaceId, "REVIEW_ID");
+console.log(current.item.subject?.review?.owner_reply?.state);
+```
+
+Replace `REVIEW_ID` with an item `id` from the list. `list` and `get` read saved state, and `refresh` queues a new collection. Follow `next_cursor` to read older activity. See the [Inbox guide](/guides/inbox).
+
+<Callout type="warning" title="Retries can reply twice">
+  If the request is interrupted, keep the same `client_operation_id` and send the same action again.
+  A new ID for the same reply can post it twice.
+</Callout>
+
+<WhatsNext>
+  <Card
+    href="/automate/sdk/posts"
+    icon="Send"
+    title="Create and publish posts"
+    description="Drafts, media, and scheduling."
+  />
+  <Card
+    href="/automate/sdk/resources"
+    icon="ListTree"
+    title="SDK resources"
+    description="Every method, parameter, and type."
+  />
+  <Card
+    href="/automate/sdk/reliability"
+    icon="ShieldCheck"
+    title="Handle jobs and errors"
+    description="Rerun automation without posting twice."
+  />
+</WhatsNext>

@@ -1,0 +1,109 @@
+---
+title: Inbox
+description: Read and answer comments, mentions, and Google reviews from every connected account in one place.
+icon: Inbox
+---
+
+**Inbox** lists comments, mentions, and reviews from every connected account so you can answer them in one place. Direct messages have their own tab; see [Messages](/guides/messages).
+
+<BeforeYouStart>
+
+- **Inbox activity** turned on for each account you want to hear from. Open **Accounts**, then the account's **⋯ → Account details → Optional features**. See [Connect accounts](/guides/accounts#choose-what-openpost-may-do).
+
+</BeforeYouStart>
+
+On direct connections you can hide replies on X and like or unlike Bluesky replies. [Zernio](/self-hosting/integrations/zernio#enable-analytics-and-inbox-features) can also collect comments, Facebook reviews and Google Business reviews. The available actions depend on your permissions.
+
+## Find what needs an answer
+
+Open **Inbox** in the sidebar. The tabs split the work:
+
+- **All** shows comments, mentions, and reviews together. A mention of your account in someone else's post is marked **Incoming mention**.
+- **Comments** shows replies to your posts.
+- **Messages** opens [direct messages](/guides/messages).
+- **Reviews** shows Google Business reviews.
+
+Inbox opens on **Unread**. Select **All** to include read items. Flag a comment, mention or review and choose **Follow-up** to return to it even after marking it as read. Comments on the same OpenPost post share a heading. Each account keeps its own replies and link to the original post when available. **Search inbox** matches the text and the author's name or handle. **Filters** narrows by **Network**, **Account**, or **Post**, and **Archived** shows what you archived.
+
+Read state is shared: when a teammate reads a comment, it is read for you too. **Mark all matching read** marks everything that matches your current filters, including items not loaded yet.
+
+## Follow up later
+
+Choose the clock beside a comment, mention or review to flag it for your team. Select **Follow-up** to find flagged items, including ones you’ve read. Choose the clock again to clear the flag. Marking an item read or archiving it keeps its flag.
+
+## Reply to a comment
+
+<Steps>
+  <Step title="Select the comment.">
+    You see the original post and the replies above it, so you know what the person is answering.
+  </Step>
+  <Step title="Choose Reply.">
+    Check **Replying as**, which names the account the reply comes from.
+  </Step>
+  <Step title="Write and send.">
+    Choose **Send reply**, or press <Kbd>⌘ Enter</Kbd> (<Kbd>Ctrl Enter</Kbd>). Your reply appears
+    under the comment, first as sending and then as **Replied** once the network accepts it.
+  </Step>
+</Steps>
+
+Replies are public on the network. If the network refuses one, Inbox keeps your text and the reason, so you can fix it and send again without retyping. Sending twice by accident does not post twice.
+
+### Reuse an answer you give often
+
+**Quick replies** in the reply box keeps answers your Workspace gives often, up to 50 of them.
+
+- **To save one,** write the reply, open **Quick replies**, and choose **Save this reply**. Give it a short name; the name is shown in the list only and is never sent.
+- **To use one,** open **Quick replies** and choose it. Its text goes into the reply box, after anything you already wrote, and you can change it before sending.
+- **To change or delete one,** choose **Manage quick replies**. This does not change replies already written or sent.
+
+Everyone who can reply in the Workspace shares the same list. The same button is in [Messages](/guides/messages).
+
+Other actions depend on the network: **Like**, **Hide**, **Delete on** the network, and **Open post on** the network. **Archive** clears an item from your list without touching the network; **Undo** in the message brings it back, and so does **Restore** under **Archived**.
+
+## Work through the list with the keyboard
+
+| Key                                        | Action                        |
+| ------------------------------------------ | ----------------------------- |
+| <Kbd>J</Kbd> / <Kbd>K</Kbd>                | Next / previous item          |
+| <Kbd>R</Kbd>                               | Reply                         |
+| <Kbd>E</Kbd>                               | Archive (restore in Archived) |
+| <Kbd>⌘ Enter</Kbd> / <Kbd>Ctrl Enter</Kbd> | Send the reply                |
+| <Kbd>Esc</Kbd>                             | Close the reply box           |
+
+The letter keys work whenever you are not typing in a field.
+
+## Mentions
+
+Mentions show posts by other people that tag one of your accounts, even if the post has nothing to do with OpenPost. They come from Bluesky, Mastodon, and Threads. If none arrive from an account you connected a while ago, reconnect it to grant the newer permission. Mastodon replies keep the original post's visibility.
+
+## Answer Google reviews
+
+**Reviews** lists feedback for your connected Google Business locations, including star-only and anonymous reviews. Each one shows **Rating** and **Your reply**, if you have one.
+
+Google allows one owner reply per review, up to 4096 bytes. Writing again replaces it, and **Remove your reply** deletes yours. You cannot delete the customer's review. After you reply, Google checks it first:
+
+- **Pending review**: Google is checking it.
+- **Approved**: it is public.
+- **Rejected**: Google refused it. Any policy reason Google gives is shown.
+
+## Keep it fresh
+
+Inbox collects new activity in the background. **Refresh activity** asks for it now. If one network cannot be reached, **Collection issues** says which, and what you already have stays visible.
+
+Viewers and clients can read and refresh Inbox. Replying, archiving, and marking read need the Editor or Admin role.
+
+## If something goes wrong
+
+- **If an account's comments never appear,** check that **Inbox activity** is on for it, then reconnect if the option asks for a permission.
+- **If a reply shows a failure,** read the reason, fix it, and send again. Expired sign-ins need **Reconnect account**.
+- **If you want this in a script,** the API, CLI, and MCP tools read and answer the same Inbox. See [Developers](/automate).
+
+<WhatsNext>
+  <Card href="/guides/messages" title="Messages" description="Answer direct messages." />
+  <Card
+    href="/guides/find-people"
+    title="Find people"
+    description="Grow on Bluesky and Mastodon."
+  />
+  <Card href="/guides/notifications" title="Notifications" description="Choose what reaches you." />
+</WhatsNext>

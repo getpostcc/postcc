@@ -1,0 +1,196 @@
+<script lang="ts">
+	import type { components } from '#lib/api/types.js';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { buildComposerPreview } from '#lib/compose-preview.ts';
+	import type { ComposerSettings, ComposerSettingValue } from './compose/modes';
+	import ComposerPreview from './composer-preview.svelte';
+	import { getPlatformName } from '#lib/utils.ts';
+	import { getLocaleTag } from '#lib/i18n.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { z } from 'zod';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { capabilityCatalogQueryOptions } from '@openpost/query-catalog';
+	import { queryAPI } from '#lib/query/api.ts';
+	import { settingLabel, settingValueLabel } from '#lib/setting-label.ts';
+	let {
+		publication,
+		accounts
+	}: { publication: components['schemas']['PublicationResponse']; accounts: SocialAccount[] } =
+		$props();
+
+	type SettingDefinition = components['schemas']['SettingDefinition'];
+
+	const scalarSchema = z.union([z.string(), z.number()]);
+	const jsonSchema = z.json();
+	const catalog = createQuery(() => capabilityCatalogQueryOptions(queryAPI));
+	function settingRows(
+		rendition: components['schemas']['RenditionResponse'],
+		values: components['schemas']['RenditionResponse']['settings']
+	) {
+		const definitions =
+			catalog.data?.capabilities?.find(
+				(item) =>
+					item.provider === rendition.platform && item.output_profile === rendition.output_profile
+			)?.settings ?? [];
+		return Object.entries(values).flatMap(([key, value]) => {
+			// The preview above already shows a text card as the image it becomes.
+			if (key.startsWith('text_card')) return [];
+			const parsed = jsonSchema.safeParse(value);
+			if (!parsed.success || parsed.data == null || parsed.data === '') return [];
+			const definition = definitions.find((item) => item.key === key);
+			const shown = shownValue(definition, parsed.data);
+			return shown === null ? [] : [{ key, label: rowLabel(key, definition), value: shown }];
+		});
+	}
+	function rowLabel(key: string, definition: SettingDefinition | undefined) {
+		if (definition) return settingLabel(definition);
+		return key === 'first_comment'
+			? m.publishing_setting_first_comment()
+			: key.replaceAll('_', ' ');
+	}
+	/** Null when there is nothing a reader could make sense of. */
+	function shownValue(
+		definition: SettingDefinition | undefined,
+		value: z.infer<typeof jsonSchema>
+	): string | null {
+		if (value === true) return m.common_yes();
+		if (value === false) return m.common_no();
+		const scalar = scalarSchema.safeParse(value);
+		if (!scalar.success) return JSON.stringify(value, null, 2);
+		return settingValueLabel(definition, String(scalar.data));
+	}
+	const valueSchema = z.union([
+		z.null(),
+		z.string(),
+		z.number(),
+		z.boolean(),
+		z.array(z.string()),
+		z.array(z.number()),
+		z.array(z.boolean())
+	]);
+	function settings(
+		value: components['schemas']['RenditionResponse']['settings'] | null | undefined
+	): ComposerSettings {
+		const entries: Array<[string, ComposerSettingValue]> = [];
+		for (const [key, item] of Object.entries(value ?? {})) {
+			const parsed = valueSchema.safeParse(item);
+			if (parsed.success) entries.push([key, parsed.data]);
+		}
+		return Object.fromEntries(entries);
+	}
+	// Members who cannot list the workspace's accounts, such as a review-only client,
+	// still see the destination from the identity stored with the rendition.
+	function identityAccount(
+		identity: components['schemas']['RenditionResponse']['account']
+	):
+		| Pick<SocialAccount, 'platform' | 'account_username' | 'slug' | 'account_avatar_url'>
+		| undefined {
+		if (!identity) return undefined;
+		return {
+			platform: identity.platform,
+			account_username: identity.username || identity.display_name.replace(/^@/u, ''),
+			slug: '',
+			account_avatar_url: identity.avatar_url ?? ''
+		};
+	}
+	// A post without its own title is stored with the start of its text as one;
+	// the preview above already shows that text.
+	function ownTitle(title: string, body: string) {
+		const start = title
+			.trim()
+			.replace(/(…|\.{3})$/u, '')
+			.trimEnd();
+		const flat = (value: string) => value.replace(/\s+/gu, ' ').trim();
+		return flat(body).startsWith(flat(start)) ? '' : title;
+	}
+	function time(value: string) {
+		return new Intl.DateTimeFormat(getLocaleTag(), {
+			dateStyle: 'medium',
+			timeStyle: 'long'
+		}).format(new Date(value));
+	}
+</script>
+
+<div class="grid min-w-0 gap-5">
+	{#each publication.renditions ?? [] as rendition (rendition.id)}
+		{@const listed = accounts.find((item) => item.id === rendition.social_account_id)}
+		{@const account = listed ?? identityAccount(rendition.account)}
+		<section class="grid min-w-0 gap-2">
+			<h3 class="text-sm font-semibold">
+				{listed?.alias ||
+					listed?.account_username ||
+					rendition.account?.display_name ||
+					rendition.social_account_id} · {getPlatformName(rendition.platform)}
+			</h3>
+			{#if rendition.status !== 'published'}
+				<p class="text-xs text-muted-foreground">
+					{rendition.schedule_override || publication.scheduled_at
+						? time(rendition.schedule_override || publication.scheduled_at!)
+						: m.review_timing_later()}
+				</p>
+			{/if}
+			{#if account}
+				<ComposerPreview
+					model={buildComposerPreview({
+						account,
+						mode: (rendition.segments?.length ?? 0) > 1 ? 'thread' : 'post',
+						outputProfile: rendition.output_profile,
+						title: rendition.segments?.[0]?.title?.trim()
+							? rendition.segments[0].title
+							: rendition.title || publication.title,
+						subtitle: rendition.segments?.[0]?.description?.trim()
+							? rendition.segments[0].description
+							: rendition.description,
+						destinationSettings: settings(rendition.settings),
+						segments: (rendition.segments ?? []).map((segment) => ({
+							id: segment.id,
+							text: segment.body,
+							url: segment.url,
+							settings: settings(segment.settings),
+							media: (segment.output_media ?? segment.media ?? []).map((media) => ({
+								id: media.id,
+								mimeType: media.mime_type,
+								altText: media.alt_text,
+								aspectRatio: media.height ? media.width / media.height : undefined,
+								removed: media.removed,
+								settings: settings(media.settings ?? {})
+							}))
+						}))
+					})}
+				/>
+			{:else}
+				<p class="whitespace-pre-wrap">{rendition.body}</p>
+				<p class="text-sm text-destructive">{m.review_account_missing()}</p>
+			{/if}
+			{#each rendition.segments?.length ? rendition.segments : [null] as segment, index (segment?.id ?? rendition.id)}
+				{@const title = ownTitle(
+					segment?.title?.trim() ? segment.title : rendition.title || publication.title,
+					segment?.body || rendition.body || publication.source_text
+				)}
+				{@const description = segment?.description?.trim()
+					? segment.description
+					: rendition.description}
+				{@const values = { ...rendition.settings, ...segment?.settings }}
+				<dl
+					class="grid gap-2 text-sm"
+					aria-label={(rendition.segments?.length ?? 0) > 1 ? String(index + 1) : undefined}
+				>
+					{#if title}<div class="grid min-w-0 gap-1">
+							<dt class="font-medium">{m.workflows_sample_title()}</dt>
+							<dd class="break-words whitespace-pre-wrap">{title}</dd>
+						</div>{/if}
+					{#if description}<div class="grid min-w-0 gap-1">
+							<dt class="font-medium">{m.common_description()}</dt>
+							<dd class="break-words whitespace-pre-wrap">{description}</dd>
+						</div>{/if}
+					{#each settingRows(rendition, values).filter((row) => row.key !== 'first_comment' || index === 0) as row (row.key)}
+						<div class="grid min-w-0 gap-1">
+							<dt class="font-medium">{row.label}</dt>
+							<dd class="break-words whitespace-pre-wrap">{row.value}</dd>
+						</div>
+					{/each}
+				</dl>
+			{/each}
+		</section>
+	{/each}
+</div>

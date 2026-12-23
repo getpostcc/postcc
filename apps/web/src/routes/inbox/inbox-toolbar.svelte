@@ -1,0 +1,206 @@
+<script lang="ts">
+	import type { ComponentProps, Snippet } from 'svelte';
+	import type { SocialAccount } from '#lib/api/client.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { getPlatformName } from '#lib/utils.ts';
+	import ListSearch from '#lib/components/list-search.svelte';
+	import InboxReadSwitch from './inbox-read-switch.svelte';
+	import CommunicationsNavigation from './communications-navigation.svelte';
+	import { accountName, type InboxFilters } from './inbox-shared.svelte.ts';
+	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
+	import { Button } from '@openpost/ui/components/button';
+	import { Checkbox } from '@openpost/ui/components/checkbox';
+	import * as Popover from '@openpost/ui/components/popover';
+	import * as Select from '@openpost/ui/components/select';
+
+	let {
+		active,
+		filters,
+		onchange,
+		accounts,
+		platformOptions,
+		postFiltered,
+		labelFiltered,
+		followUp,
+		simple = false,
+		children
+	}: {
+		active: ComponentProps<typeof CommunicationsNavigation>['active'];
+		filters: InboxFilters;
+		onchange: (filters: InboxFilters) => void;
+		accounts: SocialAccount[];
+		platformOptions: string[];
+		postFiltered?: boolean;
+		labelFiltered?: boolean;
+		/** Engagement only: the view of items flagged for follow-up. */
+		followUp?: { active: boolean; onchange: (view: 'unread' | 'all' | 'follow-up') => void };
+		/** Simple mode has only comments, so the Comments, Messages and Notifications tabs go. */
+		simple?: boolean;
+		children?: Snippet;
+	} = $props();
+
+	const selectedAccount = $derived(accounts.find((account) => account.id === filters.accountId));
+	const activeFilterCount = $derived(
+		[filters.platform, filters.accountId, filters.archived, postFiltered, labelFiltered].filter(
+			Boolean
+		).length
+	);
+	const searchLabel = $derived.by(() => {
+		if (active === 'messages') return m.messages_search();
+		return simple ? m.engagement_search_comments() : m.engagement_search_placeholder();
+	});
+	function update(patch: Partial<InboxFilters>) {
+		onchange({ ...filters, ...patch });
+	}
+	function selectPlatform(value: string) {
+		const platform = value === 'all' ? '' : value;
+		const clearAccount = platform && selectedAccount && selectedAccount.platform !== platform;
+		update({ platform, accountId: clearAccount ? '' : filters.accountId });
+	}
+</script>
+
+<div class="space-y-3">
+	{@render sectionTabs()}
+	<div class="flex min-w-0 flex-wrap items-center gap-2">
+		<ListSearch
+			label={searchLabel}
+			bind:value={() => filters.search, (search) => update({ search })}
+			clearLabel={m.posts_clear_search()}
+			onclear={() => update({ search: '' })}
+			class="flex-1 basis-44 sm:max-w-72 [&_input]:h-11 sm:[&_input]:h-9"
+		/>
+		<div class="flex min-w-0 flex-wrap items-center gap-2">
+			<InboxReadSwitch
+				view={followUp?.active ? 'follow-up' : filters.unreadOnly ? 'unread' : 'all'}
+				includeFollowUp={!!followUp}
+				onchange={followUp?.onchange ?? ((view) => update({ unreadOnly: view === 'unread' }))}
+			/>
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="outline"
+							class="h-11 max-sm:min-w-11 max-sm:px-3 sm:h-9"
+							aria-label={activeFilterCount
+								? m.engagement_filter_button_active({ count: activeFilterCount })
+								: m.common_filters()}
+						>
+							<ThemeIcon role="filter" class="size-4" />
+							<span class="max-sm:sr-only">{m.common_filters()}</span>
+							{#if activeFilterCount}
+								<span
+									class="min-w-5 rounded-full bg-muted px-1.5 text-xs text-foreground tabular-nums"
+									aria-hidden="true">{activeFilterCount}</span
+								>
+							{/if}
+						</Button>
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content
+					align="start"
+					class="max-h-[var(--bits-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+				>
+					<div class="grid gap-3">
+						<div class="grid gap-1.5">
+							<span class="text-xs font-medium text-muted-foreground" id="inbox-platform-label"
+								>{m.engagement_filter_platform()}</span
+							>
+							<Select.Root value={filters.platform || 'all'} onValueChange={selectPlatform}>
+								<Select.Trigger
+									class="h-11 w-full text-sm sm:h-9"
+									aria-labelledby="inbox-platform-label"
+								>
+									{filters.platform ? getPlatformName(filters.platform) : m.common_all_networks()}
+								</Select.Trigger>
+								<Select.Content>
+									<Select.Item value="all">{m.common_all_networks()}</Select.Item>
+									{#each platformOptions as provider (provider)}
+										<Select.Item value={provider}>{getPlatformName(provider)}</Select.Item>
+									{/each}
+								</Select.Content>
+							</Select.Root>
+						</div>
+						{@render accountFilter()}
+
+						{@render children?.()}
+						<label
+							tabindex="-1"
+							class="flex min-h-11 items-center gap-2 border-t pt-2 text-sm sm:min-h-9"
+						>
+							<Checkbox
+								checked={filters.archived}
+								onCheckedChange={(archived) => update({ archived })}
+							/>
+							{m.engagement_archived()}
+						</label>
+					</div>
+				</Popover.Content>
+			</Popover.Root>
+		</div>
+		{#if !simple}
+			{@render findPeople()}
+		{/if}
+	</div>
+</div>
+
+{#snippet findPeople()}
+	<Button
+		href="/grow"
+		variant="ghost"
+		size="sm"
+		class="ms-auto hidden h-11 sm:inline-flex sm:h-9"
+		data-testid="inbox-find-people"
+	>
+		<ThemeIcon role="users" class="size-4" />
+		{m.grow_find_people()}
+	</Button>
+{/snippet}
+
+<!-- Simple mode has only comments, so there are no sections to switch between. -->
+{#snippet sectionTabs()}
+	{#if !simple}<CommunicationsNavigation {active} />{/if}
+{/snippet}
+
+{#snippet accountFilter()}
+	<div class="grid gap-1.5">
+		<span class="text-xs font-medium text-muted-foreground">{m.common_account()}</span>
+		<Select.Root
+			value={filters.accountId || 'all'}
+			onValueChange={(value: string) => update({ accountId: value === 'all' ? '' : value })}
+		>
+			<Select.Trigger
+				class="h-11 w-full text-sm sm:h-9"
+				aria-label={selectedAccount
+					? `${m.analytics_account_filter()}: ${accountName(selectedAccount)}, ${getPlatformName(selectedAccount.platform)}`
+					: m.common_all_accounts()}
+			>
+				{#if selectedAccount}
+					<SocialAccountIdentity
+						name={accountName(selectedAccount)}
+						platform={selectedAccount.platform}
+						avatarUrl={selectedAccount.account_avatar_url}
+						size="sm"
+					/>
+				{:else}
+					{m.common_all_accounts()}
+				{/if}
+			</Select.Trigger>
+			<Select.Content class="w-72 max-w-[calc(100vw-1rem)]">
+				<Select.Item value="all" class="min-h-11">
+					{m.common_all_accounts()}
+				</Select.Item>
+				{#each accounts.filter((account) => !filters.platform || account.platform === filters.platform) as account (account.id)}
+					<Select.Item value={account.id} class="min-h-12 py-2">
+						<SocialAccountIdentity
+							name={accountName(account)}
+							platform={account.platform}
+							avatarUrl={account.account_avatar_url}
+						/>
+					</Select.Item>
+				{/each}
+			</Select.Content>
+		</Select.Root>
+	</div>
+{/snippet}

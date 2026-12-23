@@ -1,0 +1,298 @@
+import { execute } from "./database";
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+
+test.describe("analytics date range", () => {
+  test.describe(`analytics dates light 1280`, () => {
+    test.use({ colorScheme: "light", hasTouch: false });
+    test("presets and custom dates apply complete ranges and cancel safely", async ({
+      page,
+      request,
+    }) => {
+      const { token } = await registerUser(request, `dates-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, token, "Analytics dates");
+      await authenticatePage(page, token);
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      const ranges: { days: string | null; from: string | null; to: string | null }[] = [];
+      await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
+      await page.route("**/api/v1/analytics?**", (route) => {
+        const q = new URL(route.request().url()).searchParams;
+        ranges.push({ days: q.get("days"), from: q.get("from"), to: q.get("to") });
+        return route.fulfill({
+          json: {
+            range_days: Number(q.get("days")),
+            // Range controls appear once the workspace has an analytics account.
+            accounts: [
+              {
+                id: "dates-account",
+                platform: "bluesky",
+                username: "dates",
+                status: "ready",
+                account_supported: true,
+                content_supported: true,
+                stale: false,
+                follower_series: [],
+                metric_metadata: {},
+                metrics: {},
+                missing_account_scopes: [],
+                missing_content_scopes: [],
+              },
+            ],
+            content: [],
+            insights: [],
+            trends: {},
+            summary: {
+              followers: { value: 0, measured: 0 },
+              engagement: { value: 0, measured: 0 },
+              views: { value: 0, measured: 0 },
+              impressions: { value: 0, measured: 0 },
+              reach: { value: 0, measured: 0 },
+              published: 0,
+            },
+          },
+        });
+      });
+      await page.goto(`/analytics?workspace=${workspace.id}`);
+      const trigger = page.getByRole("button", { name: /^Reporting window:/ });
+      await expect(trigger).toContainText("30 days");
+      await trigger.click();
+      await page.getByRole("button", { name: "Last year", exact: true }).click();
+      await expect.poll(() => ranges.at(-1)).toEqual({ days: "365", from: null, to: null });
+      await trigger.click();
+      await page.getByRole("button", { name: "All time", exact: true }).click();
+      await expect.poll(() => ranges.at(-1)).toEqual({ days: "0", from: null, to: null });
+      await trigger.focus();
+      await trigger.press("Enter");
+      await page.getByRole("button", { name: "Custom range", exact: true }).click();
+      await page.getByLabel("From", { exact: true }).fill("2026-07-21");
+      await page.getByLabel("To", { exact: true }).fill("2026-07-22");
+      expect(ranges.at(-1)).toEqual({ days: "0", from: null, to: null });
+      await page.getByRole("button", { name: "Apply", exact: true }).click();
+      await expect
+        .poll(() => ranges.at(-1))
+        .toEqual({ days: "30", from: "2026-07-21", to: "2026-07-22" });
+      await trigger.click();
+      await page.getByLabel("To", { exact: true }).fill("2026-07-20");
+      await expect(page.getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(trigger).toBeFocused();
+      expect(ranges.at(-1)).toEqual({ days: "30", from: "2026-07-21", to: "2026-07-22" });
+      expect(errors).toEqual([]);
+    });
+  });
+});
+
+test.describe("analytics layout", () => {
+  test("native repurpose restores its authorized Workspace before resolving the source", async ({
+    page,
+    request,
+  }) => {
+    const { token } = await registerUser(request, `analytics-handoff-${randomUUID()}@example.com`);
+    const first = await createWorkspace(request, token, "Browser workspace");
+    const target = await createWorkspace(request, token, "Native workspace");
+    await authenticatePage(page, token);
+    await page.addInitScript((workspace) => {
+      localStorage.setItem("openpost_current_workspace", JSON.stringify(workspace));
+    }, first);
+    const reads: string[] = [];
+    await page.route("**/api/v1/account-features?**", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/analytics?**", (route) => {
+      reads.push(new URL(route.request().url()).searchParams.get("workspace_id") ?? "");
+      return route.fulfill({
+        json: {
+          range_days: 30,
+          publication_total: 0,
+          content_total: 0,
+          accounts: [],
+          content: [],
+          publications: [],
+          insights: [],
+          takeaways: [],
+          performance: [],
+          highlights: [],
+          visibility_breakdown: [],
+          follower_series: [],
+          trends: { followers: [], engagement: [], views: [], visibility: [] },
+          summary: {
+            followers: { value: 0, measured: 0 },
+            engagement: { value: 0, measured: 0 },
+            views: { value: 0, measured: 0 },
+            visibility: { value: 0, measured: 0 },
+            impressions: { value: 0, measured: 0 },
+            reach: { value: 0, measured: 0 },
+            published: 0,
+          },
+        },
+      });
+    });
+    let resolved: Record<string, unknown> | undefined;
+    await page.route("**/api/v1/analytics/repurpose", (route) => {
+      resolved = route.request().postDataJSON();
+      return route.fulfill({
+        status: 422,
+        json: { detail: "Source fixture reached" },
+      });
+    });
+    const source = {
+      type: "postcc",
+      publication_id: randomUUID(),
+      rendition_id: randomUUID(),
+    };
+    const query = new URLSearchParams({
+      workspace: target.id,
+      repurpose_type: source.type,
+      repurpose_publication_id: source.publication_id,
+      repurpose_rendition_id: source.rendition_id,
+      days: "30",
+    });
+    await page.goto(`/analytics?${query}`);
+    await expect
+      .poll(() => resolved, { timeout: 15_000 })
+      .toEqual({
+        workspace_id: target.id,
+        reference: source,
+        range: { days: 30 },
+      });
+    expect(reads).toContain(target.id);
+    expect(page.url()).not.toContain("repurpose_type");
+  });
+});
+
+test("repurpose opens the composer even when Posts is the default landing page", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `repurpose-posts-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  await page.context().addCookies([
+    {
+      name: "openpost_session",
+      value: token,
+      domain: "127.0.0.1",
+      path: "/",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
+  const source = "A guide to our launch in Lisbon";
+  await page.route("**/api/v1/analytics/repurpose", (route) =>
+    route.fulfill({
+      json: {
+        handoff_id: randomUUID(),
+        workspace_id: workspace.id,
+        source_text: source,
+        destination_account_ids: [],
+        provenance: {
+          origin: "postcc",
+          platform: "bluesky",
+          published_at: "2026-12-01T10:00:00Z",
+        },
+        evidence: [],
+      },
+    }),
+  );
+  const query = new URLSearchParams({
+    workspace: workspace.id,
+    // A link written before the rename names the earlier type and still opens.
+    repurpose_type: "openpost",
+    repurpose_publication_id: randomUUID(),
+    repurpose_rendition_id: randomUUID(),
+  });
+  await page.goto(`/analytics?${query}`);
+  // A fresh browser opens the short navigation; its composer keeps the full editor mounted but hidden.
+  await expect(
+    page.getByRole("textbox", { name: "Post text", exact: true }).filter({ visible: true }),
+  ).toContainText(source);
+});
+
+test("all accounts shows the full count in the phone filter", async ({ page, request }) => {
+  const { token } = await registerUser(request, `analytics-selection-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Analytics selection");
+  for (const handle of ["launch", "studio"]) {
+    const id = randomUUID();
+    execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+      VALUES ('${id}','${workspace.id}','${handle}','bluesky','${id}','${handle}.bsky.social','\\x00',true)`);
+  }
+  await authenticatePage(page, token);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/analytics");
+  await page.getByRole("button", { name: "Account filter: All accounts" }).click();
+  await expect(page.getByText("2 of 2 selected", { exact: true })).toBeVisible();
+  await page
+    .getByText("studio.bsky.social", { exact: false })
+    .filter({ visible: true })
+    .last()
+    .click();
+  await expect(page.getByText("1 of 2 selected", { exact: true })).toBeVisible();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({
+      path: "tmp/ux-review/analytics-selection.png",
+      animations: "disabled",
+    });
+});
+
+test("freshness warnings keep manual repurposing available", async ({ page, request }) => {
+  const { token } = await registerUser(request, `freshness-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Launch studio");
+  await authenticatePage(page, token);
+  const title = "Join our livestream this Friday";
+  const publication = await createPublication(request, token, workspace.id, title);
+  const account = randomUUID();
+  const id = randomUUID();
+  execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+    VALUES ('${account}','${workspace.id}','studio','bluesky','${account}','studio.bsky.social','\\x00',true);
+    UPDATE publications SET status='published',actual_run_at=now()-interval '1 hour' WHERE id='${publication.id}';
+    INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,status,body)
+    VALUES ('${id}','${publication.id}','${account}','post','bluesky','short_text','published','${title}');
+    INSERT INTO analytics_sync_states (id,workspace_id,subject_type,subject_id,social_account_id,platform,status,metrics_json,last_success_at)
+    VALUES ('rendition:${id}','${workspace.id}','rendition','${id}','${account}','bluesky','ok','{"views":184,"likes":42}',now());`);
+  const reference = { type: "postcc", publication_id: publication.id, rendition_id: id };
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push(msg.text());
+  });
+  const finding = { freshness: "time_sensitive", evaluated_at: new Date().toISOString() };
+  let checked: unknown;
+  await page.route("**/api/v1/analytics/repurpose/freshness", (route) => {
+    checked = route.request().postDataJSON();
+    return route.fulfill({ json: finding });
+  });
+  await page.route("**/api/v1/analytics?**", async (route) => {
+    const data = await (await route.fetch()).json();
+    if (checked)
+      for (const entry of [...data.content, ...data.highlights]) entry.freshness = finding;
+    await route.fulfill({ json: data });
+  });
+  await page.goto(`/analytics?workspace=${workspace.id}`);
+  const highlight = page.getByTestId("analytics-highlight");
+  const row = page.getByTestId("analytics-content-row");
+  await expect(highlight).toBeVisible();
+  const check = highlight.getByRole("button", { name: "Check freshness" });
+  await check.focus();
+  await expect(check).toBeFocused();
+  await check.press("Enter");
+  await expect(highlight.getByText("Time-sensitive wording")).toBeVisible();
+  expect(checked).toEqual({ workspace_id: workspace.id, reference });
+  await expect(row.getByText("Review dates and offers before reusing this post.")).toBeVisible();
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.emulateMedia({
+      colorScheme: width === 390 ? "dark" : "light",
+      reducedMotion: "reduce",
+    });
+    for (const entry of [highlight, row]) {
+      await expect(entry.getByRole("button", { name: "Repurpose", exact: true })).toBeEnabled();
+      expect(await entry.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
+  await highlight.getByRole("button", { name: "Repurpose", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Post text", exact: true }).first()).toContainText(
+    title,
+  );
+  expect(errors).toEqual([]);
+});

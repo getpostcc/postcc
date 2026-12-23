@@ -1,0 +1,1147 @@
+/*
+ * Editor commands that need only the editor stores: playback and playhead,
+ * markers and in/out, timeline toggles and clip edits. UI invocations default
+ * their arguments to the selection and playhead; agents pass explicit ids.
+ */
+import { z } from 'zod';
+import { formatNumber } from '#lib/components/editor-density/scrub-math.ts';
+import { getLocaleTag } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { editorSession } from '../editor.svelte';
+import { editorSelection } from '../editor-selection.svelte';
+import { previewDiagnostics } from '../preview/diagnostics.svelte';
+import { shuttleScrubResume } from '../preview/shuttle-scrub-resume.svelte';
+import { editorSettings } from '../settings/editor-settings.svelte';
+import { sequenceStore } from '../sequences/sequence-store.svelte';
+import { sourceHoverStore } from '../source-monitor/source-hover.svelte';
+import { commandHistory } from '../timeline/commands/command-store.svelte';
+import { markerAfter, markerBefore } from '../timeline/markers';
+import { itemClipboardStore } from '../timeline/stores/item-clipboard-store.svelte';
+import { timelineStore } from '../timeline/stores/timeline-store.svelte';
+import {
+	addAdjustmentLayer,
+	addTransformController,
+	addTextItemAtFrame,
+	removeMarker,
+	setCurrentFrame,
+	setInPoint,
+	setOutPoint,
+	joinItems,
+	linkItems,
+	setItemsReversed,
+	toggleMarkerAtPlayhead,
+	unlinkItems
+} from '../timeline/actions/items';
+import { canTrimItemToPlayhead, trimItemToPlayhead } from '../timeline/actions/trim-playhead';
+import { trimAudioToPicture } from '../timeline/actions/audio-tail';
+import { reframeItems, reframeTargets } from '../timeline/actions/reframe';
+import { findAudioTail } from '../timeline/audio-tail';
+import { canDetachAudio, detachAudio } from '../timeline/actions/detach-audio';
+import { repeatItems } from '../timeline/actions/repeat';
+import { canLinkSelection, expandSelectionWithLinkedItems } from '../timeline/utils/linked-items';
+import {
+	deleteClips,
+	duplicateClips,
+	moveClip,
+	setClipFades,
+	setClipGain,
+	setClipSpeed,
+	splitClips,
+	transformItem,
+	trimClip
+} from '../timeline/actions/clip-edits';
+import { createCompound, dissolveCompound } from '../timeline/actions/compound';
+import { normalizeTransitionPresentation } from '../transitions';
+import { copyTimelineItems, pasteTimelineItems } from '../timeline/actions/item-clipboard';
+import { removeTransition } from '../timeline/actions/transitions.svelte';
+import type { SyncLockCut } from '../timeline/actions/sync-lock-ripple';
+import type { TimelineItem } from '../project/types';
+import {
+	addCrossfadeAfter,
+	applyTransitionAtClip,
+	setTransitionPresentation
+} from '../timeline/actions/transition-edits';
+import { copyColorGradeFromItem, pasteColorGradeToItems } from '../effects/color-grade-clipboard';
+import { conformReversePreview } from '../media/reverse-conform-service';
+import { mediaPool } from '../media/pool.svelte';
+import { videoLibrary } from '../library/library-store.svelte';
+import { shortcutCommandLabels as labels } from './shortcut-labels';
+import { timelineToolCommands } from './track-commands';
+import { commandFailure, defineEditorCommand, type EditorCommandContext } from './types';
+
+const ids = z.array(z.string().min(1));
+const frame = z.number().int().nonnegative();
+const noArgs = z.object({});
+const selectionArgs = z.object({ itemIds: ids.optional() });
+
+function playing(): boolean {
+	return editorSession.clock.isPlaying;
+}
+
+function needsSelection(itemIds: readonly string[] | undefined): true | string {
+	return (itemIds ?? editorSelection.ids).length > 0 || m.video_editor_command_reason_select_clip();
+}
+
+function toggledSound(enabled: boolean) {
+	return enabled ? ('toggleOn' as const) : ('toggleOff' as const);
+}
+
+function sourceOwnsPlayback(): true | string {
+	return !sourceHoverStore.isActive || m.video_editor_command_reason_unavailable();
+}
+
+function updateSelection(ctx: EditorCommandContext, apply: () => void): void {
+	if (ctx.source !== 'agent') apply();
+}
+
+// Playback and playhead -------------------------------------------------------
+
+const togglePlaybackCommand = defineEditorCommand({
+	id: 'playback.toggle',
+	agent: false,
+	label: labels.PLAY_PAUSE,
+	scope: 'preview',
+	shortcuts: ['PLAY_PAUSE'],
+	phase: 'capture',
+	args: noArgs,
+	enabled: () => sourceOwnsPlayback(),
+	run: () => {
+		if (playing()) editorSession.pausePlayback();
+		else
+			editorSession.startPlayback({
+				start: 0,
+				end: Math.max(sequenceStore.activeDurationInFrames, 1),
+				loop: false
+			});
+		return { ok: true };
+	}
+});
+
+function shuttleCommand(id: string, shortcut: 'SHUTTLE_FORWARD' | 'SHUTTLE_REVERSE', rate: 1 | -1) {
+	return defineEditorCommand({
+		id,
+		agent: false,
+		label: labels[shortcut],
+		scope: 'preview',
+		shortcuts: [shortcut],
+		args: noArgs,
+		enabled: () => sourceOwnsPlayback(),
+		run: () => {
+			editorSession.shuttlePlayback(rate, {
+				start: 0,
+				end: Math.max(sequenceStore.activeDurationInFrames, 1)
+			});
+			return { ok: true };
+		}
+	});
+}
+
+const shuttleForwardCommand = shuttleCommand('playback.shuttleForward', 'SHUTTLE_FORWARD', 1);
+const shuttleReverseCommand = shuttleCommand('playback.shuttleReverse', 'SHUTTLE_REVERSE', -1);
+
+const shuttlePauseCommand = defineEditorCommand({
+	id: 'playback.pause',
+	agent: false,
+	label: labels.SHUTTLE_PAUSE,
+	scope: 'preview',
+	shortcuts: ['SHUTTLE_PAUSE'],
+	args: noArgs,
+	enabled: () => {
+		const owned = sourceOwnsPlayback();
+		if (owned !== true) return owned;
+		return playing() || m.video_editor_command_reason_not_playing();
+	},
+	run: () => {
+		shuttleScrubResume.cancel();
+		editorSession.pausePlayback();
+		return { ok: true };
+	}
+});
+
+function playheadCommand(
+	id: string,
+	shortcut: 'PREVIOUS_FRAME' | 'NEXT_FRAME' | 'GO_TO_START' | 'GO_TO_END',
+	target: (ctx: EditorCommandContext) => number,
+	keys?: readonly string[]
+) {
+	return defineEditorCommand({
+		id,
+		agent: false,
+		label: labels[shortcut],
+		scope: 'preview',
+		shortcuts: [shortcut],
+		keys,
+		repeat: true,
+		args: noArgs,
+		enabled: (ctx) => {
+			// Shift+Arrow nudges selected visuals while the preview has focus.
+			if (ctx.key && previewHasFocus(ctx)) return m.video_editor_command_reason_unavailable();
+			return sourceOwnsPlayback();
+		},
+		run: (ctx) => {
+			setCurrentFrame(Math.max(0, target(ctx)));
+			return { ok: true };
+		}
+	});
+}
+
+function previewHasFocus(ctx: EditorCommandContext): boolean {
+	const target = ctx.event?.target;
+	return target instanceof Element && target.closest('[data-editor-protected="preview"]') !== null;
+}
+
+/** Left and Right step one frame, ten with Shift. */
+function frameStep(ctx: EditorCommandContext, direction: -1 | 1): number {
+	return timelineStore.currentFrame + direction * (ctx.key ? 10 : 1);
+}
+
+const playheadCommands = [
+	playheadCommand('playhead.previousFrame', 'PREVIOUS_FRAME', (ctx) => frameStep(ctx, -1), [
+		'shift+left'
+	]),
+	playheadCommand('playhead.nextFrame', 'NEXT_FRAME', (ctx) => frameStep(ctx, 1), ['shift+right']),
+	playheadCommand('playhead.start', 'GO_TO_START', () => 0),
+	playheadCommand('playhead.end', 'GO_TO_END', () => timelineStore.maxItemEndFrame)
+];
+
+// Markers and range ------------------------------------------------------------
+
+const addMarkerCommand = defineEditorCommand({
+	id: 'marker.toggle',
+	agent: false,
+	label: labels.ADD_MARKER,
+	scope: 'timeline',
+	shortcuts: ['ADD_MARKER'],
+	args: noArgs,
+	run: () => {
+		toggleMarkerAtPlayhead();
+		return { ok: true, changed: true };
+	}
+});
+
+/** Removes the selected marker; Delete lifts it before clips when one is selected. */
+const removeMarkerCommand = defineEditorCommand({
+	id: 'marker.remove',
+	agent: false,
+	label: labels.REMOVE_MARKER,
+	scope: 'timeline',
+	shortcuts: ['REMOVE_MARKER'],
+	args: noArgs,
+	enabled: () =>
+		timelineStore.selectedMarkerId !== null || m.video_editor_command_reason_select_marker(),
+	run: () => {
+		const id = timelineStore.selectedMarkerId;
+		if (!id) return commandFailure('missing', m.video_editor_command_reason_select_marker());
+		removeMarker(id);
+		return { ok: true, changed: true };
+	}
+});
+
+function markerStepCommand(id: string, shortcut: 'PREVIOUS_MARKER' | 'NEXT_MARKER') {
+	const find = () =>
+		shortcut === 'PREVIOUS_MARKER'
+			? markerBefore(timelineStore.markers, timelineStore.currentFrame)
+			: markerAfter(timelineStore.markers, timelineStore.currentFrame);
+	return defineEditorCommand({
+		id,
+		agent: false,
+		label: labels[shortcut],
+		scope: 'timeline',
+		shortcuts: [shortcut],
+		args: noArgs,
+		enabled: () => find() !== undefined || m.video_editor_command_reason_unavailable(),
+		run: () => {
+			const marker = find();
+			if (!marker) return commandFailure('missing', m.video_editor_command_reason_unavailable());
+			timelineStore._setSelectedMarkerId(marker.id);
+			setCurrentFrame(marker.frame);
+			return { ok: true };
+		}
+	});
+}
+
+function rangeCommand(
+	id: string,
+	shortcut: 'MARK_IN' | 'MARK_OUT' | 'CLEAR_IN_OUT',
+	apply: () => void
+) {
+	return defineEditorCommand({
+		id,
+		agent: false,
+		label: labels[shortcut],
+		scope: 'timeline',
+		shortcuts: [shortcut],
+		args: noArgs,
+		// The source monitor owns these bindings while it is hovered.
+		enabled: () => sourceOwnsPlayback(),
+		run: () => {
+			apply();
+			return { ok: true, changed: true };
+		}
+	});
+}
+
+const markerCommands = [
+	addMarkerCommand,
+	removeMarkerCommand,
+	markerStepCommand('marker.previous', 'PREVIOUS_MARKER'),
+	markerStepCommand('marker.next', 'NEXT_MARKER'),
+	rangeCommand('range.markIn', 'MARK_IN', () => setInPoint(timelineStore.currentFrame)),
+	rangeCommand('range.markOut', 'MARK_OUT', () => setOutPoint(timelineStore.currentFrame)),
+	rangeCommand('range.clear', 'CLEAR_IN_OUT', () => {
+		setInPoint(null);
+		setOutPoint(null);
+	})
+];
+
+// Toggles and history ------------------------------------------------------------
+
+function toggleCommand(
+	id: string,
+	shortcut:
+		| 'TOGGLE_LINKED_SELECTION'
+		| 'TOGGLE_SNAP'
+		| 'TOGGLE_CANVAS_SNAP'
+		| 'TOGGLE_PERFORMANCE_OVERLAY',
+	scope: 'timeline' | 'preview' | 'global',
+	toggle: () => boolean
+) {
+	return defineEditorCommand({
+		id,
+		agent: false,
+		label: labels[shortcut],
+		scope,
+		shortcuts: [shortcut],
+		args: noArgs,
+		run: () => ({ ok: true, sound: toggledSound(toggle()) })
+	});
+}
+
+const toggleCommands = [
+	toggleCommand('timeline.toggleLinkedSelection', 'TOGGLE_LINKED_SELECTION', 'timeline', () => {
+		const enabled = !timelineStore.linkedSelectionEnabled;
+		timelineStore._setLinkedSelectionEnabled(enabled);
+		return enabled;
+	}),
+	toggleCommand('timeline.toggleSnap', 'TOGGLE_SNAP', 'timeline', () => {
+		const enabled = !timelineStore.snapEnabled;
+		timelineStore._setSnapEnabled(enabled);
+		return enabled;
+	}),
+	defineEditorCommand({
+		id: 'timeline.toggleRippleTrim',
+		agent: false,
+		label: m.video_editor_ripple_trim,
+		scope: 'timeline',
+		args: noArgs,
+		run: () => {
+			const enabled = !timelineStore.rippleTrimEnabled;
+			timelineStore._setRippleTrimEnabled(enabled);
+			return { ok: true, sound: toggledSound(enabled) };
+		}
+	}),
+	toggleCommand('preview.toggleCanvasSnap', 'TOGGLE_CANVAS_SNAP', 'preview', () => {
+		const enabled = !editorSettings.canvasSnapEnabled;
+		editorSettings.set('canvasSnapEnabled', enabled);
+		return enabled;
+	}),
+	toggleCommand('preview.togglePerformanceOverlay', 'TOGGLE_PERFORMANCE_OVERLAY', 'preview', () => {
+		const enabled = !previewDiagnostics.performanceOverlay;
+		previewDiagnostics.setPerformanceOverlay(enabled);
+		return enabled;
+	})
+];
+
+const undoCommand = defineEditorCommand({
+	id: 'history.undo',
+	agent: false,
+	label: labels.UNDO,
+	scope: 'global',
+	shortcuts: ['UNDO'],
+	allowControls: true,
+	args: noArgs,
+	run: () => {
+		if (!commandHistory.canUndo)
+			return commandFailure('empty', m.common_nothing_to_undo(), {
+				silent: true
+			});
+		commandHistory.undo();
+		return { ok: true, changed: true };
+	}
+});
+
+const redoCommand = defineEditorCommand({
+	id: 'history.redo',
+	agent: false,
+	label: labels.REDO,
+	scope: 'global',
+	shortcuts: ['REDO'],
+	allowControls: true,
+	args: noArgs,
+	run: () => {
+		if (!commandHistory.canRedo)
+			return commandFailure('empty', m.common_nothing_to_redo(), {
+				silent: true
+			});
+		commandHistory.redo();
+		return { ok: true, changed: true };
+	}
+});
+
+// Clip edits ---------------------------------------------------------------------
+
+export const splitCommand = defineEditorCommand({
+	id: 'clip.split',
+	label: labels.SPLIT_AT_PLAYHEAD,
+	scope: 'timeline',
+	shortcuts: ['SPLIT_AT_PLAYHEAD', 'SPLIT_AT_PLAYHEAD_ALT'],
+	args: z.object({
+		itemIds: ids.optional(),
+		frame: frame.optional(),
+		includeLinked: z.boolean().optional(),
+		exact: z.boolean().optional()
+	}),
+	run: (_ctx, args) => {
+		const result = splitClips({
+			itemIds: args.itemIds ?? editorSelection.ids,
+			frame: args.frame ?? timelineStore.currentFrame,
+			includeLinked: args.includeLinked ?? timelineStore.linkedSelectionEnabled,
+			exact: args.exact
+		});
+		if (!result.ok)
+			return {
+				...commandFailure(result.code, result.code, {
+					silent: true,
+					sound: 'error'
+				}),
+				itemId: result.itemId
+			};
+		return { ...result, changed: true, sound: 'confirm' as const };
+	}
+});
+
+function deleteCommand(id: string, ripple: boolean) {
+	return defineEditorCommand({
+		id,
+		label: ripple ? labels.RIPPLE_DELETE : labels.DELETE_SELECTED,
+		scope: 'timeline',
+		shortcuts: ripple
+			? ['RIPPLE_DELETE', 'RIPPLE_DELETE_ALT']
+			: ['DELETE_SELECTED', 'DELETE_SELECTED_ALT'],
+		args: z.object({
+			itemIds: ids.optional(),
+			includeLinked: z.boolean().optional()
+		}),
+		enabled: (_ctx, args) => needsSelection(args.itemIds),
+		run: (ctx, args) => {
+			const result = deleteClips({
+				itemIds: args.itemIds ?? editorSelection.ids,
+				ripple,
+				includeLinked: args.includeLinked ?? timelineStore.linkedSelectionEnabled
+			});
+			if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
+			updateSelection(ctx, () => editorSelection.selectItems([], null));
+			const success = { ...result, changed: true, sound: 'delete' as const };
+			const notice = syncLockCutNotice(result.syncLockCuts);
+			if (!notice) return success;
+			return { ...success, notice, tone: 'info' as const, undoable: true };
+		}
+	});
+}
+
+/** Names what a ripple cut from clips on other, sync-locked tracks (TL-09). */
+function syncLockCutNotice(cuts: readonly SyncLockCut[]): string | undefined {
+	if (cuts.length === 0) return undefined;
+	const frames = cuts.reduce((sum, cut) => sum + cut.frames, 0);
+	const seconds = formatNumber(frames / Math.max(1, timelineStore.fps), 1, getLocaleTag());
+	return cuts.length === 1
+		? m.video_editor_sync_lock_ripple_cut({ seconds, name: cuts[0]!.label })
+		: m.video_editor_sync_lock_ripple_cut_many({ seconds, count: cuts.length });
+}
+
+export const deleteClipsCommand = deleteCommand('clip.delete', false);
+export const rippleDeleteClipsCommand = deleteCommand('clip.rippleDelete', true);
+
+/** Delete lifts a selected transition before markers and clips. */
+const removeSelectedTransitionCommand = defineEditorCommand({
+	id: 'transition.remove',
+	label: m.video_editor_break_transition,
+	scope: 'timeline',
+	shortcuts: ['DELETE_SELECTED', 'DELETE_SELECTED_ALT'],
+	args: z.object({ transitionId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) =>
+		(args.transitionId ?? editorSelection.transitionId) !== null ||
+		m.video_editor_command_reason_select_transition(),
+	run: (ctx, args) => {
+		const id = args.transitionId ?? editorSelection.transitionId;
+		if (!id) return commandFailure('missing', m.video_editor_command_reason_select_transition());
+		removeTransition(id);
+		updateSelection(ctx, () => editorSelection.selectTransition(null));
+		return {
+			ok: true,
+			changed: true,
+			notice: ctx.source === 'keyboard' ? undefined : m.video_editor_transition_removed(),
+			tone: 'info' as const
+		};
+	}
+});
+
+/** Lifts the selected marker with Delete when no transition is selected. */
+const deleteSelectedMarkerCommand = defineEditorCommand({
+	...removeMarkerCommand,
+	id: 'marker.removeSelected',
+	shortcuts: ['DELETE_SELECTED', 'DELETE_SELECTED_ALT']
+});
+
+const copyClipsCommand = defineEditorCommand({
+	id: 'clipboard.copy',
+	agent: false,
+	label: labels.COPY,
+	scope: 'timeline',
+	shortcuts: ['COPY'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (_ctx, args) => {
+		const result = copyTimelineItems({
+			itemIds: args.itemIds ?? editorSelection.ids,
+			cut: false,
+			includeLinked: timelineStore.linkedSelectionEnabled
+		});
+		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
+		return {
+			...result,
+			notice: m.video_editor_clipboard_copied_items({ count: result.copied }),
+			tone: 'success' as const
+		};
+	}
+});
+
+const cutClipsCommand = defineEditorCommand({
+	id: 'clipboard.cut',
+	agent: false,
+	label: labels.CUT,
+	scope: 'timeline',
+	shortcuts: ['CUT'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const result = copyTimelineItems({
+			itemIds: args.itemIds ?? editorSelection.ids,
+			cut: true,
+			includeLinked: timelineStore.linkedSelectionEnabled
+		});
+		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
+		updateSelection(ctx, () => editorSelection.selectItems([], null));
+		return {
+			...result,
+			changed: true,
+			notice: m.video_editor_clipboard_cut_items({ count: result.copied }),
+			tone: 'success' as const
+		};
+	}
+});
+
+const pasteClipsCommand = defineEditorCommand({
+	id: 'clipboard.paste',
+	agent: false,
+	label: labels.PASTE,
+	scope: 'timeline',
+	shortcuts: ['PASTE'],
+	args: z.object({
+		frame: frame.optional(),
+		trackId: z.string().min(1).nullable().optional()
+	}),
+	enabled: () => itemClipboardStore.hasItems || m.video_editor_command_reason_clipboard_empty(),
+	run: (ctx, args) => {
+		// Without a track, the placement rule starts from the targeted track.
+		const result = pasteTimelineItems({
+			frame: args.frame ?? timelineStore.currentFrame,
+			trackId: args.trackId ?? null
+		});
+		if (!result.ok)
+			return commandFailure(result.code, m.video_editor_command_reason_clipboard_empty(), {
+				silent: true
+			});
+		updateSelection(ctx, () => editorSelection.selectItems(result.pasted, result.pasted.at(-1)));
+		return {
+			...result,
+			changed: true,
+			notice:
+				result.pasted.length === 1
+					? m.video_editor_clipboard_pasted_items_one()
+					: m.video_editor_clipboard_pasted_items({ count: result.pasted.length }),
+			tone: 'success' as const
+		};
+	}
+});
+
+/**
+ * Nest selection: moves the clips into a new nested sequence (also the start
+ * of an animated scene) and leaves one instance in their place. The sequence
+ * opens in the timeline with `sequence.open`.
+ */
+function defaultCompoundName(itemIds: readonly string[]): string {
+	const selected = itemIds
+		.map((id) => timelineStore.itemById.get(id))
+		.filter((item): item is TimelineItem => item !== undefined);
+	const textItem = selected.find((item) => item.type === 'text' && item.text?.trim());
+	if (textItem?.text) {
+		const firstLine = textItem.text.split('\n')[0]?.trim();
+		if (firstLine) return firstLine.slice(0, 32);
+	}
+	const firstLabel = selected.find((item) => item.label?.trim())?.label.trim();
+	if (firstLabel) return firstLabel.slice(0, 32);
+	return m.video_editor_compound_default();
+}
+
+const createCompoundCommand = defineEditorCommand({
+	id: 'clip.createCompound',
+	label: m.video_editor_create_compound,
+	scope: 'timeline',
+	args: selectionArgs.extend({ name: z.string().trim().min(1).max(120).optional() }),
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const ids = args.itemIds ?? editorSelection.ids;
+		const result = createCompound({
+			itemIds: ids,
+			name: args.name ?? defaultCompoundName(ids)
+		});
+		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
+		updateSelection(ctx, () => editorSelection.selectItems(result.wrapperIds));
+		return {
+			...result,
+			changed: true,
+			notice: m.video_editor_compound_created(),
+			tone: 'success' as const
+		};
+	}
+});
+
+const dissolveCompoundCommand = defineEditorCommand({
+	id: 'clip.dissolveCompound',
+	label: m.video_editor_dissolve_compound,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) => needsSelection(args.itemId ? [args.itemId] : undefined),
+	run: (ctx, args) => {
+		const itemId = args.itemId ?? editorSelection.itemId;
+		if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
+		const result = dissolveCompound({ itemId });
+		if (!result.ok) return commandFailure(result.code, result.code, { silent: true });
+		updateSelection(ctx, () => editorSelection.selectItems(result.restored));
+		return { ...result, changed: true };
+	}
+});
+
+const reverseClipsCommand = defineEditorCommand({
+	id: 'clip.reverse',
+	label: m.video_editor_clip_reverse,
+	scope: 'timeline',
+	args: z.object({ itemIds: ids.optional(), reversed: z.boolean() }),
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (_ctx, args) => {
+		const updated = setItemsReversed(args.itemIds ?? editorSelection.ids, args.reversed);
+		if (updated.length === 0) return commandFailure('rejected', 'rejected', { silent: true });
+		if (args.reversed) {
+			const mediaIds = new Set(
+				updated.flatMap((id) => {
+					const item = timelineStore.itemById.get(id);
+					return item?.type === 'video' && item.mediaId ? [item.mediaId] : [];
+				})
+			);
+			for (const mediaId of mediaIds) {
+				const media = mediaPool.get(mediaId);
+				if (media) void conformReversePreview(media).catch(() => undefined);
+			}
+		}
+		return { ok: true, changed: true, updated };
+	}
+});
+
+const addCrossfadeCommand = defineEditorCommand({
+	id: 'transition.addCrossfade',
+	label: m.video_editor_crossfade,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) => needsSelection(args.itemId ? [args.itemId] : undefined),
+	run: (ctx, args) => {
+		const itemId = args.itemId ?? editorSelection.itemId;
+		if (!itemId) return commandFailure('missing', m.video_editor_command_reason_select_clip());
+		const result = addCrossfadeAfter({ itemId });
+		if (!result.ok)
+			return commandFailure(
+				result.code,
+				result.code === 'no-neighbor'
+					? m.video_editor_no_neighbor()
+					: m.video_editor_transition_add_failed(),
+				{ tone: result.code === 'no-neighbor' ? 'info' : 'error' }
+			);
+		updateSelection(ctx, () => editorSelection.selectTransition(result.transitionId));
+		return { ...result, changed: true };
+	}
+});
+
+/**
+ * Applies a transition presentation: restyles the selected transition, or
+ * adds one at the selected clip's nearest editable edge.
+ */
+const applyTransitionCommand = defineEditorCommand({
+	id: 'transition.apply',
+	label: m.video_editor_transition,
+	scope: 'timeline',
+	args: z.object({
+		presentation: z.string().min(1),
+		direction: z.enum(['from-left', 'from-right', 'from-top', 'from-bottom']).optional(),
+		itemId: z.string().min(1).optional(),
+		transitionId: z.string().min(1).optional()
+	}),
+	run: (ctx, args) => {
+		const transitionId = args.transitionId ?? (args.itemId ? null : editorSelection.transitionId);
+		let result;
+		if (transitionId) {
+			result = setTransitionPresentation({
+				transitionId,
+				presentation: args.presentation,
+				direction: args.direction
+			});
+		} else {
+			if (!args.itemId && editorSelection.itemIds.length > 1)
+				return commandFailure('select-one', m.video_editor_transition_select_one_clip(), {
+					tone: 'info'
+				});
+			const itemId = args.itemId ?? editorSelection.itemId;
+			if (!itemId)
+				return commandFailure('select-one', m.video_editor_transition_select_one_clip(), {
+					tone: 'info'
+				});
+			result = applyTransitionAtClip({
+				itemId,
+				presentation: args.presentation,
+				direction: args.direction
+			});
+		}
+		if (!result.ok) {
+			if (result.code === 'locked')
+				return commandFailure('locked', m.video_editor_agent_error_locked_tracks(), {
+					tone: 'error'
+				});
+			if (result.code === 'no-neighbor')
+				return commandFailure('no-neighbor', m.video_editor_no_neighbor(), {
+					tone: 'info'
+				});
+			if (result.code === 'no-handles')
+				return commandFailure('no-handles', m.video_editor_transition_needs_handles(), {
+					tone: 'info'
+				});
+			return commandFailure(result.code, m.video_editor_transition_add_failed(), {
+				tone: 'error'
+			});
+		}
+		const { presentation } = normalizeTransitionPresentation(args.presentation);
+		videoLibrary.recordChoice(`${videoLibrary.scope}:transition:${presentation}`, presentation);
+		const created = result.transitionId;
+		if (!transitionId) updateSelection(ctx, () => editorSelection.selectTransition(created));
+		return { ...result, changed: true };
+	}
+});
+
+const copyGradeCommand = defineEditorCommand({
+	id: 'grade.copy',
+	agent: false,
+	label: m.video_editor_color_copy_grade,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) => needsSelection(args.itemId ? [args.itemId] : undefined),
+	run: (_ctx, args) => {
+		const itemId = args.itemId ?? editorSelection.itemId;
+		const result = itemId ? copyColorGradeFromItem(itemId) : null;
+		if (!result) return commandFailure('no-grade', 'no-grade', { silent: true });
+		return {
+			ok: true,
+			...result,
+			notice: m.video_editor_color_grade_copied(),
+			tone: 'success' as const
+		};
+	}
+});
+
+const pasteGradeCommand = defineEditorCommand({
+	id: 'grade.paste',
+	agent: false,
+	label: m.video_editor_color_paste_grade,
+	scope: 'timeline',
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (_ctx, args) => {
+		const result = pasteColorGradeToItems(args.itemIds ?? editorSelection.ids);
+		if (!result) return commandFailure('rejected', 'rejected', { silent: true });
+		return {
+			ok: true,
+			...result,
+			changed: true,
+			notice: m.video_editor_color_grade_pasted(),
+			tone: 'success' as const
+		};
+	}
+});
+
+const addTextCommand = defineEditorCommand({
+	id: 'text.add',
+	agent: false,
+	label: m.video_editor_add_text,
+	scope: 'timeline',
+	args: noArgs,
+	run: (ctx) => {
+		const id = addTextItemAtFrame(m.video_editor_text_default_label());
+		updateSelection(ctx, () => editorSelection.selectItem(id));
+		return { ok: true, changed: true, itemId: id };
+	}
+});
+
+const addControllerCommand = defineEditorCommand({
+	id: 'clip.addController',
+	label: m.video_editor_motion_add_controller,
+	scope: 'timeline',
+	args: noArgs,
+	run: (ctx) => {
+		const id = addTransformController(m.video_editor_motion_controller_default());
+		updateSelection(ctx, () => editorSelection.selectItem(id));
+		return { ok: true, changed: true, itemId: id };
+	}
+});
+
+const addAdjustmentLayerCommand = defineEditorCommand({
+	id: 'adjustment.add',
+	label: m.video_editor_add_adjustment_layer,
+	scope: 'timeline',
+	args: noArgs,
+	run: (ctx) => {
+		const id = addAdjustmentLayer(m.video_editor_adjustment_layer());
+		updateSelection(ctx, () => editorSelection.selectItem(id));
+		return { ok: true, changed: true, itemId: id };
+	}
+});
+
+// Agent-addressable clip edits. They take explicit targets; UI surfaces with
+// direct manipulation (drag, inspector fields) call the same actions.
+
+function targetFailure(result: { code: string; itemId?: string }) {
+	return {
+		...commandFailure(result.code, result.code, { silent: true }),
+		itemId: result.itemId
+	};
+}
+
+export const moveClipCommand = defineEditorCommand({
+	id: 'clip.move',
+	label: m.video_editor_command_move_clip,
+	scope: 'timeline',
+	args: z.object({
+		itemId: z.string().min(1),
+		frame,
+		trackId: z.string().min(1)
+	}),
+	run: (_ctx, args) => {
+		const result = moveClip(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+export const trimClipCommand = defineEditorCommand({
+	id: 'clip.trim',
+	label: m.video_editor_command_trim_clip,
+	scope: 'timeline',
+	args: z.object({
+		itemId: z.string().min(1),
+		edge: z.enum(['start', 'end']),
+		frame
+	}),
+	run: (_ctx, args) => {
+		const result = trimClip(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+const trimToPlayheadCommand = defineEditorCommand({
+	id: 'clip.trimToPlayhead',
+	label: m.video_editor_trim_start_playhead,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional(), edge: z.enum(['start', 'end']) }),
+	enabled: (_ctx, args) => {
+		const id = args.itemId ?? editorSelection.itemId;
+		return (
+			(id !== null && canTrimItemToPlayhead(id, args.edge)) ||
+			m.video_editor_command_reason_unavailable()
+		);
+	},
+	run: (_ctx, args) => {
+		const id = args.itemId ?? editorSelection.itemId;
+		return id && trimItemToPlayhead(id, args.edge)
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true });
+	}
+});
+
+const trimAudioToPictureCommand = defineEditorCommand({
+	id: 'audio.trimToPicture',
+	label: m.video_editor_trim_audio_to_picture_command,
+	scope: 'timeline',
+	description: 'End every audio clip that plays past the last frame of picture at that frame.',
+	args: noArgs,
+	enabled: () =>
+		findAudioTail(timelineStore.items, timelineStore.tracks, timelineStore.fps) !== null ||
+		m.video_editor_command_reason_unavailable(),
+	run: () =>
+		trimAudioToPicture()
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true })
+});
+
+const reframeCommand = defineEditorCommand({
+	id: 'clips.reframe',
+	label: m.video_editor_reframe_command,
+	scope: 'timeline',
+	description:
+		'Centre photos and videos and fit them inside the canvas ("fit"), fill it ("fill"), or fit with a blurred backdrop ("fit-blur"). Use follow-focus to cover the canvas while tracking screen zooms. Acts on itemIds, or every photo and video when omitted.',
+	args: z.object({
+		mode: z.enum(['fit', 'fill', 'fit-blur', 'follow-focus']),
+		itemIds: z.array(z.string().min(1)).optional()
+	}),
+	enabled: (_ctx, args) =>
+		reframeTargets(args.itemIds).length > 0 || m.video_editor_command_reason_unavailable(),
+	run: (_ctx, args) => {
+		const count = reframeItems(args.mode, args.itemIds);
+		return count > 0
+			? {
+					ok: true,
+					changed: true,
+					count,
+					notice: count === 1 ? m.video_editor_reframed_one() : m.video_editor_reframed({ count }),
+					undoable: true
+				}
+			: commandFailure('unchanged', m.video_editor_command_reason_unavailable(), { silent: true });
+	}
+});
+
+const joinClipsCommand = defineEditorCommand({
+	id: 'clip.join',
+	label: labels.JOIN_ITEMS,
+	scope: 'timeline',
+	shortcuts: ['JOIN_ITEMS'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const joined = joinItems([...(args.itemIds ?? editorSelection.ids)]);
+		if (joined.length === 0)
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		updateSelection(ctx, () => editorSelection.selectItems(joined, joined.at(-1)));
+		return { ok: true, changed: true, joined };
+	}
+});
+
+const linkClipsCommand = defineEditorCommand({
+	id: 'clip.link',
+	label: labels.LINK_AUDIO_VIDEO,
+	scope: 'timeline',
+	shortcuts: ['LINK_AUDIO_VIDEO'],
+	args: selectionArgs,
+	enabled: (_ctx, args) =>
+		canLinkSelection(timelineStore.items, [...(args.itemIds ?? editorSelection.ids)]) ||
+		m.video_editor_command_reason_unavailable(),
+	run: (ctx, args) => {
+		const itemIds = [...(args.itemIds ?? editorSelection.ids)];
+		if (!linkItems(itemIds))
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		const linked = expandSelectionWithLinkedItems(timelineStore.items, itemIds);
+		updateSelection(ctx, () => editorSelection.selectItems(linked, linked.at(-1)));
+		return { ok: true, changed: true };
+	}
+});
+
+const unlinkClipsCommand = defineEditorCommand({
+	id: 'clip.unlink',
+	label: labels.UNLINK_AUDIO_VIDEO,
+	scope: 'timeline',
+	shortcuts: ['UNLINK_AUDIO_VIDEO'],
+	args: selectionArgs,
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (_ctx, args) =>
+		unlinkItems([...(args.itemIds ?? editorSelection.ids)])
+			? { ok: true, changed: true }
+			: commandFailure('rejected', m.video_editor_command_reason_unavailable(), { silent: true })
+});
+
+const detachAudioCommand = defineEditorCommand({
+	id: 'clip.detachAudio',
+	label: m.video_editor_detach_audio,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1).optional() }),
+	enabled: (_ctx, args) => {
+		const item = timelineStore.itemById.get(args.itemId ?? editorSelection.itemId ?? '');
+		return (
+			(item !== undefined && canDetachAudio(item)) || m.video_editor_command_reason_unavailable()
+		);
+	},
+	run: (ctx, args) => {
+		const audioId = detachAudio(args.itemId ?? editorSelection.itemId ?? '');
+		if (!audioId)
+			return commandFailure('rejected', m.video_editor_command_reason_unavailable(), {
+				silent: true
+			});
+		updateSelection(ctx, () =>
+			editorSelection.selectItems(
+				expandSelectionWithLinkedItems(timelineStore.items, [audioId]),
+				audioId
+			)
+		);
+		return { ok: true, changed: true, itemId: audioId };
+	}
+});
+
+const repeatClipsCommand = defineEditorCommand({
+	id: 'clip.repeat',
+	label: m.video_editor_repeat,
+	scope: 'timeline',
+	args: z.object({
+		itemIds: ids.optional(),
+		copies: z.number().int().min(1).max(100),
+		gapSeconds: z.number().min(0).max(3600),
+		endSeconds: z.number().min(0).optional()
+	}),
+	enabled: (_ctx, args) => needsSelection(args.itemIds),
+	run: (ctx, args) => {
+		const added = repeatItems({ ...args, itemIds: args.itemIds ?? editorSelection.ids });
+		if (!added) return commandFailure('occupied', m.video_editor_repeat_blocked());
+		updateSelection(ctx, () => editorSelection.selectItems(added, added.at(-1)));
+		return { ok: true, changed: true, added };
+	}
+});
+
+export const duplicateClipsCommand = defineEditorCommand({
+	id: 'clip.duplicate',
+	label: m.common_duplicate,
+	scope: 'timeline',
+	args: z.object({
+		itemIds: ids.min(1),
+		includeLinked: z.boolean(),
+		placement: z.enum(['after', 'above'])
+	}),
+	run: (_ctx, args) => {
+		const result = duplicateClips(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+export const setClipSpeedCommand = defineEditorCommand({
+	id: 'clip.speed',
+	label: m.video_editor_clip_speed,
+	scope: 'timeline',
+	args: z.object({
+		itemId: z.string().min(1),
+		rate: z.number().positive().max(16)
+	}),
+	run: (_ctx, args) => {
+		const result = setClipSpeed(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+export const transformItemCommand = defineEditorCommand({
+	id: 'item.transform',
+	label: m.video_editor_property_transform,
+	scope: 'preview',
+	args: z.object({
+		itemId: z.string().min(1),
+		frame: frame.optional(),
+		transform: z.object({
+			x: z.number().finite().optional(),
+			y: z.number().finite().optional(),
+			width: z.number().finite().positive().optional(),
+			height: z.number().finite().positive().optional(),
+			rotation: z.number().finite().optional(),
+			opacity: z.number().min(0).max(1).optional()
+		})
+	}),
+	run: (_ctx, args) => {
+		const result = transformItem({ ...args, frame: args.frame ?? timelineStore.currentFrame });
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+export const setClipGainCommand = defineEditorCommand({
+	id: 'audio.gain',
+	label: m.video_editor_clip_volume,
+	scope: 'timeline',
+	args: z.object({ itemId: z.string().min(1), gain: z.number().min(0).max(1) }),
+	run: (_ctx, args) => {
+		const result = setClipGain(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+export const setClipFadesCommand = defineEditorCommand({
+	id: 'clip.fades',
+	label: m.video_editor_command_clip_fades,
+	scope: 'timeline',
+	args: z.object({
+		itemId: z.string().min(1),
+		kind: z.enum(['audio', 'visual']),
+		fadeInSeconds: z.number().finite().nonnegative(),
+		fadeOutSeconds: z.number().finite().nonnegative()
+	}),
+	run: (_ctx, args) => {
+		const result = setClipFades(args);
+		return result.ok ? { ...result, changed: true } : targetFailure(result);
+	}
+});
+
+/** Store-only editor commands, registered by the editor route while a project is open. */
+export const timelineCommands = [
+	togglePlaybackCommand,
+	shuttleForwardCommand,
+	shuttleReverseCommand,
+	shuttlePauseCommand,
+	...playheadCommands,
+	...markerCommands,
+	...toggleCommands,
+	undoCommand,
+	redoCommand,
+	splitCommand,
+	rippleDeleteClipsCommand,
+	removeSelectedTransitionCommand,
+	deleteSelectedMarkerCommand,
+	deleteClipsCommand,
+	copyClipsCommand,
+	cutClipsCommand,
+	pasteClipsCommand,
+	createCompoundCommand,
+	addControllerCommand,
+	dissolveCompoundCommand,
+	reverseClipsCommand,
+	addCrossfadeCommand,
+	applyTransitionCommand,
+	copyGradeCommand,
+	pasteGradeCommand,
+	addTextCommand,
+	addAdjustmentLayerCommand,
+	moveClipCommand,
+	trimClipCommand,
+	duplicateClipsCommand,
+	repeatClipsCommand,
+	trimToPlayheadCommand,
+	trimAudioToPictureCommand,
+	reframeCommand,
+	joinClipsCommand,
+	linkClipsCommand,
+	unlinkClipsCommand,
+	detachAudioCommand,
+	setClipSpeedCommand,
+	transformItemCommand,
+	setClipGainCommand,
+	setClipFadesCommand,
+	...timelineToolCommands
+];

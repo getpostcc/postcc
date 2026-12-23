@@ -1,0 +1,87 @@
+---
+title: Developers
+description: Create drafts, schedule posts, and check results from your own code, scripts, or n8n.
+icon: Braces
+full: true
+---
+
+<BeforeYouStart>
+
+- A developer token from **Settings → You → Developer access**, or a signed-in CLI profile
+- Access to the workspace you want to automate
+
+</BeforeYouStart>
+
+## Choose an interface
+
+<Cards>
+  <Card
+    href="/automate/sdk"
+    icon="Braces"
+    title="TypeScript SDK"
+    description="Use JavaScript or TypeScript on Node.js, Bun, or Cloudflare Workers."
+  />
+  <Card
+    href="/automate/api"
+    icon="Globe"
+    title="HTTP API"
+    description="Send requests in any language, even for operations the SDK lacks."
+  />
+  <Card
+    href="/automate/cli"
+    icon="Terminal"
+    title="Command-line interface"
+    description="Shell commands, scripts, and CI jobs."
+  />
+  <Card
+    href="/automate/n8n"
+    icon="Boxes"
+    title="n8n workflows"
+    description="Start a visual workflow with an n8n timer or webhook."
+  />
+</Cards>
+
+All four use the app's workspace permissions and publishing jobs.
+
+## Your first integration
+
+<Steps>
+  <Step title="List your workspaces.">
+    Check that the response includes your workspace and copy its ID.
+  </Step>
+  <Step title="Create an unpublished draft.">
+    Open **Posts → Drafts** and check the text and accounts.
+  </Step>
+  <Step title="Schedule or publish, then check each destination.">
+    Publishing runs in the background. A successful request alone does not confirm delivery.
+  </Step>
+</Steps>
+
+<Callout type="warning" title="Prevent duplicate posts">
+  Read the retry rules for [the SDK](/automate/sdk/reliability), [the HTTP
+  API](/automate/api/reliability), or [n8n](/automate/n8n/reliability). Check whether the first
+  write succeeded before retrying.
+</Callout>
+
+## More ways to build
+
+<Cards>
+  <Card
+    href="/api-reference"
+    icon="FileCode"
+    title="API reference"
+    description="Every HTTP operation, with its request and response."
+  />
+  <Card
+    href="/workflows"
+    mark="/docs/assets/brand/features/workflows.svg"
+    title="Automations"
+    description="Build workflows inside OpenPost, no code needed."
+  />
+  <Card
+    href="/mcp"
+    mark="/docs/assets/brand/features/automation.svg"
+    title="AI assistants"
+    description="Review a schedule or create drafts with an assistant."
+  />
+</Cards>

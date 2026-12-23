@@ -1,0 +1,42 @@
+---
+title: Connect GitHub Copilot
+description: Use OpenPost from Copilot agent chat in VS Code.
+icon: github-copilot
+---
+
+<BeforeYouStart>
+
+- VS Code signed in to GitHub Copilot
+- An OpenPost account with access to the workspace you want to use
+- The VS Code connection from [Connect VS Code](/mcp/vs-code), using `https://app.openpo.st/mcp` or your own HTTPS origin followed by `/mcp`
+
+</BeforeYouStart>
+
+Copilot in VS Code uses the editor's MCP connection.
+
+## Set up Copilot in your editor
+
+<Steps>
+  <Step title="Sign in to Copilot.">
+    Open VS Code and sign in to GitHub Copilot.
+  </Step>
+  <Step title="Add OpenPost to VS Code.">
+    Follow [Connect VS Code](/mcp/vs-code) to add `https://app.openpo.st/mcp` and authorize OpenPost.
+  </Step>
+  <Step title="Enable the tools.">
+    Open Copilot Chat in agent mode and enable the OpenPost tools.
+  </Step>
+  <Step title="Check the connection.">
+
+Ask, "List my OpenPost workspaces," then specify the workspace you want to use. Then try, "Review this week's schedule and suggest gaps without changing any posts."
+
+With full access, try, "Prepare a draft about this release for my connected LinkedIn account. Leave it unpublished." Review the result in OpenPost before scheduling it.
+
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**Tools are missing.** Check the server status in VS Code and enable its tools for the current chat. See [VS Code MCP setup](https://code.visualstudio.com/docs/agent-customization/mcp-servers) for the editor controls.
+
+**GitHub's hosted coding agent has no OpenPost tools.** This setup applies to Copilot in VS Code. The hosted agent has its own MCP configuration and authentication rules, and an editor connection does not configure it.

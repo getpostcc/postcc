@@ -1,0 +1,36 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { marketingRouteManifest } from "../packages/social-images/src/index.js";
+
+import {
+  marketingPagePattern,
+  routePatternRegex,
+  validateMarketingRouteManifest,
+} from "./check-marketing-route-manifest.mjs";
+
+test("page components map to canonical route patterns", () => {
+  assert.equal(
+    marketingPagePattern(
+      "/repo/marketing-site/src/routes",
+      "/repo/marketing-site/src/routes/+page.svelte",
+    ),
+    "/",
+  );
+  assert.equal(
+    marketingPagePattern(
+      "/repo/marketing-site/src/routes",
+      "/repo/marketing-site/src/routes/(public)/tools/[slug]/+page.svelte",
+    ),
+    "/tools/[slug]",
+  );
+  assert.equal(routePatternRegex("/tools/[slug]").test("/tools/thread-splitter"), true);
+  assert.equal(routePatternRegex("/tools/[slug]").test("/tools/a/nested"), false);
+});
+
+test("stale manifest routes fail the reverse page check", async () => {
+  const problems = await validateMarketingRouteManifest({
+    manifest: [...marketingRouteManifest, { ...marketingRouteManifest[0], path: "/removed-page" }],
+  });
+  assert.ok(problems.includes("/removed-page must resolve to exactly one page pattern; found 0"));
+});

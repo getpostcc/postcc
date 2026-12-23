@@ -1,0 +1,29 @@
+{
+  "title": "AI assistants",
+  "icon": "Bot",
+  "root": true,
+  "pages": [
+    "index",
+    "mcp-guide",
+    "---Chat assistants---",
+    "chatgpt",
+    "claude",
+    "claude-desktop",
+    "grok",
+    "grok-bot",
+    "perplexity",
+    "---Editors and agents---",
+    "codex",
+    "claude-code",
+    "cursor",
+    "vs-code",
+    "github-copilot",
+    "gemini-cli",
+    "devin",
+    "antigravity",
+    "opencode",
+    "openclaw",
+    "hermes",
+    "...skills"
+  ]
+}

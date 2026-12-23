@@ -1,0 +1,141 @@
+---
+title: Write a post
+description: Write one post for several accounts, then tune each account's version, add media, threads, polls and mentions.
+icon: PenLine
+---
+
+Write in **All** to update every account that shares the post. Customize an account to change only its version. For a launch, you could use a short opening on X, a longer story on LinkedIn, and a vertical card on Instagram.
+
+<BeforeYouStart>
+
+- At least one [connected account](/guides/accounts)
+- Editor or admin access to the workspace
+
+</BeforeYouStart>
+
+## Write and choose accounts
+
+<Steps>
+  <Step title="Choose New post.">
+    The composer opens with your default Social Set, if you have one.
+  </Step>
+  <Step title="Pick the accounts.">
+    Open the account picker in the top corner. Select accounts one by one, choose **Select all**, or
+    pick a saved Social Set. Where available, **Format for** lets you choose a format such as an X
+    thread or an Instagram Story. Accounts marked **via Zernio** have their own [supported
+    formats](/self-hosting/integrations/zernio#what-you-can-publish). If the same profile appears
+    twice, select it only once.
+  </Step>
+  <Step title="Write in All.">
+    The preview on the right shows the post as it will look on one network. Switch it with the
+    account menu at the top of the preview, or hide it with the eye button.
+  </Step>
+  <Step title="Fix anything flagged.">
+    If a tab shows **1 issue**, check for a missing title, long text, or unsupported media. Open
+    **Check before publishing** beside the publish button and choose **Edit** next to an issue. For
+    long text, try **Shorten with AI**. Press <Kbd>⌘ Z</Kbd> or <Kbd>Ctrl Z</Kbd> to undo.
+  </Step>
+</Steps>
+
+OpenPost saves as you type. When the header shows **Saved**, [schedule or publish the post](/guides/scheduling) or return to it later in **Posts → Drafts**. You can also show drafts in the sidebar.
+
+Paste a URL and choose **Track** to [measure clicks on the published post](/guides/tracked-links). The preview shows the short address while the editor keeps your original.
+
+## Customize one account
+
+Open the account tab and turn off **Shared content** with the link button. Edit the text or media for that account. Other accounts keep their versions.
+
+- Turn **Shared content** back on to replace that account's text and media with the current version in **All**. Poll and link settings stay separate.
+- **Copy variant to…** copies this variant's text to other accounts.
+- **Apply media to…** reuses this version's media elsewhere.
+- **Platform settings** holds network-only options, such as a YouTube title, a Pinterest board, or the Instagram text card.
+- **Full preview** opens a larger preview of this version.
+
+## Write a thread
+
+Choose **Add post** under the text, or press <Kbd>⌘ Enter</Kbd> (<Kbd>Ctrl Enter</Kbd> on Windows and Linux) while typing. Each post in the thread gets its own text, media, and poll. Drag the handle to reorder, or choose **Remove post**. A thread needs at least two posts with text or media.
+
+Check each account’s preview. OpenPost joins the posts into one for networks without threads.
+
+<Screenshot
+  src="/docs/assets/screenshots/main-light.webp"
+  darkSrc="/docs/assets/screenshots/main-dark.webp"
+  alt="A two-post thread with a Lisbon tram photo in the first post and the Threads preview beside it."
+  caption="Switch accounts in the preview to see how each one will display the thread."
+/>
+
+## Add media
+
+Choose the image button under the text to open **Add media**:
+
+| Source                    | What you get                                                           |
+| ------------------------- | ---------------------------------------------------------------------- |
+| **Device**                | Files from your computer, up to 10 at a time                           |
+| **Library**               | Anything already in [Media](/guides/media-library)                     |
+| **Camera**                | A new photo, on devices with a camera                                  |
+| **Stock media**           | Free stock photos and video                                            |
+| **Make a meme**           | A captioned meme from a template ([how](/guides/visuals#make-a-meme))  |
+| **Start from a template** | A chat, receipt, or status image ([how](/guides/screenshot-templates)) |
+| **Design an image**       | A new [Image Editor](/image-editor) design                             |
+| **Create video**          | A new [Video Editor](/video-editor) project                            |
+
+Files attach in the order you add them; drag to reorder. You can paste or drop images straight into the text area too. Before you upload a single video, you can trim its ends and crop it, and OpenPost converts it in your browser if a selected network needs a different file. See [Media limits](/guides/media-limits) for what each network accepts.
+
+In **All**, select an image to see it in full. Use the arrows to browse multiple images. Open an account tab to check that network's layout.
+
+Choose **Edit** on a photo to open the Image Editor. **Replace image** puts the edited copy in the same position and keeps its alt text. **Back to post** leaves the attachment unchanged.
+
+## Add a poll
+
+Choose **Add poll** under the text. Enter a question and at least two options. Set the duration under **Voting closes after** and confirm with **Add poll**. You can add an introduction above the poll.
+
+Poll support varies by network. Choose a version for each account.
+
+- **Native poll** lets people vote on the network.
+- **Custom poll** gives this account different options.
+- **Text version** adds the question and numbered options as plain text.
+- **Post without poll** posts the text and media only.
+
+You can save the draft at any time. To publish, choose a version for every account.
+
+## Mention people and company pages
+
+Type `@` in an account's version, followed by at least two letters, and choose a match. Bluesky finds people, Mastodon searches through your server, and LinkedIn finds a company page by its exact vanity name, such as `openpost`.
+
+To mention the same person on every network, type `@` and the name in **All**, then choose **Add mention**. Check the **Mention name**, enter the handle on each network, and choose **Save and insert**. Next time, type `@` in **All** and pick the saved name. A network without a handle for that person gets the name as plain text.
+
+Editing inside a mention turns it back into plain text. Undo brings it back.
+
+## More post settings
+
+The gear button in the header opens **Post settings**:
+
+- **Version history** shows earlier saves of this post.
+- **Copy as draft** makes an independent copy.
+- In **Repost settings**, choose **Use workspace rules**, **Do not repost**, or **Custom** [reposts](/workflows) for this post.
+- **Send to client** asks a client to approve it first. See [client review](/guides/workspaces#send-a-post-to-a-client).
+
+## If something goes wrong
+
+- **This draft changed elsewhere** means someone saved another version, possibly in another tab. Your edits are still open. Choose **Save edits as a copy** to keep both, **Reload saved draft** to discard your edits, or **Overwrite saved draft** to replace the other version.
+- **If you are signed out while typing,** a **Sign in to keep working** dialog opens on the same page. Sign in and your edits save.
+- **If the browser closed before a save,** reopen the composer. OpenPost restores the text and says **Restored text that hadn't saved yet.**
+- **If an account is missing from the picker,** check the workspace switcher at the top of the sidebar, then [Accounts](/guides/accounts).
+
+<WhatsNext>
+  <Card
+    href="/guides/scheduling"
+    title="Schedule posts"
+    description="Queue it, pick a time, or plan the week."
+  />
+  <Card
+    href="/guides/ideas"
+    title="Create with Scratchpad"
+    description="Start from a rough idea instead."
+  />
+  <Card
+    href="/guides/visuals"
+    title="Text cards and memes"
+    description="Add a quick visual without an editor."
+  />
+</WhatsNext>

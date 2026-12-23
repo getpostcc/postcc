@@ -1,0 +1,1504 @@
+<!-- One frame-synced visual layer in the composited editor preview. -->
+<script lang="ts">
+	import { onDestroy, untrack } from 'svelte';
+	import { createLogger } from '@openpost/editor-shared/workspace';
+	import type {
+		CropSettings,
+		ItemTransform,
+		TimelineItem
+	} from '#lib/video-editor/project/types.ts';
+	import { editorSession } from '#lib/video-editor/editor.svelte.ts';
+	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
+	import { playhead } from '#lib/video-editor/preview/playhead.svelte.ts';
+	import { resolveAnimatedItemAt } from '#lib/video-editor/timeline/animated-properties.ts';
+	import {
+		getShuttleMediaPlaybackRate,
+		isReverseShuttleRate
+	} from '#lib/video-editor/preview/shuttle.ts';
+	import {
+		resolveAudioOwner,
+		resolveReverseShuttleAudioUrl
+	} from '#lib/video-editor/preview/audio-owner.ts';
+	import { SeekScheduler, seekDriftExceeded } from '#lib/video-editor/preview/seek-throttle.ts';
+	import { createVideoScrubber } from '#lib/video-editor/preview/video-scrubber.ts';
+	import {
+		clearTransitionHold,
+		findTransitionHold,
+		synchronizePausedTransitionMedia
+	} from '#lib/video-editor/preview/transition-prearm.ts';
+	import {
+		resolveReversePlaybackWindowPlan,
+		shouldQueueReversePlaybackWindow
+	} from '#lib/video-editor/preview/reverse-window.ts';
+	import { previewDiagnostics } from '#lib/video-editor/preview/diagnostics.svelte.ts';
+	import { frameToSourceSeconds } from '#lib/video-editor/media/render-plan.ts';
+	import {
+		audioClipFadeGainAtFrame,
+		visualClipFadeOpacityAtFrame
+	} from '#lib/video-editor/media/clip-fades.ts';
+	import { mediaPool } from '#lib/video-editor/media/pool.svelte.ts';
+	import {
+		conformReversePreview,
+		reverseConformObjectUrl,
+		sourceSecondsToReverseConformSeconds,
+		type ReverseConformResult
+	} from '#lib/video-editor/media/reverse-conform-service.ts';
+	import {
+		createGpuCompositor,
+		type GpuCompositor,
+		type GpuRenderEffect
+	} from '#lib/video-editor/effects/gpu/compositor.ts';
+	import { getGpuEffectDefaultParams } from '#lib/video-editor/effects/gpu/registry.ts';
+	import { isNonNormalBlend } from '#lib/video-editor/effects/gpu/blend-modes.ts';
+	import {
+		resolveScopeSampleSize,
+		scopeCaptureDue,
+		scopeSamples
+	} from '#lib/video-editor/effects/scope-samples.svelte.ts';
+	import { captureScopeSample } from '#lib/video-editor/effects/scope-sample-capture.ts';
+	import { colorPreviewStore } from '#lib/video-editor/effects/color-preview-store.svelte.ts';
+	import { selectCuesAtFrame } from '#lib/video-editor/media/render-plan.ts';
+	import { captionTimelineOffset } from '#lib/video-editor/transcript/caption-source-mapping.ts';
+	import { previewPlaybackSettings } from '#lib/video-editor/preview/playback-settings.svelte.ts';
+	import {
+		previewItemVolume,
+		previewItemVolumeWithFade
+	} from '#lib/video-editor/preview/playback-settings.ts';
+	import {
+		audioCrossfadeGainAtFrame,
+		hasLinkedAudioCompanion
+	} from '#lib/video-editor/audio/transition-crossfade.ts';
+	import { transitionsStore } from '#lib/video-editor/timeline/actions/transitions.svelte.ts';
+	import { requiresProcessedPreviewAudioForTimeline } from '#lib/video-editor/audio/preview-processing.ts';
+	import {
+		renderSubtitleCueRaster,
+		renderSubtitleRaster,
+		renderTextItemRaster
+	} from '#lib/video-editor/media/text-raster.ts';
+	import { isTextMotionActive } from '#lib/video-editor/timeline/text-motion-eval.ts';
+	import { demoFrame } from '../demo/demo-frame.ts';
+	import { renderShapeItemRaster } from '#lib/video-editor/shapes/render.ts';
+	import {
+		requestTextFonts,
+		textFontRevision
+	} from '#lib/video-editor/typography/text-fonts.svelte.ts';
+	import type { ItemEffect } from '#lib/video-editor/effects/types.ts';
+	import type { RegisterPreviewSource } from '#lib/video-editor/preview/source-provider.ts';
+	import { TimelineFrameRenderer } from '#lib/video-editor/media/render-export.ts';
+	import { sequenceStore } from '#lib/video-editor/sequences/sequence-store.svelte.ts';
+	import { applyCompositionControlOverrides } from '#lib/video-editor/sequences/composition-controls.ts';
+	import {
+		LottieRenderer,
+		mapTimelineFrameToLottieFrame
+	} from '#lib/video-editor/lottie/frame-provider.ts';
+	import {
+		resolveLottieRenderSpec,
+		type LottieRenderSpec
+	} from '#lib/video-editor/lottie/render-spec.ts';
+	import { replaceTextSpanCopy } from '#lib/video-editor/typography/text-item-spans.ts';
+	import {
+		animatedImageCache,
+		type AnimatedImageFrames
+	} from '#lib/video-editor/media/animated-image-client.ts';
+	import {
+		animatedFrameIndexForItem,
+		isAnimatedImageMedia
+	} from '#lib/video-editor/media/animated-image-plan.ts';
+	import { PROXY_SEEK_STALL_MS } from '#lib/video-editor/preview/scrub-proxy-fallback.ts';
+	import {
+		invalidateScrubFallbacks,
+		requestScrubFallback,
+		warmScrubProxyFallback
+	} from '#lib/video-editor/preview/scrub-proxy-scheduler.ts';
+	import { clonePrewarmedPreviewFrame } from '#lib/video-editor/preview/decoder-prewarm-client.ts';
+	import {
+		decodedPreviewAudio,
+		previewAudioContext
+	} from '#lib/video-editor/audio/reverse-preview-audio.ts';
+	import { timelineOffsetToSourceFrame } from '#lib/video-editor/timeline/source-time-map.ts';
+	import { createReverseShuttleScheduler } from '#lib/video-editor/audio/reverse-shuttle-scheduler.ts';
+	import { attachAudioSourceToMixer, setMixerMaster } from '#lib/video-editor/audio/audio-mixer.ts';
+	import { mixerDbToGain } from '#lib/video-editor/audio/mixer-utils.ts';
+
+	const logger = createLogger('PreviewLayer');
+
+	let {
+		item,
+		active = true,
+		displayFrame,
+		url,
+		audioUrl,
+		canvasWidth,
+		canvasHeight,
+		previewScale = 1,
+		allowPrewarmFallback = true,
+		opacityMultiplier = 1,
+		effectiveEffects,
+		deferEffects = false,
+		registersource,
+		onsourcechange,
+		overrideTransform,
+		overrideCrop,
+		overrideText,
+		hideContent = false,
+		selected = false,
+		onselect
+	}: {
+		item: TimelineItem;
+		active?: boolean;
+		displayFrame?: number;
+		url?: string | null;
+		audioUrl?: string | null;
+		canvasWidth: number;
+		canvasHeight: number;
+		previewScale?: number;
+		allowPrewarmFallback?: boolean;
+		opacityMultiplier?: number;
+		effectiveEffects?: ItemEffect[];
+		deferEffects?: boolean;
+		registersource?: RegisterPreviewSource;
+		onsourcechange?: () => void;
+		overrideTransform?: ItemTransform;
+		overrideCrop?: CropSettings;
+		overrideText?: string;
+		hideContent?: boolean;
+		selected?: boolean;
+		onselect: () => void;
+	} = $props();
+	let mediaElement = $state<HTMLVideoElement | null>(null);
+	let proxyAudioElement = $state<HTMLAudioElement | null>(null);
+	let videoMixerGain: GainNode | null = null;
+	let proxyMixerGain: GainNode | null = null;
+	let shuttleScheduler: ReturnType<typeof createReverseShuttleScheduler> | null = null;
+	let shuttleGainNode: GainNode | null = null;
+	let detachShuttle: (() => void) | null = null;
+	let syncVideoFrame = $state<(() => void) | null>(null);
+	let videoRevision = $state(0);
+	let proxyFallbackCanvas = $state<HTMLCanvasElement | null>(null);
+	let proxyFallbackVisible = $state(false);
+	let proxyFallbackKind = $state<'initial' | 'seek' | null>(null);
+	let proxyFallbackRevision = $state(0);
+	let proxyFallbackGeneration = 0;
+	let proxyFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+	let proxyFallbackTarget = 0;
+	let reverseConform = $state<ReverseConformResult | null>(null);
+	let reverseConformUrl = $state<string | null>(null);
+	let imageElement = $state<HTMLImageElement | null>(null);
+	let decodedImageElement = $state<HTMLImageElement | null>(null);
+	let animatedCanvas = $state<HTMLCanvasElement | null>(null);
+	const isAnimatedImageItem = $derived(
+		item.type === 'image' && isAnimatedImageMedia(mediaPool.get(item.mediaId ?? ''))
+	);
+	let animatedFrames = $state<AnimatedImageFrames | null>(null);
+	let animatedRevision = $state(0);
+	let rasterCanvas = $state<HTMLCanvasElement | null>(null);
+	let gpuCanvas = $state<HTMLCanvasElement | null>(null);
+	let compositionCanvas = $state<HTMLCanvasElement | null>(null);
+	const nestedCompositionId = $derived(
+		item.type === 'composition' ? item.compositionId : undefined
+	);
+	const nestedControlOverrides = $derived(item.compositionControlOverrides);
+	let lottieCanvas = $state<HTMLCanvasElement | null>(null);
+	let lottieRenderer = $state<LottieRenderer | null>(null);
+	let lottieBytes = $state<Uint8Array | null>(null);
+	let lottieSpec = $state<LottieRenderSpec | null>(null);
+	let lottieReadyRevision = $state(0);
+	let lottieRevision = $state(0);
+	let compositor = $state<GpuCompositor | null>(null);
+	let rasterRevision = $state(0);
+	let compositionRevision = $state(0);
+	let renderCompositionFrame = $state<((frame: number) => void) | null>(null);
+	let lastRasterCanvas: HTMLCanvasElement | null = null;
+	let lastRasterKey = '';
+	let lastScopeAt = Number.NEGATIVE_INFINITY;
+	const scopeSampleRequested = $derived(colorPreviewStore.scopeSampleItemId === item.id);
+	$effect(() => {
+		if (!scopeSampleRequested) lastScopeAt = Number.NEGATIVE_INFINITY;
+	});
+	const visualFrame = $derived(
+		active
+			? (displayFrame ?? playhead.frame)
+			: Math.max(
+					item.from,
+					Math.min(item.from + item.durationInFrames - 1, displayFrame ?? playhead.frame)
+				)
+	);
+	const nestedSourceFrame = $derived.by(() => {
+		const composition = nestedCompositionId
+			? sequenceStore.compositionById.get(nestedCompositionId)
+			: undefined;
+		if (!composition) return null;
+		return Math.max(
+			0,
+			Math.floor(
+				frameToSourceSeconds(item, visualFrame, editorSession.fps) *
+					(item.sourceFps ?? composition.fps)
+			)
+		);
+	});
+
+	const baseResolved = $derived(
+		resolveAnimatedItemAt(item, visualFrame, {
+			fps: timelineStore.fps,
+			frameWidth: canvasWidth,
+			frameHeight: canvasHeight,
+			itemById: timelineStore.itemById,
+			items: timelineStore.items
+		})
+	);
+	const resolved = $derived({
+		...(item.callout
+			? demoFrame(baseResolved, {
+					width: canvasWidth,
+					height: canvasHeight,
+					fps: timelineStore.fps,
+					frame: visualFrame,
+					items: timelineStore.items,
+					resolve: (i) =>
+						resolveAnimatedItemAt(i, visualFrame, {
+							fps: timelineStore.fps,
+							frameWidth: canvasWidth,
+							frameHeight: canvasHeight,
+							itemById: timelineStore.itemById,
+							items: timelineStore.items
+						})
+				})
+			: baseResolved),
+		crop: overrideCrop ?? baseResolved.crop,
+		text: overrideText ?? baseResolved.text,
+		textSpans:
+			overrideText !== undefined && baseResolved.textSpans
+				? replaceTextSpanCopy(baseResolved.textSpans, overrideText)
+				: baseResolved.textSpans
+	});
+	const transform = $derived(overrideTransform ?? resolved.transform ?? {});
+	const renderEffects = $derived(effectiveEffects ?? resolved.effects ?? []);
+	const gpuEffects = $derived.by<GpuRenderEffect[]>(() =>
+		renderEffects.flatMap((effect) =>
+			effect.enabled
+				? [
+						{
+							effectId: effect.effectId,
+							params: {
+								...getGpuEffectDefaultParams(effect.effectId),
+								...effect.params
+							}
+						}
+					]
+				: []
+		)
+	);
+	const needsGpu = $derived(
+		['video', 'image', 'lottie', 'text', 'subtitle', 'shape'].includes(item.type) &&
+			!deferEffects &&
+			(gpuEffects.length > 0 || isNonNormalBlend(item.blendMode))
+	);
+	const layerStyle = $derived.by(() => {
+		const width = transform.width ?? canvasWidth;
+		const height = transform.height ?? canvasHeight;
+		const anchorX = transform.anchorX ?? width / 2;
+		const anchorY = transform.anchorY ?? height / 2;
+		const crop = resolved.crop ?? { top: 0, right: 0, bottom: 0, left: 0 };
+		return [
+			`left:${50 + ((transform.x ?? 0) / canvasWidth) * 100}%`,
+			`top:${50 + ((transform.y ?? 0) / canvasHeight) * 100}%`,
+			`width:${(width / canvasWidth) * 100}%`,
+			`height:${(height / canvasHeight) * 100}%`,
+			`transform:translate(${(-anchorX / width) * 100}%,${(-anchorY / height) * 100}%) rotate(${transform.rotation ?? 0}deg) scaleX(${(transform.flipHorizontal ? -1 : 1) * (transform.scaleX ?? 1)}) scaleY(${(transform.flipVertical ? -1 : 1) * (transform.scaleY ?? 1)})`,
+			`transform-origin:${(anchorX / width) * 100}% ${(anchorY / height) * 100}%`,
+			`opacity:${
+				deferEffects
+					? 0
+					: Math.max(
+							0,
+							Math.min(
+								1,
+								(transform.opacity ?? 1) *
+									opacityMultiplier *
+									visualClipFadeOpacityAtFrame(resolved, visualFrame, timelineStore.fps)
+							)
+						)
+			}`,
+			`border-radius:${(Math.max(0, transform.cornerRadius ?? 0) / canvasWidth) * 100}cqw`,
+			`clip-path:inset(${Math.max(0, crop.top) * 100}% ${Math.max(0, crop.right) * 100}% ${Math.max(0, crop.bottom) * 100}% ${Math.max(0, crop.left) * 100}%)`
+		].join(';');
+	});
+	const mediaCropStyle = 'left:0;top:0;width:100%;height:100%';
+	const activeSubtitle = $derived(
+		resolved.type === 'subtitle'
+			? selectCuesAtFrame(resolved.cues ?? [], visualFrame - captionTimelineOffset(resolved))[0]
+			: undefined
+	);
+	const basePreviewVolume = $derived(
+		previewItemVolume(
+			resolved,
+			timelineStore.tracks,
+			previewPlaybackSettings.volume,
+			previewPlaybackSettings.muted || hasLinkedAudioCompanion(resolved, timelineStore.items)
+		)
+	);
+	const crossfadeGain = $derived(
+		audioCrossfadeGainAtFrame(
+			resolved,
+			playhead.frame,
+			transitionsStore.list,
+			timelineStore.itemById
+		)
+	);
+	const clipFadeGain = $derived(
+		audioClipFadeGainAtFrame(resolved, playhead.frame, timelineStore.fps)
+	);
+	const previewVolume = $derived(
+		active ? previewItemVolumeWithFade(basePreviewVolume, crossfadeGain, clipFadeGain) : 0
+	);
+	const fallbackMasterGain = $derived(
+		timelineStore.masterMuted ? 0 : mixerDbToGain(timelineStore.masterVolumeDb)
+	);
+	const previewMediaUrl = $derived(
+		item.type === 'video' && item.isReversed && reverseConformUrl ? reverseConformUrl : url
+	);
+	const usesSeparateProxyAudio = $derived(
+		item.type === 'video' &&
+			!item.isReversed &&
+			Boolean(previewMediaUrl && audioUrl && previewMediaUrl !== audioUrl)
+	);
+	const usesProcessedAudio = $derived(
+		item.type === 'video' &&
+			requiresProcessedPreviewAudioForTimeline(item, timelineStore.tracks, timelineStore.busAudioEq)
+	);
+
+	const transportRate = $derived(editorSession.playbackRate);
+	const isShuttleReverse = $derived(isReverseShuttleRate(transportRate) && editorSession.isPlaying);
+
+	$effect(() => {
+		const transportRate = editorSession.playbackRate;
+		const isPlaying = editorSession.isPlaying;
+		const audioOwner = resolveAudioOwner({
+			item,
+			tracks: timelineStore.tracks,
+			allItems: timelineStore.items,
+			mediaEntry: item.mediaId ? mediaPool.entry(item.mediaId) : null,
+			usesSeparateProxyAudio,
+			usesProcessedAudio
+		});
+		const ownsShuttleAudio = audioOwner === 'embedded' || audioOwner === 'separateProxy';
+		const sourceUrl =
+			audioOwner === 'separateProxy'
+				? audioUrl
+				: resolveReverseShuttleAudioUrl(item, url, audioUrl);
+		if (
+			!active ||
+			!isPlaying ||
+			!isReverseShuttleRate(transportRate) ||
+			!ownsShuttleAudio ||
+			!sourceUrl
+		) {
+			shuttleScheduler?.dispose();
+			shuttleScheduler = null;
+			if (shuttleGainNode) {
+				shuttleGainNode.disconnect();
+				detachShuttle?.();
+				shuttleGainNode = null;
+				detachShuttle = null;
+			}
+			return;
+		}
+		let stale = false;
+		void decodedPreviewAudio(sourceUrl, mediaPool.get(item.mediaId ?? '')?.audioCodec)
+			.then((buffer) => {
+				if (stale || !buffer) return;
+				const context = previewAudioContext();
+				const gain = context.createGain();
+				gain.gain.value = previewVolume;
+				const detach = attachAudioSourceToMixer(gain, `shuttle-video:${item.id}`);
+				shuttleGainNode = gain;
+				detachShuttle = detach;
+				const scheduler = createReverseShuttleScheduler({
+					context,
+					buffer,
+					bufferStartSeconds: 0,
+					getSourceTimeAtOffset: (offset) =>
+						timelineOffsetToSourceFrame(
+							item,
+							playhead.frame - item.from + offset * editorSession.playbackRate * editorSession.fps,
+							editorSession.fps
+						) / (item.sourceFps && item.sourceFps > 0 ? item.sourceFps : editorSession.fps),
+					getTransportRate: () => editorSession.playbackRate,
+					getGain: () => 1,
+					destination: gain
+				});
+				shuttleScheduler = scheduler;
+				scheduler.start();
+			})
+			.catch(() => undefined);
+		return () => {
+			stale = true;
+			shuttleScheduler?.dispose();
+			shuttleScheduler = null;
+			if (shuttleGainNode) {
+				shuttleGainNode.disconnect();
+				detachShuttle?.();
+				shuttleGainNode = null;
+				detachShuttle = null;
+			}
+		};
+	});
+
+	$effect(() => {
+		setMixerMaster(timelineStore.masterVolumeDb, timelineStore.masterMuted);
+		if (shuttleGainNode) shuttleGainNode.gain.value = previewVolume;
+		const video = mediaElement;
+		if (videoMixerGain) {
+			const gain = usesSeparateProxyAudio || usesProcessedAudio ? 0 : previewVolume;
+			if (video) video.volume = gain > 0 ? 1 : 0;
+			videoMixerGain.gain.value = gain;
+		} else if (video) {
+			video.volume = Math.min(
+				1,
+				(usesSeparateProxyAudio || usesProcessedAudio ? 0 : previewVolume) * fallbackMasterGain
+			);
+		}
+		const proxy = proxyAudioElement;
+		if (proxyMixerGain) {
+			const gain = usesProcessedAudio ? 0 : previewVolume;
+			if (proxy) proxy.volume = gain > 0 ? 1 : 0;
+			proxyMixerGain.gain.value = gain;
+		} else if (proxy) {
+			proxy.volume = Math.min(1, (usesProcessedAudio ? 0 : previewVolume) * fallbackMasterGain);
+		}
+	});
+
+	$effect(() => {
+		const video = mediaElement;
+		if (!video) return;
+		let source: MediaElementAudioSourceNode | null = null;
+		let gain: GainNode | null = null;
+		let detach: (() => void) | null = null;
+		try {
+			const context = previewAudioContext();
+			source = context.createMediaElementSource(video);
+			gain = context.createGain();
+			gain.gain.value = untrack(() =>
+				usesSeparateProxyAudio || usesProcessedAudio ? 0 : previewVolume
+			);
+			video.volume = gain.gain.value > 0 ? 1 : 0;
+			source.connect(gain);
+			detach = attachAudioSourceToMixer(gain, `video:${item.id}`);
+			videoMixerGain = gain;
+		} catch {
+			videoMixerGain = null;
+		}
+		return () => {
+			detach?.();
+			source?.disconnect();
+			gain?.disconnect();
+			if (videoMixerGain === gain) videoMixerGain = null;
+		};
+	});
+
+	$effect(() => {
+		const proxy = proxyAudioElement;
+		if (!proxy) return;
+		let source: MediaElementAudioSourceNode | null = null;
+		let gain: GainNode | null = null;
+		let detach: (() => void) | null = null;
+		try {
+			const context = previewAudioContext();
+			source = context.createMediaElementSource(proxy);
+			gain = context.createGain();
+			gain.gain.value = untrack(() => (usesProcessedAudio ? 0 : previewVolume));
+			proxy.volume = gain.gain.value > 0 ? 1 : 0;
+			source.connect(gain);
+			detach = attachAudioSourceToMixer(gain, `proxy:${item.id}`);
+			proxyMixerGain = gain;
+		} catch {
+			proxyMixerGain = null;
+		}
+		return () => {
+			detach?.();
+			source?.disconnect();
+			gain?.disconnect();
+			if (proxyMixerGain === gain) proxyMixerGain = null;
+		};
+	});
+
+	$effect(() => {
+		const mediaId = item.mediaId;
+		if (item.type !== 'video' || !item.isReversed || !mediaId) {
+			reverseConform = null;
+			reverseConformUrl = null;
+			return;
+		}
+		const media = mediaPool.get(mediaId);
+		if (!media) return;
+		let stale = false;
+		void conformReversePreview(media)
+			.then((result) => {
+				if (stale) return;
+				reverseConform = result;
+				reverseConformUrl = reverseConformObjectUrl(result);
+			})
+			.catch(() => undefined);
+		return () => {
+			stale = true;
+		};
+	});
+
+	function clearProxySeekFallback(): void {
+		proxyFallbackGeneration += 1;
+		if (proxyFallbackTimer !== null) clearTimeout(proxyFallbackTimer);
+		proxyFallbackTimer = null;
+		if (!proxyFallbackVisible) return;
+		proxyFallbackVisible = false;
+		proxyFallbackKind = null;
+		proxyFallbackRevision += 1;
+		onsourcechange?.();
+	}
+
+	async function cachedSeekFallback(timestampSeconds: number): Promise<ImageBitmap | null> {
+		if (!item.mediaId) return null;
+		const prewarmed = allowPrewarmFallback
+			? await clonePrewarmedPreviewFrame(
+					item.mediaId,
+					timestampSeconds,
+					Math.max(1 / Math.max(1, item.sourceFps ?? editorSession.fps), 1 / 120)
+				)
+			: null;
+		if (prewarmed) return prewarmed;
+		if (!usesSeparateProxyAudio) return null;
+		return requestScrubFallback(item.mediaId, timestampSeconds);
+	}
+
+	function presentSeekFallback(
+		bitmap: ImageBitmap,
+		generation: number,
+		isStillPending: () => boolean,
+		kind: 'initial' | 'seek'
+	): void {
+		if (generation !== proxyFallbackGeneration || !isStillPending()) {
+			bitmap.close();
+			return;
+		}
+		const canvas = proxyFallbackCanvas;
+		if (!canvas) {
+			bitmap.close();
+			return;
+		}
+		canvas.width = bitmap.width;
+		canvas.height = bitmap.height;
+		const context = canvas.getContext('2d');
+		context?.drawImage(bitmap, 0, 0);
+		bitmap.close();
+		if (!context) return;
+		proxyFallbackVisible = true;
+		proxyFallbackKind = kind;
+		proxyFallbackRevision += 1;
+		onsourcechange?.();
+	}
+
+	function scheduleSeekFallback(timestampSeconds: number): void {
+		if (editorSession.isPlaying || !item.mediaId) return;
+		proxyFallbackTarget = timestampSeconds;
+		// Keep the stall timer running across a continuous drag; restarting it
+		// per move would never show the fallback while the decoder is behind.
+		if (proxyFallbackTimer !== null) return;
+		warmScrubProxyFallback();
+		invalidateScrubFallbacks(item.mediaId);
+		const generation = ++proxyFallbackGeneration;
+		proxyFallbackTimer = setTimeout(() => {
+			proxyFallbackTimer = null;
+			if (generation !== proxyFallbackGeneration || !mediaElement?.seeking) return;
+			void cachedSeekFallback(proxyFallbackTarget)
+				.then((bitmap) => {
+					if (bitmap)
+						presentSeekFallback(bitmap, generation, () => mediaElement?.seeking === true, 'seek');
+				})
+				.catch(() => undefined);
+		}, PROXY_SEEK_STALL_MS);
+	}
+
+	$effect(() => {
+		const video = mediaElement;
+		const frame = visualFrame;
+		const boundaryFallbackEnd = item.from + Math.ceil(editorSession.fps / 4);
+		if (
+			video &&
+			frame > boundaryFallbackEnd &&
+			video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA &&
+			proxyFallbackVisible &&
+			proxyFallbackKind === 'initial'
+		) {
+			clearProxySeekFallback();
+			return;
+		}
+		if (
+			resolved.type !== 'video' ||
+			!video ||
+			!item.mediaId ||
+			!allowPrewarmFallback ||
+			video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA ||
+			frame < item.from ||
+			frame > boundaryFallbackEnd
+		)
+			return;
+		const generation = ++proxyFallbackGeneration;
+		const timestampSeconds = frameToSourceSeconds(item, frame, editorSession.fps);
+		void clonePrewarmedPreviewFrame(
+			item.mediaId,
+			timestampSeconds,
+			Math.max(1 / Math.max(1, item.sourceFps ?? editorSession.fps), 1 / 120)
+		)
+			.then((bitmap) => {
+				if (bitmap)
+					presentSeekFallback(
+						bitmap,
+						generation,
+						() => video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA,
+						'initial'
+					);
+			})
+			.catch(() => undefined);
+	});
+
+	function handleVideoSettled(): void {
+		clearProxySeekFallback();
+		videoRevision += 1;
+		onsourcechange?.();
+	}
+
+	onDestroy(() => {
+		clearProxySeekFallback();
+		for (const media of [mediaElement, proxyAudioElement]) {
+			if (!media) continue;
+			media.pause();
+			media.removeAttribute('src');
+			media.load();
+		}
+	});
+
+	function paintRaster(canvas: HTMLCanvasElement): void {
+		if (!['text', 'subtitle', 'shape'].includes(resolved.type)) return;
+		const width = Math.max(
+			1,
+			Math.round(resolved.textLayoutSize?.width ?? transform.width ?? canvasWidth)
+		);
+		const height = Math.max(
+			1,
+			Math.round(resolved.textLayoutSize?.height ?? transform.height ?? canvasHeight)
+		);
+		if (resolved.type !== 'shape') requestTextFonts(resolved);
+		const rasterKey = JSON.stringify([
+			resolved.type !== 'shape' ? textFontRevision() : 0,
+			resolved.type,
+			resolved.text,
+			resolved.textSpans,
+			resolved.textLayoutSize,
+			resolved.timer,
+			resolved.spanLayout,
+			resolved.label,
+			activeSubtitle?.text,
+			width,
+			height,
+			resolved.fontFamily,
+			resolved.fontAssetId,
+			resolved.fontSize,
+			resolved.fontWeight,
+			resolved.fontStyle,
+			resolved.underline,
+			resolved.color,
+			resolved.backgroundColor,
+			resolved.backgroundFit,
+			resolved.textAlign,
+			resolved.verticalAlign,
+			resolved.lineHeight,
+			resolved.letterSpacing,
+			resolved.textShadow,
+			resolved.strokeWidth,
+			resolved.strokeColor,
+			resolved.paddingX,
+			resolved.paddingY,
+			resolved.borderRadius,
+			resolved.textStylePresetId,
+			resolved.textStyleScale,
+			resolved.textMotion,
+			resolved.textMotion &&
+			isTextMotionActive(
+				resolved.textMotion,
+				visualFrame - resolved.from,
+				resolved.durationInFrames
+			)
+				? visualFrame
+				: null,
+			resolved.subtitleStyleScale,
+			resolved.captionHighlightMode,
+			resolved.karaokeActiveColor,
+			resolved.karaokeActiveBackground,
+			activeSubtitle?.id,
+			activeSubtitle?.words?.length,
+			visualFrame,
+			resolved.callout,
+			resolved.shapeType,
+			resolved.fillColor,
+			resolved.fillEnabled,
+			resolved.fillType,
+			resolved.gradientStartColor,
+			resolved.gradientEndColor,
+			resolved.gradientAngle,
+			resolved.strokeEnabled,
+			resolved.strokeColor,
+			resolved.strokeWidth,
+			resolved.strokeLineCap,
+			resolved.strokeLineJoin,
+			resolved.strokeMiterLimit,
+			resolved.shapeCornerRadius,
+			resolved.shapeDirection,
+			resolved.shapePoints,
+			resolved.shapeInnerRadius,
+			resolved.pathVertices,
+			resolved.pathClosed,
+			resolved.isMask
+		]);
+		if (canvas === lastRasterCanvas && rasterKey === lastRasterKey) return;
+		if (canvas.width !== width) canvas.width = width;
+		if (canvas.height !== height) canvas.height = height;
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		if (resolved.type === 'shape') {
+			renderShapeItemRaster(context, resolved, width, height);
+		} else if (resolved.type === 'text') {
+			renderTextItemRaster(context, resolved, width, height, {
+				absoluteFrame: visualFrame,
+				fps: timelineStore.fps
+			});
+		} else if (activeSubtitle) {
+			// Karaoke highlight requires the exact cue words and the absolute frame; the shared
+			// helper falls back to normal rendering when karaoke is disabled or timings are unusable.
+			if (resolved.captionHighlightMode === 'karaoke' && activeSubtitle.words?.length) {
+				renderSubtitleCueRaster(
+					context,
+					activeSubtitle,
+					resolved,
+					width,
+					height,
+					visualFrame - captionTimelineOffset(resolved)
+				);
+			} else {
+				renderSubtitleRaster(context, activeSubtitle.text, resolved, width, height);
+			}
+		} else {
+			context.clearRect(0, 0, width, height);
+		}
+		lastRasterCanvas = canvas;
+		lastRasterKey = rasterKey;
+		rasterRevision = untrack(() => rasterRevision) + 1;
+		onsourcechange?.();
+	}
+
+	$effect(() => {
+		const canvas = rasterCanvas;
+		if (canvas) paintRaster(canvas);
+	});
+
+	$effect(() => {
+		const video = mediaElement;
+		if (!video || item.type !== 'video') return;
+		// Playback drift correction coalesces seeks; paused seeks (scrub, skim,
+		// stepping) keep one seek in flight and always land on the latest frame.
+		const videoScheduler = new SeekScheduler((target) => {
+			video.currentTime = target;
+		});
+		const scrubber = createVideoScrubber(video);
+		const audio = usesSeparateProxyAudio && !usesProcessedAudio ? proxyAudioElement : null;
+		if (usesProcessedAudio && proxyAudioElement && !proxyAudioElement.paused)
+			proxyAudioElement.pause();
+		const audioScheduler = audio
+			? new SeekScheduler((target) => {
+					audio.currentTime = target;
+				})
+			: null;
+		// Prepared reverse decode window for this lane; null outside fast reverse.
+		let reversePrepared: {
+			lowFrame: number;
+			highFrame: number;
+			refillFrame: number;
+		} | null = null;
+		const sync = () => {
+			const frame = untrack(() => visualFrame);
+			const speed = item.speed ?? 1;
+			const originalSourceTime = frameToSourceSeconds(item, frame, editorSession.fps);
+			const conform = reverseConform;
+			const sourceTime =
+				item.isReversed && conform
+					? sourceSecondsToReverseConformSeconds(conform, originalSourceTime)
+					: originalSourceTime;
+			const transportRate = editorSession.playbackRate;
+			const combinedRate = getShuttleMediaPlaybackRate(speed, Math.abs(transportRate));
+			const driftThreshold = 0.08 / Math.max(0.1, combinedRate);
+			const shuttleReverse = isReverseShuttleRate(transportRate) && editorSession.isPlaying;
+			// Paused transition hold: keep the participant's decoded frame instead
+			// of cold-seeking on every scrub tick (see transition-prearm.ts).
+			const transitionHold = !editorSession.isPlaying
+				? findTransitionHold({
+						itemId: item.id,
+						frame,
+						transitions: transitionsStore.list,
+						itemById: timelineStore.itemById
+					})
+				: null;
+			let holdVideo = false;
+			if (transitionHold) {
+				synchronizePausedTransitionMedia(video, sourceTime);
+				holdVideo = true;
+			} else {
+				clearTransitionHold(video);
+			}
+			// Fast reverse: only request frames the clock can plausibly present;
+			// intermediate authored frames stay on the held decode (reverse-window.ts).
+			let skipReverseSeek = false;
+			if (shuttleReverse && Math.abs(transportRate) > 1 && !item.isReversed) {
+				const plan = resolveReversePlaybackWindowPlan({
+					targetFrame: frame,
+					fps: editorSession.fps,
+					playbackRate: transportRate
+				});
+				if (
+					shouldQueueReversePlaybackWindow({
+						targetFrame: frame,
+						preparedLowFrame: reversePrepared?.lowFrame ?? null,
+						preparedHighFrame: reversePrepared?.highFrame ?? null,
+						refillFrame: reversePrepared?.refillFrame ?? null,
+						requestInFlight: false
+					})
+				) {
+					reversePrepared = {
+						lowFrame: plan.lowFrame,
+						highFrame: plan.highFrame,
+						refillFrame: plan.refillFrame
+					};
+				} else {
+					skipReverseSeek = true;
+					previewDiagnostics.recordReverseWindowSkip();
+				}
+			} else {
+				reversePrepared = null;
+			}
+			if (editorSession.isPlaying) scrubber.cancel();
+			if (!holdVideo && !skipReverseSeek) {
+				const drifted = seekDriftExceeded(video.currentTime, sourceTime, driftThreshold);
+				if (editorSession.isPlaying) {
+					if (drifted) videoScheduler.request(sourceTime);
+				} else if (drifted || scrubber.pending) {
+					scrubber.seek(sourceTime);
+				}
+				if (drifted) scheduleSeekFallback(originalSourceTime);
+			}
+			video.playbackRate = combinedRate;
+			if (audio) {
+				if (seekDriftExceeded(audio.currentTime, sourceTime, driftThreshold))
+					audioScheduler?.request(sourceTime);
+				audio.playbackRate = combinedRate;
+			}
+			if (
+				active &&
+				editorSession.isPlaying &&
+				!shuttleReverse &&
+				video.paused &&
+				(!item.isReversed || conform !== null)
+			)
+				void video.play().catch(() => undefined);
+			if (shuttleReverse && !video.paused) video.pause();
+			if (active && editorSession.isPlaying && !shuttleReverse && proxyFallbackKind === 'seek')
+				clearProxySeekFallback();
+			if (active && editorSession.isPlaying && !shuttleReverse && audio?.paused)
+				void audio.play().catch(() => undefined);
+			if (shuttleReverse && audio && !audio.paused) audio.pause();
+			if (item.isReversed && !conform && !video.paused) video.pause();
+			if ((!active || !editorSession.isPlaying) && !video.paused) video.pause();
+			if ((!active || !editorSession.isPlaying) && audio && !audio.paused) audio.pause();
+			if (scopeSampleRequested && selected && !needsGpu && !deferEffects)
+				requestAnimationFrame(() => publishScopeSample(video));
+		};
+		syncVideoFrame = sync;
+		sync();
+		const offPlay = editorSession.clock.on('play', sync);
+		const offPause = editorSession.clock.on('pause', sync);
+		const offRate = editorSession.clock.on('ratechange', sync);
+		return () => {
+			offPlay();
+			offPause();
+			offRate();
+			if (syncVideoFrame === sync) syncVideoFrame = null;
+			videoScheduler.detach();
+			scrubber.destroy();
+			audioScheduler?.detach();
+		};
+	});
+
+	$effect(() => {
+		void visualFrame;
+		void active;
+		syncVideoFrame?.();
+	});
+
+	$effect(() => {
+		const canvas = compositionCanvas;
+		const compositionId = nestedCompositionId;
+		if (!compositionId || !canvas || !editorSession.project) return;
+		const composition = sequenceStore.compositionById.get(compositionId);
+		if (!composition) return;
+		const compositionItems = applyCompositionControlOverrides(
+			composition.items,
+			composition.compositionControls,
+			nestedControlOverrides
+		);
+		const renderer = new TimelineFrameRenderer(
+			{
+				...editorSession.project,
+				metadata: {
+					width: composition.width,
+					height: composition.height,
+					fps: composition.fps,
+					backgroundColor: composition.backgroundColor ?? '#000000'
+				},
+				timeline: {
+					pointerTracks: composition.pointerTracks,
+					items: compositionItems,
+					tracks: composition.tracks,
+					transitions: composition.transitions,
+					compositions: sequenceStore.compositions
+				}
+			},
+			{ width: composition.width, height: composition.height }
+		);
+		canvas.width = composition.width;
+		canvas.height = composition.height;
+		let disposed = false;
+		let request = 0;
+		let rendering = false;
+		let requestedFrame = 0;
+		const draw = async (frame: number) => {
+			requestedFrame = frame;
+			request++;
+			if (rendering || disposed) return;
+			rendering = true;
+			try {
+				while (!disposed) {
+					const revision = request;
+					let source: OffscreenCanvas;
+					try {
+						source = await renderer.render(requestedFrame);
+					} catch (error) {
+						if (disposed) return;
+						if (revision !== request) continue;
+						logger.warn('Could not render nested composition', error);
+						return;
+					}
+					if (disposed) return;
+					// Seek and playback updates replace the pending frame while decode is busy.
+					if (revision !== request) continue;
+					const context = canvas.getContext('2d');
+					if (!context) return;
+					context.clearRect(0, 0, canvas.width, canvas.height);
+					context.drawImage(source, 0, 0, canvas.width, canvas.height);
+					compositionRevision += 1;
+					onsourcechange?.();
+					return;
+				}
+			} finally {
+				rendering = false;
+			}
+		};
+		renderCompositionFrame = (frame) => void draw(frame);
+		return () => {
+			disposed = true;
+			if (renderCompositionFrame) renderCompositionFrame = null;
+			renderer.dispose();
+		};
+	});
+
+	$effect(() => {
+		const frame = nestedSourceFrame;
+		const render = renderCompositionFrame;
+		if (frame !== null) render?.(frame);
+	});
+
+	$effect(() => {
+		const sourceUrl = url;
+		lottieBytes = null;
+		if (item.type !== 'lottie' || !sourceUrl) return;
+		let disposed = false;
+		void fetch(sourceUrl)
+			.then((response) => response.arrayBuffer())
+			.then((buffer) => {
+				if (!disposed) lottieBytes = new Uint8Array(buffer);
+			})
+			.catch(() => undefined);
+		return () => {
+			disposed = true;
+		};
+	});
+
+	$effect(() => {
+		const bytes = lottieBytes;
+		const animationId = item.lottieAnimationId;
+		const themeId = item.lottieThemeId;
+		const textOverrides = item.lottieTextOverrides;
+		const colorOverrides = item.lottieColorOverrides;
+		const slotOverrides = item.lottieSlotOverrides;
+		lottieSpec = null;
+		if (item.type !== 'lottie' || !bytes) return;
+		let disposed = false;
+		void Promise.resolve(
+			resolveLottieRenderSpec(bytes, {
+				animationId,
+				themeId,
+				textOverrides,
+				colorOverrides,
+				slotOverrides
+			})
+		)
+			.then((spec) => {
+				if (!disposed) lottieSpec = spec;
+			})
+			.catch(() => undefined);
+		return () => {
+			disposed = true;
+		};
+	});
+
+	$effect(() => {
+		const canvas = lottieCanvas;
+		const sourceUrl = url;
+		const spec = lottieSpec;
+		if (item.type !== 'lottie' || !canvas || !sourceUrl || !spec) return;
+		lottieReadyRevision = 0;
+		lottieRevision = 0;
+		const renderer = new LottieRenderer(canvas, {
+			...(spec.data ? { data: spec.data } : { src: sourceUrl }),
+			themeData: spec.themeData ?? undefined,
+			slots: spec.slots ?? undefined
+		});
+		lottieRenderer = renderer;
+		let disposed = false;
+		void renderer.ready.then(() => {
+			if (!disposed) lottieReadyRevision = untrack(() => lottieReadyRevision) + 1;
+		});
+		return () => {
+			disposed = true;
+			renderer.destroy();
+			if (lottieRenderer === renderer) lottieRenderer = null;
+		};
+	});
+
+	$effect(() => {
+		const renderer = lottieRenderer;
+		const canvas = lottieCanvas;
+		const ready = lottieReadyRevision;
+		const frame = visualFrame;
+		if (!renderer || !canvas || !ready || item.type !== 'lottie' || !renderer.isLoaded) return;
+		const width = Math.max(1, Math.round(transform.width ?? item.sourceWidth ?? canvasWidth));
+		const height = Math.max(1, Math.round(transform.height ?? item.sourceHeight ?? canvasHeight));
+		renderer.resize(width, height);
+		renderer.renderFrame(
+			mapTimelineFrameToLottieFrame({
+				localFrame: frame - item.from + (item.lottiePhaseOffset ?? 0),
+				projectFps: editorSession.fps,
+				speed: item.speed ?? 1,
+				totalFrames: item.lottieTotalFrames ?? 1,
+				frameRate: item.lottieFrameRate ?? item.sourceFps ?? 30,
+				loop: item.lottieLoop ?? true,
+				reversed: item.lottieReversed,
+				loopMode: item.lottieLoopMode,
+				segmentStart: item.lottieSegmentStart,
+				segmentEnd: item.lottieSegmentEnd
+			})
+		);
+		lottieRevision = untrack(() => lottieRevision) + 1;
+		onsourcechange?.();
+		if (scopeSampleRequested && selected && !needsGpu && !deferEffects) publishScopeSample(canvas);
+	});
+
+	$effect(() => {
+		const image = imageElement;
+		const imageUrl = url;
+		decodedImageElement = null;
+		if (!image || !imageUrl) return;
+		let disposed = false;
+		const decode = () => {
+			void image
+				.decode()
+				.then(() => {
+					if (!disposed) {
+						decodedImageElement = image;
+						onsourcechange?.();
+					}
+				})
+				.catch(() => undefined);
+		};
+		if (image.complete) decode();
+		else image.addEventListener('load', decode);
+		return () => {
+			disposed = true;
+			image.removeEventListener('load', decode);
+		};
+	});
+
+	// Animated GIF/WebP: subscribe to extracted frames and paint the exact
+	// frame for the current timeline position (speed- and reverse-aware).
+	// While extraction runs or fails, the static <img> first frame stays
+	// visible as the fallback.
+	$effect(() => {
+		if (!isAnimatedImageItem || !item.mediaId) {
+			animatedFrames = null;
+			animatedRevision = 0;
+			return;
+		}
+		animatedRevision = 0;
+		let disposed = false;
+		const unsubscribe = animatedImageCache.subscribe(item.mediaId, (frames) => {
+			untrack(() => {
+				if (disposed || !frames.isComplete) return;
+				animatedFrames = frames;
+				animatedRevision += 1;
+				onsourcechange?.();
+			});
+		});
+		const media = mediaPool.get(item.mediaId);
+		if (media) void animatedImageCache.getAnimatedImage(media).catch(() => undefined);
+		return () => {
+			disposed = true;
+			unsubscribe();
+		};
+	});
+
+	$effect(() => {
+		const canvas = animatedCanvas;
+		const frames = animatedFrames;
+		const revision = animatedRevision;
+		const frame = visualFrame;
+		const shouldPublishScopeSample = scopeSampleRequested && selected && !needsGpu && !deferEffects;
+		if (!canvas || !frames || revision === 0) return;
+		if (canvas.width !== frames.width) canvas.width = frames.width;
+		if (canvas.height !== frames.height) canvas.height = frames.height;
+		const context = canvas.getContext('2d');
+		if (!context) return;
+		const index = animatedFrameIndexForItem({
+			frame,
+			fromFrame: item.from,
+			sourceStart: item.sourceStart,
+			sourceFps: item.sourceFps,
+			fps: editorSession.fps,
+			speed: item.speed ?? 1,
+			reversed: item.isReversed === true,
+			totalDurationMs: frames.totalDurationMs,
+			cumulativeDelaysMs: frames.cumulativeDelaysMs
+		});
+		const pendingRaf = requestAnimationFrame(() => {
+			const bitmap = frames.frames[index];
+			if (!bitmap) return;
+			context.clearRect(0, 0, canvas.width, canvas.height);
+			context.drawImage(bitmap, 0, 0);
+			onsourcechange?.();
+			if (shouldPublishScopeSample) publishScopeSample(canvas);
+		});
+		return () => {
+			cancelAnimationFrame(pendingRaf);
+		};
+	});
+
+	function sourceReferenceSize(width: number, height: number) {
+		if (item.type !== 'video') return { width, height };
+		const media = item.mediaId ? mediaPool.get(item.mediaId) : undefined;
+		return {
+			width: media?.width ?? item.sourceWidth ?? width,
+			height: media?.height ?? item.sourceHeight ?? height
+		};
+	}
+
+	function rawSource() {
+		if (resolved.type === 'image' && animatedCanvas && animatedFrames && animatedRevision > 0) {
+			return {
+				source: animatedCanvas,
+				width: animatedCanvas.width,
+				height: animatedCanvas.height
+			};
+		}
+		if (
+			resolved.type === 'video' &&
+			proxyFallbackVisible &&
+			proxyFallbackCanvas?.width &&
+			proxyFallbackCanvas.height
+		) {
+			return {
+				source: proxyFallbackCanvas,
+				width: proxyFallbackCanvas.width,
+				height: proxyFallbackCanvas.height,
+				referenceSize: sourceReferenceSize(proxyFallbackCanvas.width, proxyFallbackCanvas.height)
+			};
+		}
+		if (resolved.type === 'video' && mediaElement?.videoWidth && mediaElement.videoHeight) {
+			return {
+				source: mediaElement,
+				width: mediaElement.videoWidth,
+				height: mediaElement.videoHeight,
+				referenceSize: sourceReferenceSize(mediaElement.videoWidth, mediaElement.videoHeight)
+			};
+		}
+		if (resolved.type === 'image' && decodedImageElement) {
+			return {
+				source: decodedImageElement,
+				width: decodedImageElement.naturalWidth,
+				height: decodedImageElement.naturalHeight
+			};
+		}
+		if (resolved.type === 'lottie' && lottieCanvas && lottieRevision > 0) {
+			return {
+				source: lottieCanvas,
+				width: lottieCanvas.width,
+				height: lottieCanvas.height
+			};
+		}
+		if (['text', 'subtitle', 'shape'].includes(resolved.type) && rasterCanvas) {
+			paintRaster(rasterCanvas);
+			return {
+				source: rasterCanvas,
+				width: rasterCanvas.width,
+				height: rasterCanvas.height
+			};
+		}
+		if (resolved.type === 'composition' && compositionCanvas && compositionRevision > 0) {
+			return {
+				source: compositionCanvas,
+				width: compositionCanvas.width,
+				height: compositionCanvas.height
+			};
+		}
+		return null;
+	}
+
+	$effect(() => {
+		const register = registersource;
+		const itemId = item.id;
+		if (!register) return;
+		register(itemId, rawSource);
+		return () => register(itemId, null);
+	});
+
+	$effect(() => {
+		const canvas = gpuCanvas;
+		if (!canvas || !needsGpu) return;
+		const instance = createGpuCompositor(canvas);
+		if (!instance) return;
+		compositor = instance;
+		return () => {
+			instance.dispose();
+			if (compositor === instance) compositor = null;
+		};
+	});
+
+	$effect(() => {
+		const video = mediaElement;
+		const fallback = proxyFallbackCanvas;
+		const image = imageElement;
+		const decodedImage = decodedImageElement;
+		const raster = rasterCanvas;
+		const nested = compositionCanvas;
+		const lottie = lottieCanvas;
+		const canvas = gpuCanvas;
+		const instance = compositor;
+		const revision = rasterRevision;
+		const animationRevision = lottieRevision;
+		const fallbackRevision = proxyFallbackRevision;
+		const settledVideoRevision = videoRevision;
+		const effects = gpuEffects;
+		const itemType = item.type;
+		const blendMode = item.blendMode ?? 'normal';
+		void settledVideoRevision;
+		if (!canvas || !instance || !needsGpu) return;
+		if (['text', 'subtitle', 'shape'].includes(itemType) && revision === 0) return;
+		if (itemType === 'lottie' && animationRevision === 0) return;
+		if (itemType === 'composition' && compositionRevision === 0) return;
+		const draw = () => {
+			const source =
+				itemType === 'video'
+					? proxyFallbackVisible && fallbackRevision > 0
+						? fallback
+						: video
+					: itemType === 'image'
+						? animatedRevision > 0 && animatedCanvas
+							? animatedCanvas
+							: decodedImage
+						: itemType === 'lottie'
+							? lottie
+							: itemType === 'composition'
+								? nested
+								: raster;
+			if (!source) return;
+			const width =
+				source instanceof HTMLVideoElement
+					? source.videoWidth
+					: source instanceof HTMLImageElement
+						? source.naturalWidth
+						: source.width;
+			const height =
+				source instanceof HTMLVideoElement
+					? source.videoHeight
+					: source instanceof HTMLImageElement
+						? source.naturalHeight
+						: source.height;
+			if (!width || !height) return;
+			const renderWidth = Math.max(1, Math.round(width * previewScale));
+			const renderHeight = Math.max(1, Math.round(height * previewScale));
+			const rendered = instance.render(source, renderWidth, renderHeight, effects, {
+				time: untrack(() => visualFrame) / editorSession.fps,
+				blendMode,
+				referenceSize: sourceReferenceSize(width, height)
+			});
+			canvas.hidden = !rendered;
+			if (itemType === 'image' && image) image.style.visibility = rendered ? 'hidden' : '';
+			else if (source instanceof HTMLVideoElement || source instanceof HTMLCanvasElement)
+				source.style.visibility = rendered ? 'hidden' : '';
+			if (scopeSampleRequested && selected) publishScopeSample(rendered ? canvas : source);
+		};
+		draw();
+		const offFrame = editorSession.clock.on('framechange', () => requestAnimationFrame(draw));
+		const offPlay = editorSession.clock.on('play', draw);
+		return () => {
+			offFrame();
+			offPlay();
+			canvas.hidden = true;
+			if (video) video.style.visibility = '';
+			if (fallback) fallback.style.visibility = '';
+			if (image) image.style.visibility = '';
+			if (raster) raster.style.visibility = '';
+			if (lottie) lottie.style.visibility = '';
+		};
+	});
+
+	$effect(() => {
+		const image = decodedImageElement;
+		const raster = rasterCanvas;
+		const revision = rasterRevision;
+		if (
+			!scopeSampleRequested ||
+			!selected ||
+			needsGpu ||
+			deferEffects ||
+			item.type === 'video' ||
+			item.type === 'lottie'
+		)
+			return;
+		const source =
+			item.type === 'image'
+				? animatedRevision > 0 && animatedCanvas
+					? animatedCanvas
+					: image
+				: item.type === 'composition'
+					? compositionCanvas
+					: raster;
+		if (!source || (['text', 'subtitle', 'shape'].includes(item.type) && revision === 0)) return;
+		const frame = requestAnimationFrame(() => publishScopeSample(source));
+		return () => cancelAnimationFrame(frame);
+	});
+
+	function publishScopeSample(source: CanvasImageSource): void {
+		if (colorPreviewStore.scopeSampleItemId !== item.id) return;
+		const now = performance.now();
+		const playing = editorSession.isPlaying;
+		if (!scopeCaptureDue(lastScopeAt, now, playing)) return;
+		lastScopeAt = now;
+		const { width, height } = resolveScopeSampleSize(playing);
+		if (scopeSamples.gpuReader) {
+			scopeSamples.publishBitmap(item.id, source, width, height);
+			return;
+		}
+		const sample = captureScopeSample(source, width, height);
+		if (sample) scopeSamples.publishCanvas(item.id, sample.canvas);
+		else scopeSamples.clear(item.id);
+	}
+</script>
+
+<div
+	class="absolute overflow-hidden"
+	data-preview-item={item.id}
+	style={layerStyle}
+	style:visibility={!active || hideContent || resolved.isMask ? 'hidden' : undefined}
+	role="presentation"
+	aria-hidden={!active || deferEffects ? 'true' : undefined}
+	onpointerdown={onselect}
+>
+	{#if resolved.type === 'video' && previewMediaUrl}
+		<!-- svelte-ignore a11y_media_has_caption -- captions render as separate layers -->
+		<video
+			bind:this={mediaElement}
+			src={previewMediaUrl}
+			class="absolute object-fill"
+			style={mediaCropStyle}
+			playsinline
+			data-proxy-preview={usesSeparateProxyAudio ? 'true' : undefined}
+			onloadeddata={handleVideoSettled}
+			onseeked={handleVideoSettled}
+		></video>
+		{#if usesSeparateProxyAudio && audioUrl}
+			<!-- svelte-ignore a11y_media_has_caption -- proxy visuals keep source audio hidden -->
+			<audio bind:this={proxyAudioElement} src={audioUrl}></audio>
+		{/if}
+	{:else if resolved.type === 'image' && url}
+		<img
+			bind:this={imageElement}
+			src={url}
+			alt=""
+			class="absolute object-fill"
+			style={mediaCropStyle}
+			hidden={animatedRevision > 0}
+		/>
+		{#if isAnimatedImageItem}
+			<canvas
+				bind:this={animatedCanvas}
+				class="absolute object-fill"
+				style={mediaCropStyle}
+				hidden={!animatedFrames || animatedRevision === 0}
+				aria-hidden="true"
+				data-animated-frame-canvas={item.id}
+			></canvas>
+		{/if}
+	{:else if resolved.type === 'lottie' && url}
+		<canvas bind:this={lottieCanvas} class="absolute object-fill" style={mediaCropStyle}></canvas>
+	{:else if resolved.type === 'composition'}
+		<canvas bind:this={compositionCanvas} class="absolute object-fill" style={mediaCropStyle}
+		></canvas>
+	{:else if resolved.type === 'text'}
+		<div class="absolute size-full" role="img" aria-label={resolved.text ?? resolved.label}>
+			<canvas bind:this={rasterCanvas} class="size-full object-fill" aria-hidden="true"></canvas>
+		</div>
+	{:else if resolved.type === 'subtitle'}
+		<div class="absolute size-full" role="img" aria-label={activeSubtitle?.text ?? resolved.label}>
+			<canvas bind:this={rasterCanvas} class="size-full object-fill" aria-hidden="true"></canvas>
+		</div>
+	{:else if resolved.type === 'shape'}
+		<div class="absolute size-full" role="img" aria-label={resolved.label}>
+			<canvas bind:this={rasterCanvas} class="size-full object-fill" aria-hidden="true"></canvas>
+		</div>
+	{/if}
+	{#if needsGpu}
+		<canvas
+			bind:this={gpuCanvas}
+			data-gpu-preview
+			class="absolute object-fill"
+			style={['video', 'image', 'lottie'].includes(resolved.type) ? mediaCropStyle : ''}
+			aria-hidden="true"
+			hidden
+		></canvas>
+	{/if}
+	{#if resolved.type === 'video'}
+		<canvas
+			bind:this={proxyFallbackCanvas}
+			class="absolute object-fill"
+			style={mediaCropStyle}
+			hidden={!proxyFallbackVisible || needsGpu || deferEffects}
+			aria-hidden="true"
+			data-proxy-seek-fallback
+			data-seek-fallback
+		></canvas>
+	{/if}
+</div>

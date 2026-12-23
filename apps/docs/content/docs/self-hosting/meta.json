@@ -1,0 +1,32 @@
+{
+  "title": "Self-hosting",
+  "icon": "Server",
+  "root": true,
+  "pages": [
+    "---Install and configure---",
+    "index",
+    "upgrade-to-v8",
+    "configuration",
+    "settings-reference",
+    "---Install on a platform---",
+    "zimaos",
+    "casaos",
+    "umbrelos",
+    "coolify",
+    "dokploy",
+    "portainer",
+    "dockge",
+    "nixos",
+    "---Other ways to install---",
+    "binary",
+    "reverse-proxy",
+    "---Social accounts---",
+    "integrations",
+    "---Optional services---",
+    "ai",
+    "email",
+    "sso",
+    "---Keep it running---",
+    "maintenance"
+  ]
+}

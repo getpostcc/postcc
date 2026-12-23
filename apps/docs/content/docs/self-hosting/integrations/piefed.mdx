@@ -1,0 +1,67 @@
+---
+title: PieFed
+description: Connect a PieFed account with its instance login, then post discussions and links to communities.
+icon: piefed
+---
+
+Choose a PieFed community for each post variant. OpenPost uses PieFed's native alpha API. PieFed needs no provider app or callback URL, so there is nothing to save under **Settings → Instance → Configuration**. OpenPost exchanges your password once for a token and never stores it.
+
+## What you need
+
+<BeforeYouStart>
+
+- An account on a PieFed instance, and that instance's address, such as `https://piefed.social`
+- Your username and password
+
+</BeforeYouStart>
+
+## Connect and test
+
+<Steps>
+  <Step title="Open Accounts and choose PieFed.">Select **Connect PieFed**.</Step>
+  <Step title="Enter your home instance, username and password.">
+    Use the instance address, such as `https://piefed.social`.
+  </Step>
+  <Step title="Publish a test discussion.">Open the resulting link from the post details.</Step>
+</Steps>
+
+## Post to a community
+
+Choose a community and enter a title. Add a Markdown body, a link or an uploaded image.
+
+Search for a community, paste `!name@instance`, or choose a saved destination. Read its rules and warnings beside the editor. Resolve the community before scheduling. Use Inbox to reply, like and manage comments.
+
+## Troubleshoot
+
+### The login is refused
+
+Check the home instance address, username and password.
+
+### A community cannot be resolved
+
+Check its exact address.
+
+### Publishing fails after a successful connection
+
+PieFed's API is versioned separately from Lemmy's. Open the failed variant in OpenPost for the provider error.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/guides/inbox"
+    title="Reply in Inbox"
+    description="Answer comments from one place."
+    icon="Inbox"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

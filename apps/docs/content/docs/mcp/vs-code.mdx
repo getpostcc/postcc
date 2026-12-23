@@ -1,0 +1,52 @@
+---
+title: Connect VS Code
+description: Use OpenPost tools in VS Code agent chat.
+icon: vscode
+---
+
+<BeforeYouStart>
+
+- VS Code with Copilot agent chat available
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Add the server
+
+<Steps>
+  <Step title="Add an HTTP server.">
+    Open the Command Palette and run **MCP: Add Server**. Choose **HTTP**, enter `https://app.openpo.st/mcp`, and name the server `openpost`. Choose user configuration to use it across projects, or workspace configuration for this project.
+  </Step>
+  <Step title="Review the configuration.">
+
+A workspace `.vscode/mcp.json` looks like this:
+
+```json
+{
+  "servers": {
+    "openpost": {
+      "type": "http",
+      "url": "https://app.openpo.st/mcp"
+    }
+  }
+}
+```
+
+The top-level key is `servers`, not `mcpServers`.
+
+  </Step>
+  <Step title="Start the server and sign in.">
+    Start the server from its configuration and complete the OpenPost sign-in. Select read-only access for a first connection.
+  </Step>
+  <Step title="Check the connection.">
+    In agent chat, enable the OpenPost tools and ask, "List my OpenPost workspaces."
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**Tools are missing.** Use **MCP: List Servers** to inspect the server status and output. Check that the current chat has the tools enabled.
+
+**Authorization expired.** Sign in again.
+
+Using Copilot chat? See [GitHub Copilot](/mcp/github-copilot). See [VS Code MCP setup](https://code.visualstudio.com/docs/agent-customization/mcp-servers).

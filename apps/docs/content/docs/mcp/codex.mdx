@@ -1,0 +1,64 @@
+---
+title: Connect Codex
+description: Add OpenPost to Codex with remote MCP and browser sign-in.
+icon: codex
+---
+
+<BeforeYouStart>
+
+- Codex CLI, the IDE extension, or the Codex desktop app. They share MCP configuration on the same host.
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Add OpenPost
+
+<Steps>
+  <Step title="Add the server.">
+
+<Tabs group="mcp-config">
+  <Tab title="Desktop app">
+
+Open **Settings > MCP servers > Add server**, choose **Streamable HTTP**, enter `https://app.openpo.st/mcp`, and save.
+
+  </Tab>
+  <Tab title="Codex CLI">
+
+Add this entry to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.openpost]
+url = "https://app.openpo.st/mcp"
+```
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Sign in.">
+
+In the desktop app, restart and choose **Authenticate** beside OpenPost. From Codex CLI, run:
+
+```sh
+codex mcp login openpost
+```
+
+Complete browser sign-in and start a new session.
+
+  </Step>
+  <Step title="Check the connection.">
+
+In Codex CLI, run `codex mcp list`. In the desktop app, check the MCP server list. Then ask Codex, "List my OpenPost workspaces." Name one and ask for its schedule without making changes.
+
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**The login expired.** Authenticate again.
+
+**No tools appear.** Check that the configured URL ends in `/mcp`, then start a new session.
+
+**The server is private.** Use the [local bridge](/mcp/mcp-guide#connect-a-self-hosted-instance) on the same machine as Codex. In `config.toml`, set `command = "openpost-mcp"` and `args = ["--profile", "local"]` instead of `url`.
+
+See [Codex MCP configuration](https://developers.openai.com/codex/mcp) for client settings.

@@ -1,0 +1,167 @@
+<script lang="ts">
+	import * as Sheet from '@openpost/ui/components/sheet';
+	import { recipes } from './recipes';
+	import { actionCatalog, sources, sourceLabel } from './catalog';
+	import NodeIcon from './node-icon.svelte';
+	import type { Step, Source } from './api';
+	import { Input } from '@openpost/ui/components/input';
+	import { Button } from '@openpost/ui/components/button';
+	import * as Tabs from '@openpost/ui/components/tabs';
+	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { m } from '#lib/paraglide/messages.js';
+	let {
+		sourceKind,
+		onrecipe,
+		onadd,
+		onsource,
+		onclose
+	}: {
+		sourceKind: Source['kind'];
+		onrecipe: (id: string) => void;
+		onadd: (kind: Step['kind']) => void;
+		onsource: (kind: Source['kind']) => void;
+		onclose: () => void;
+	} = $props();
+	let search = $state(''),
+		group = $state('all');
+	let input = $state<HTMLInputElement | null>(null);
+	let open = $state(true);
+	const groups = $derived([
+		{ id: 'all', label: m.workflows_all_nodes() },
+		{ id: 'recipes', label: m.workflows_recipes() },
+		{ id: 'triggers', label: m.workflows_triggers_group() },
+		{ id: 'content', label: m.settings_instance_content() },
+		{ id: 'ai', label: m.workflows_ai_group() },
+		{ id: 'flow', label: m.workflows_flow_group() },
+		{ id: 'data', label: m.workflows_data() },
+		{ id: 'tools', label: m.common_tools() }
+	]);
+	// Founders mostly turn sources into posts, so content steps lead. Comment actions answer
+	// one incoming comment and only appear after a comment trigger.
+	const priority: Step['kind'][] = [
+		'build_draft',
+		'create_draft',
+		'approval',
+		'schedule',
+		'wait',
+		'condition',
+		'ai_text',
+		'ai_router',
+		'ai_decision'
+	];
+	const rank = (kind: Step['kind']) => {
+		const index = priority.indexOf(kind);
+		return index === -1 ? priority.length : index;
+	};
+	const commentKinds = new Set<Step['kind']>([
+		'comment_reply',
+		'private_comment_reply',
+		'comment_handoff'
+	]);
+	const entries = $derived(
+		actionCatalog()
+			.filter(
+				(item) =>
+					(sourceKind === 'comment_received' || !commentKinds.has(item.kind)) &&
+					(group === 'all' || item.category === group) &&
+					`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
+			)
+			.sort((a, b) =>
+				sourceKind === 'comment_received'
+					? Number(!commentKinds.has(a.kind)) - Number(!commentKinds.has(b.kind))
+					: rank(a.kind) - rank(b.kind)
+			)
+	);
+	const recipeEntries = $derived(
+		recipes().filter((item) =>
+			`${item.label} ${item.description}`.toLowerCase().includes(search.toLowerCase())
+		)
+	);
+	// SAFETY: The source catalogue is an exhaustive object literal checked against Source['kind'].
+	const sourceKinds = Object.keys(sources) as Source['kind'][];
+	const triggers = $derived(
+		sourceKinds.filter((kind) => sourceLabel(kind).toLowerCase().includes(search.toLowerCase()))
+	);
+</script>
+
+<Sheet.Root
+	bind:open
+	onOpenChange={(open) => {
+		if (!open) onclose();
+	}}
+>
+	<Sheet.Content
+		showCloseButton={false}
+		class="gap-0 bg-card data-[side=right]:w-full data-[side=right]:sm:max-w-[380px]"
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			input?.focus();
+		}}
+	>
+		<Sheet.Description class="sr-only">{m.workflows_add_after()}</Sheet.Description>
+		<aside class="flex h-full min-h-0 flex-col" aria-label={m.workflows_choose_next()}>
+			<div class="flex items-center justify-between px-4 py-3">
+				<Sheet.Title class="text-sm font-semibold">{m.workflows_choose_next()}</Sheet.Title>
+				<Button variant="ghost" size="icon-sm" aria-label={m.common_close()} onclick={onclose}
+					><ThemeIcon role="close" class="size-4" /></Button
+				>
+			</div>
+			<div class="px-4 pb-3">
+				<Input
+					bind:ref={input}
+					bind:value={search}
+					placeholder={m.workflows_search_nodes()}
+					aria-label={m.workflows_search_nodes()}
+				/>
+			</div>
+			<Tabs.Root
+				value={group}
+				onValueChange={(next) => (group = next)}
+				class="shrink-0 border-b px-3 pb-3"
+			>
+				<Tabs.List class="h-auto w-full flex-wrap justify-start gap-1">
+					{#each groups as entry}<Tabs.Trigger value={entry.id}>{entry.label}</Tabs.Trigger>{/each}
+				</Tabs.List>
+			</Tabs.Root>
+			<div class="min-h-0 flex-1 overflow-y-auto p-2">
+				{#if group === 'recipes'}
+					{#each recipeEntries as entry}
+						<button
+							type="button"
+							class="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+							onclick={() => onrecipe(entry.id)}
+						>
+							<ThemeIcon role="repeat" class="mt-1 size-5 shrink-0" /><span
+								><span class="block text-sm font-medium">{entry.label}</span><span
+									class="mt-1 block text-xs leading-5 text-muted-foreground"
+									>{entry.description}</span
+								></span
+							>
+						</button>
+					{/each}
+				{:else if group === 'triggers'}{#each triggers as kind}<button
+							type="button"
+							class="flex min-h-14 w-full items-center gap-3 rounded-lg px-3 py-3 text-start text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+							onclick={() => onsource(kind)}
+							><NodeIcon icon={sources[kind].icon} category="triggers" size="sm" />{sourceLabel(
+								kind
+							)}</button
+						>{/each}
+				{:else}{#each entries as entry}<button
+							type="button"
+							class="flex w-full items-start gap-3 rounded-lg px-3 py-3 text-start hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+							onclick={() => onadd(entry.kind)}
+							><NodeIcon icon={entry.icon} category={entry.category} size="sm" /><span
+								><span class="block text-sm font-medium">{entry.label}</span><span
+									class="mt-1 block text-xs leading-5 text-muted-foreground"
+									>{entry.description}</span
+								></span
+							></button
+						>{/each}{/if}
+				{#if !(group === 'recipes' ? recipeEntries : group === 'triggers' ? triggers : entries).length}
+					<p class="p-4 text-sm text-muted-foreground">{m.workflows_no_match()}</p>
+				{/if}
+			</div>
+		</aside>
+	</Sheet.Content>
+</Sheet.Root>

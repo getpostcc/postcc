@@ -1,0 +1,6 @@
+{
+  "title": "MCP",
+  "icon": "Plug",
+  "defaultOpen": true,
+  "pages": ["index", "media", "video-editing", "image-editing", "use-cases", "tool-reference"]
+}

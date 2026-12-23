@@ -1,0 +1,24 @@
+{
+  "title": "Image Editor",
+  "icon": "Image",
+  "root": true,
+  "pages": [
+    "index",
+    "---Get started---",
+    "create-a-design",
+    "tools-and-shortcuts",
+    "---Design---",
+    "layers",
+    "text",
+    "pages-and-carousels",
+    "resize",
+    "color-and-effects",
+    "paint-and-select",
+    "animated-gifs",
+    "ai-images",
+    "templates-and-brand",
+    "---Finish---",
+    "export-and-publish",
+    "saving-and-recovery"
+  ]
+}

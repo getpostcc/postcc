@@ -1,0 +1,126 @@
+---
+title: Set up social integrations
+description: Choose a social network, configure its credentials, and connect your first account.
+icon: Plug
+---
+
+Open **Accounts** to [connect a social account](/guides/accounts). If your network isn’t available, choose it below for setup instructions.
+
+<Callout type="tip" title="Skip the developer apps">
+  [Set up Zernio](/self-hosting/integrations/zernio) once for your workspace. Members can sign in to
+  supported networks without managing separate API keys. You can mix direct and Zernio connections.
+</Callout>
+
+## Choose a social network
+
+| Network                                                               | Connection options                                                                                                     |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| [Bluesky](/self-hosting/integrations/bluesky)                         | Handle and app password                                                                                                |
+| [dev/null](/self-hosting/integrations/devnull)                        | Username and GitHub SSH key                                                                                            |
+| [Discord](/self-hosting/integrations/discord)                         | Channel webhook, bot, or [Zernio](/self-hosting/integrations/discord#connect-through-zernio)                           |
+| [Facebook](/self-hosting/integrations/facebook)                       | Meta app or [Zernio](/self-hosting/integrations/facebook#connect-through-zernio)                                       |
+| [Google Business Profile](/self-hosting/integrations/google-business) | Google OAuth or [Zernio](/self-hosting/integrations/google-business#connect-through-zernio)                            |
+| [Instagram](/self-hosting/integrations/instagram)                     | Instagram Login, Facebook Login, or [Zernio](/self-hosting/integrations/instagram#publish-a-feed-photo-through-zernio) |
+| [Lemmy](/self-hosting/integrations/lemmy)                             | Instance login and community selection                                                                                 |
+| [LinkedIn](/self-hosting/integrations/linkedin)                       | LinkedIn developer app or [Zernio](/self-hosting/integrations/linkedin#connect-through-zernio)                         |
+| [Mastodon](/self-hosting/integrations/mastodon)                       | Server OAuth, usually automatic app registration                                                                       |
+| [PeerTube](/self-hosting/integrations/peertube)                       | Instance login and channel selection                                                                                   |
+| [PieFed](/self-hosting/integrations/piefed)                           | Instance login and community selection                                                                                 |
+| [Pinterest](/self-hosting/integrations/pinterest)                     | Approved Pinterest app or [Zernio](/self-hosting/integrations/pinterest#connect-through-zernio)                        |
+| [Pixelfed](/self-hosting/integrations/pixelfed)                       | Instance OAuth for photo publishing                                                                                    |
+| [Slack](/self-hosting/integrations/slack)                             | Slack bot or [Zernio](/self-hosting/integrations/slack#connect-through-zernio)                                         |
+| [Snapchat](/self-hosting/integrations/snapchat)                       | Existing Zernio connections only                                                                                       |
+| [Telegram](/self-hosting/integrations/telegram)                       | Telegram bot and HTTPS webhook                                                                                         |
+| [Threads](/self-hosting/integrations/threads)                         | Threads API app or [Zernio](/self-hosting/integrations/threads#connect-through-zernio)                                 |
+| [TikTok](/self-hosting/integrations/tiktok)                           | TikTok Login Kit or [Zernio](/self-hosting/integrations/tiktok#connect-through-zernio)                                 |
+| [WhatsApp Business](/self-hosting/integrations/whatsapp)              | Zernio for replies to existing conversations                                                                           |
+| [X](/self-hosting/integrations/x)                                     | X developer app or [Zernio](/self-hosting/integrations/x#connect-through-zernio)                                       |
+| [YouTube](/self-hosting/integrations/youtube)                         | Google OAuth or [Zernio](/self-hosting/integrations/youtube#connect-through-zernio)                                    |
+
+## What you need
+
+For direct connections on your own server, start with the network’s guide. It tells you which of the following steps apply.
+
+<BeforeYouStart>
+
+- Your instance's [public HTTPS URLs](/self-hosting/configuration#public-addresses), and working [proxy and media access](/self-hosting/reverse-proxy)
+- The instance administrator account, or access to the deployment's secret settings
+- Access to the destination account, Page, channel or community
+
+</BeforeYouStart>
+
+## Save your provider credentials
+
+For networks that use a developer app, save its credentials as a provider app in **Settings → Instance → Configuration → Provider apps**, an `OPENPOST_PROVIDER_APPS` JSON array, or a mounted `OPENPOST_PROVIDER_APPS_FILE`, then restart OpenPost (recreate the container after editing `.env`). [Provider apps](/self-hosting/configuration#provider-apps) covers each method and which one wins. Pinterest, Telegram, Google Business and Discord bot credentials need the JSON array, because the form does not offer them.
+
+## Register the right callback
+
+For direct OAuth connections other than Mastodon's code flow, register the following callback. For Zernio, OpenPost sets the return URL automatically.
+
+```text
+https://post.example.com/api/v1/accounts/PROVIDER/callback
+```
+
+`PROVIDER` is the provider ID, such as `linkedin` or `googlebusiness`. Copy the exact path from the provider guide into both the developer portal and OpenPost, and replace the example domain with yours. Mastodon normally returns a code that you paste back into OpenPost. Bluesky, dev/null, Telegram, Slack bots and Discord webhooks have their own connection steps and use no callback.
+
+## Connect an account and check delivery
+
+<Steps>
+  <Step title="Open Accounts and choose the network.">Complete its connection flow.</Step>
+  <Step title="Check what was connected.">
+    Confirm the account, Page or channel shown in OpenPost is the one you intended.
+  </Step>
+  <Step title="Publish a small test post.">
+    Use a format the network supports, and the provider guide's suggested test.
+  </Step>
+  <Step title="Confirm delivery.">
+    Open the post to check its status, then check the post on the network itself.
+  </Step>
+</Steps>
+
+A successful sign-in confirms access to the account, not that every publishing permission, media URL or optional feature works. Test the formats you plan to use before filling your calendar.
+
+## Readiness records for bot apps and Pinterest
+
+Pinterest, Telegram, Google Business and Discord bot mode need administrator readiness records, including on self-hosted instances. Discord channel webhooks do not. Valid credentials alone do not enable a gated operation, and until the records exist the provider stays unavailable.
+
+<Steps>
+  <Step title="Record the app's approval status.">
+    Follow the [operator readiness
+    guide](https://github.com/getopenpost/openpost/blob/main/docs/reference/providers/provider-launch-matrix.md#recording-certification-evidence)
+    for approval or permitted trial status.
+  </Step>
+  <Step title="Connect a test account.">
+    For Telegram, follow its guide's webhook registration order first.
+  </Step>
+  <Step title="Run the first publishing test with `certification_test` intent.">
+    It allows testing before earlier evidence exists, but still checks the app, account
+    authorization, provider policy and enabled runtime controls.
+  </Step>
+  <Step title="Record local and live results for each required operation.">
+    Normal immediate and scheduled publishing need their own current evidence.
+  </Step>
+</Steps>
+
+While signed in as an instance administrator, use `/api/v1/docs` on your own server to submit the records. Choose **The OpenPost instance serving this contract** as the server and leave `openpost_session` blank, so the browser sends your session cookie. API tokens cannot perform these operations, and no workspace settings form replaces them.
+
+<WhatsNext>
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Connection troubleshooting"
+    description="Fix a setup that fails."
+    icon="LifeBuoy"
+  />
+  <Card
+    href="/guides/troubleshooting"
+    title="Publishing troubleshooting"
+    description="Fix a post that fails after connecting."
+    icon="LifeBuoy"
+  />
+</WhatsNext>

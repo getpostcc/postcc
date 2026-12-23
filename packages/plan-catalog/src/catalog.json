@@ -1,0 +1,101 @@
+{
+  "version": "2026-12-21",
+  "purchase_terms": {
+    "trial_days": 14,
+    "trial_plan": "team",
+    "card_required": false,
+    "due_today_usd": 0
+  },
+  "self_hosted": {
+    "software_fee_usd": 0,
+    "documentation_url": "https://openpo.st/docs/self-hosting/",
+    "production_checklist_url": "https://openpo.st/docs/self-hosting/configuration",
+    "source_url": "https://github.com/getopenpost/openpost"
+  },
+  "free_plan": {
+    "id": "free",
+    "name": "Free",
+    "limits": {
+      "workspaces": 1,
+      "social_accounts": 3,
+      "platform_x": 0,
+      "publications_monthly": 30,
+      "ai_actions_monthly": 20,
+      "media_bytes_stored": 5000000000,
+      "media_bytes_uploaded_monthly": 5000000000,
+      "published_video_days": 30,
+      "team_members": 1
+    }
+  },
+  "add_ons": {
+    "account": {
+      "monthly_price_usd": 4,
+      "annual_price_usd": 38,
+      "social_accounts": 1,
+      "team_members": 0,
+      "plans": ["founder", "team"],
+      "max_quantity": {
+        "founder": 10,
+        "team": 30
+      }
+    },
+    "member": {
+      "monthly_price_usd": 9,
+      "annual_price_usd": 86,
+      "social_accounts": 5,
+      "team_members": 1,
+      "plans": ["agency"],
+      "max_quantity": {}
+    }
+  },
+  "plans": [
+    {
+      "id": "founder",
+      "name": "Starter",
+      "description": "One person running a few accounts.",
+      "best_for": "one person running a few accounts",
+      "monthly_price_usd": 19,
+      "annual_price_usd": 180,
+      "featured": true,
+      "limits": {
+        "workspaces": 1,
+        "social_accounts": 5,
+        "media_bytes_stored": 10000000000,
+        "media_bytes_uploaded_monthly": 10000000000,
+        "team_members": 1
+      }
+    },
+    {
+      "id": "team",
+      "name": "Pro",
+      "description": "A small team publishing together.",
+      "best_for": "small teams publishing together",
+      "monthly_price_usd": 59,
+      "annual_price_usd": 564,
+      "featured": false,
+      "limits": {
+        "workspaces": 3,
+        "social_accounts": 20,
+        "media_bytes_stored": 25000000000,
+        "media_bytes_uploaded_monthly": 25000000000,
+        "team_members": 3
+      }
+    },
+    {
+      "id": "agency",
+      "name": "Team",
+      "description": "Several brands or clients, each kept separate.",
+      "best_for": "teams running several brands or clients",
+      "monthly_price_usd": 99,
+      "annual_price_usd": 948,
+      "featured": false,
+      "limits": {
+        "workspaces": 10,
+        "social_accounts": 50,
+        "media_bytes_stored": 50000000000,
+        "media_bytes_uploaded_monthly": 50000000000,
+        "team_members": 10
+      }
+    }
+  ]
+}

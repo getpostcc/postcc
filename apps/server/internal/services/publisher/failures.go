@@ -1,0 +1,68 @@
+package publisher
+
+import (
+	"github.com/openpost/backend/internal/deliveryfailure"
+)
+
+const (
+	FailureValidation         = deliveryfailure.KindValidation
+	FailureAuthExpired        = deliveryfailure.KindAuthExpired
+	FailureReconnectRequired  = deliveryfailure.KindReconnectRequired
+	FailurePermission         = deliveryfailure.KindPermission
+	FailureBillingRequired    = deliveryfailure.KindBillingRequired
+	FailureDuplicateContent   = deliveryfailure.KindDuplicateContent
+	FailureRateLimited        = deliveryfailure.KindRateLimited
+	FailureNetwork            = deliveryfailure.KindNetwork
+	FailureProviderServer     = deliveryfailure.KindProviderServer
+	FailureProviderProcessing = deliveryfailure.KindProviderProcessing
+	FailureUnknown            = deliveryfailure.KindUnknown
+)
+
+const (
+	FailureActionEdit      = deliveryfailure.ActionEdit
+	FailureActionReconnect = deliveryfailure.ActionReconnect
+	FailureActionBilling   = deliveryfailure.ActionBilling
+	FailureActionRetry     = deliveryfailure.ActionRetry
+	FailureActionProvider  = deliveryfailure.ActionProvider
+)
+
+type Failure = deliveryfailure.Failure
+
+type RetryableError struct {
+	Provider    string
+	RenditionID string
+	Failure     Failure
+}
+
+func (e *RetryableError) Error() string {
+	return e.Failure.Message
+}
+
+// A provider-write receipt already holds the accepted result. Retry the same
+// authorization so local state and its event can finish without another send.
+type renditionCompletionError struct{ cause error }
+
+func (e *renditionCompletionError) Error() string {
+	return "finalizing accepted publication: " + e.cause.Error()
+}
+func (e *renditionCompletionError) Unwrap() error { return e.cause }
+func (e *renditionCompletionError) DeliveryFailure() deliveryfailure.Failure {
+	return deliveryfailure.Failure{
+		Kind:      deliveryfailure.KindUnknown,
+		Code:      "publication_finalization_pending",
+		Retryable: true,
+		Action:    deliveryfailure.ActionRetry,
+		Message:   "The provider accepted this post. OpenPost will retry saving its result without sending it again.",
+	}
+}
+
+// credentialError marks a failure to obtain or refresh the account credential.
+// It keeps the cause for transient classification.
+type credentialError struct {
+	operation string
+	cause     error
+}
+
+func (e *credentialError) Error() string          { return e.operation + ": " + e.cause.Error() }
+func (e *credentialError) Unwrap() error          { return e.cause }
+func (e *credentialError) CredentialCause() error { return e.cause }

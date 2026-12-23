@@ -1,0 +1,481 @@
+@import 'tailwindcss';
+@import '@openpost/dither/style.css';
+@import 'tw-animate-css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+@import '@fontsource-variable/manrope/wght.css';
+/* Roboto belongs to the social post previews (packages/social-preview). No other family is used here. */
+@import '@fontsource/roboto/latin-400.css';
+@import '@fontsource/roboto/latin-400-italic.css';
+@import '@fontsource/roboto/latin-500.css';
+@import '@fontsource/roboto/latin-500-italic.css';
+@import '@fontsource/roboto/latin-600.css';
+@import '@fontsource/roboto/latin-600-italic.css';
+@import '@fontsource/roboto/latin-700.css';
+@import '@fontsource/roboto/latin-700-italic.css';
+/* Shared base styles and tokens owned by @openpost/ui (see packages/ui). */
+@import '@openpost/ui/tokens.css';
+@import '@openpost/ui/style.css';
+
+@source './**/*.{svelte,ts}';
+/*
+ * Marketing compiles a few web-owned components through its #lib/* subpath import
+ * (@openpost/web/lib/*, which is apps/web/src/lib). Scan exactly those files: scanning
+ * the whole web component folder shipped every app utility in each public page.
+ * `src/tailwind-sources.test.ts` fails when marketing imports a web component that is
+ * not listed here, so add its @source line with the import. See issue #439.
+ */
+@source '../../../web/src/lib/components/app-select.svelte';
+@source '../../../web/src/lib/components/platform-icon.svelte';
+@source '../../../web/src/lib/components/progress-meter.svelte';
+@source '../../../../packages/social-preview/src';
+
+@custom-variant dark (&:is(.dark *));
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+
+@layer base {
+	html {
+		scroll-behavior: smooth;
+	}
+
+	body {
+		background: var(--background);
+		color: var(--foreground);
+		font-feature-settings: 'ss01', 'cv02', 'cv03', 'cv04';
+	}
+
+	::selection {
+		background: color-mix(in oklch, var(--primary) 42%, transparent);
+		color: var(--foreground);
+	}
+}
+
+@layer utilities {
+	.section-pad {
+		padding-block: clamp(4rem, 7vw, 6.5rem);
+	}
+
+	.section-label,
+	.eyebrow {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		font-size: 0.72rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--muted-foreground);
+	}
+
+	.section-label::before,
+	.eyebrow::before {
+		width: 0.42rem;
+		height: 0.42rem;
+		border-radius: 0.12rem;
+		background: currentColor;
+		content: '';
+	}
+
+	.text-pretty {
+		text-wrap: pretty;
+	}
+
+	.marketing-shell {
+		width: min(100% - 2rem, 78rem);
+		margin-inline: auto;
+	}
+
+	.marketing-copy {
+		max-width: 68ch;
+		font-size: clamp(1rem, 1.3vw, 1.125rem);
+		line-height: 1.75;
+		color: var(--muted-foreground);
+	}
+
+	.marketing-title {
+		max-width: 14ch;
+		font-size: clamp(2.5rem, 5.7vw, 4.875rem);
+		font-weight: 550;
+		line-height: 1.06;
+		letter-spacing: -0.04em;
+		text-wrap: balance;
+	}
+
+	/* Keep accented hero phrases inside the shell: they cannot wrap, and the
+	   longest ("Choose for the job.") needs the narrower step below 341px.
+	   Declared before the compact modifier so compact titles keep their size. */
+	@media (max-width: 760px) {
+		.marketing-title {
+			font-size: clamp(2.125rem, 7vw, 3.3125rem);
+		}
+	}
+
+	@media (max-width: 340px) {
+		.marketing-title {
+			font-size: 1.9rem;
+		}
+	}
+
+	/* Size modifier for heroes that share the H1 recipe at a smaller scale. */
+	.marketing-title--compact {
+		max-width: 22ch;
+		font-size: clamp(2rem, 4vw, 3.5rem);
+	}
+
+	.marketing-heading {
+		max-width: 18ch;
+		font-size: clamp(2rem, 3.5vw, 3rem);
+		font-weight: 550;
+		line-height: 1;
+		letter-spacing: -0.038em;
+		text-wrap: balance;
+	}
+
+	.section-heading {
+		font-size: clamp(2rem, 3.5vw, 3rem);
+		font-weight: 550;
+		line-height: 1.12;
+		letter-spacing: -0.035em;
+		text-wrap: balance;
+	}
+
+	/* Section opener used by every home section: heading, then one lead sentence under it. */
+	.section-head {
+		display: grid;
+		gap: 1rem;
+		max-width: 46rem;
+		margin-bottom: clamp(2rem, 4vw, 3.5rem);
+	}
+
+	.section-head--center {
+		margin-inline: auto;
+		text-align: center;
+		justify-items: center;
+	}
+
+	.section-lead {
+		max-width: 52ch;
+		font-size: clamp(1rem, 1.25vw, 1.125rem);
+		line-height: 1.65;
+		color: var(--muted-foreground);
+	}
+
+	/* The large call to action. Add to a Button with size="lg". */
+	.marketing-cta {
+		height: 3rem;
+		padding-inline: 1.5rem;
+		border-radius: 0.5625rem;
+		font-size: 0.9375rem;
+	}
+
+	/* Underlined text link with an arrow, 44px tall for touch. */
+	.marketing-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-height: 2.75rem;
+		border-radius: 0.3125rem;
+		color: inherit;
+		font-size: 0.9375rem;
+		font-weight: 550;
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 5px;
+	}
+
+	.marketing-link:hover {
+		text-decoration-color: currentColor;
+	}
+
+	.marketing-frame {
+		border: 1px solid var(--border);
+		background: color-mix(in oklch, var(--card) 92%, var(--background));
+		border-radius: 1.25rem;
+		box-shadow: 0 1.5rem 5rem color-mix(in oklch, var(--foreground) 7%, transparent);
+	}
+
+	.marketing-rule {
+		border-color: color-mix(in oklch, var(--border) 76%, transparent);
+	}
+
+	.reading-shell {
+		width: min(100% - 2rem, 72ch);
+		margin-inline: auto;
+	}
+
+	.focus-ring {
+		outline: none;
+	}
+
+	.focus-ring:focus-visible {
+		box-shadow:
+			0 0 0 2px var(--background),
+			0 0 0 4px var(--ring);
+	}
+}
+
+@media (min-width: 40rem) {
+	@layer utilities {
+		.marketing-shell {
+			width: min(100% - 3rem, 78rem);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
+
+/*
+ * Public motion. One curve and three timings for every marketing page:
+ * - interface feedback (hover, press, disclosure) stays on the theme durations, under 300ms;
+ * - explanatory entrances use --marketing-reveal-duration, once per element;
+ * - groups stagger by --marketing-stagger.
+ * Only transform, opacity and clip-path animate. Reduced motion keeps short fades.
+ */
+:root {
+	--marketing-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--marketing-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+	--marketing-reveal-duration: 600ms;
+	--marketing-reveal-distance: 14px;
+	--marketing-stagger: 60ms;
+}
+
+/* Scroll reveal, driven by the `reveal` action. Nothing is hidden without JavaScript. */
+[data-reveal='pending'] {
+	opacity: 0;
+	transform: translateY(var(--marketing-reveal-distance));
+}
+[data-reveal='pending'][data-reveal-kind='fade'] {
+	transform: none;
+}
+[data-reveal='pending'][data-reveal-kind='zoom'] {
+	transform: scale(0.97);
+}
+[data-reveal='in'] {
+	transition:
+		opacity var(--marketing-reveal-duration) var(--marketing-ease-out) var(--reveal-delay, 0ms),
+		transform var(--marketing-reveal-duration) var(--marketing-ease-out) var(--reveal-delay, 0ms);
+}
+
+/*
+ * Page entrance. Plays only on a full page load (`html.landing`, set in app.html and
+ * cleared after the first in-site navigation), item by item through --enter-index.
+ */
+@keyframes marketing-enter {
+	from {
+		opacity: 0;
+		transform: translateY(var(--marketing-reveal-distance));
+	}
+}
+@keyframes marketing-enter-fade {
+	from {
+		opacity: 0;
+	}
+}
+html.landing .enter {
+	animation: marketing-enter var(--marketing-reveal-duration) var(--marketing-ease-out) both;
+	animation-delay: calc(var(--enter-index, 0) * 80ms);
+}
+/* The largest hero visual stays painted from its first frame, so the entrance never delays LCP. */
+@keyframes marketing-enter-solid {
+	from {
+		transform: translateY(var(--marketing-reveal-distance));
+	}
+}
+html.landing .enter.enter-solid {
+	animation-name: marketing-enter-solid;
+}
+
+/* Arrow links answer the pointer with a small nudge in the arrow's own direction. */
+.lucide-arrow-up-right,
+.lucide-arrow-right {
+	transition: transform var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+	:is(a, button):hover > .lucide-arrow-up-right,
+	:is(a, button):hover > * > .lucide-arrow-up-right {
+		transform: translate(2px, -2px);
+	}
+	:is(a, button):hover > .lucide-arrow-right,
+	:is(a, button):hover > * > .lucide-arrow-right {
+		transform: translateX(3px);
+	}
+}
+
+/*
+ * One accordion for every question list and disclosure on public pages. Wrap plain
+ * `<details><summary>` pairs in `.faq-list`; the plus mark comes from here.
+ */
+.faq-list > details {
+	border-bottom: 1px solid var(--border);
+}
+.faq-list > details:first-of-type {
+	border-top: 1px solid var(--border);
+}
+.faq-list > details > summary {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 20px;
+	min-height: 64px;
+	margin-inline: -12px;
+	border-radius: 8px;
+	padding: 16px 12px;
+	font-size: 16px;
+	font-weight: 550;
+	cursor: pointer;
+	list-style: none;
+	transition: background-color var(--theme-duration-normal, 160ms) var(--marketing-ease-out);
+}
+.faq-list > details > summary::-webkit-details-marker {
+	display: none;
+}
+.faq-list > details > summary::after {
+	flex: none;
+	font-size: 22px;
+	font-weight: 400;
+	line-height: 1;
+	content: '+';
+	transition: transform 200ms var(--marketing-ease-out);
+}
+.faq-list > details[open] > summary::after {
+	transform: rotate(45deg);
+}
+@media (hover: hover) and (pointer: fine) {
+	.faq-list > details > summary:hover {
+		background-color: color-mix(in oklch, var(--muted) 70%, transparent);
+	}
+}
+.faq-list > details > :not(summary) {
+	max-width: 62ch;
+	color: var(--muted-foreground);
+	font-size: 15px;
+	line-height: 1.7;
+}
+.faq-list > details > :not(summary) + :not(summary) {
+	margin-top: 12px;
+}
+.faq-list > details > :last-child:not(summary) {
+	margin-bottom: 20px;
+}
+.faq-list > details > a,
+.faq-list > details > p a {
+	color: var(--foreground);
+	font-weight: 550;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in oklab, currentColor 35%, transparent);
+	text-underline-offset: 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.faq-list > details > summary,
+	.faq-list > details > summary::after {
+		transition: none;
+	}
+}
+
+/* Disclosures open with their content instead of snapping. */
+@supports (interpolate-size: allow-keywords) {
+	main details {
+		interpolate-size: allow-keywords;
+	}
+	main details::details-content {
+		block-size: 0;
+		overflow: clip;
+		opacity: 0;
+		transition:
+			block-size 200ms var(--marketing-ease-out),
+			opacity 200ms var(--marketing-ease-out),
+			content-visibility 200ms allow-discrete;
+	}
+	main details[open]::details-content {
+		block-size: auto;
+		opacity: 1;
+	}
+}
+
+/* Pages cross-fade on in-site navigation. */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation-duration: 180ms;
+	animation-timing-function: var(--marketing-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-reveal='pending'] {
+		transform: none;
+	}
+	[data-reveal='in'] {
+		transition: opacity 200ms ease;
+	}
+	html.landing .enter {
+		animation: marketing-enter-fade 200ms ease both;
+		animation-delay: 0ms;
+	}
+	html.landing .enter.enter-solid {
+		animation: none;
+	}
+	.lucide-arrow-up-right,
+	.lucide-arrow-right {
+		transition: none;
+	}
+	main details::details-content {
+		transition: none;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
+/* Public surfaces keep Workshop chrome and give authored examples their own palette. */
+:root {
+	--marketing-soft-ink: oklch(0.52 0.025 145);
+	--marketing-lilac: oklch(0.91 0.04 300);
+	--marketing-lilac-ink: oklch(0.3 0.055 300);
+	--marketing-mint: oklch(0.92 0.06 130);
+	--marketing-mint-ink: oklch(0.28 0.04 145);
+	--marketing-blue: oklch(0.92 0.035 235);
+	--marketing-blue-ink: oklch(0.3 0.05 245);
+	--marketing-launch-art: #d7edb6;
+	--marketing-launch-art-ink: #213b2c;
+	--marketing-launch-fold-1: #396747;
+	--marketing-launch-fold-2: #588254;
+	--marketing-launch-fold-3: #80a66c;
+	--marketing-launch-fold-4: #aacb86;
+	--marketing-launch-fold-5: #eaf4ce;
+	--marketing-section: oklch(0.965 0.006 80);
+	--marketing-swatch-1: #e9c68d;
+	--marketing-swatch-2: #a88057;
+	--marketing-swatch-3: #f6ebd1;
+	--marketing-swatch-4: #443d33;
+	--marketing-rival-mark: #1c1c1c;
+	scrollbar-color: var(--border) var(--background);
+	caret-color: var(--foreground);
+}
+.dark {
+	--marketing-soft-ink: oklch(0.72 0.035 145);
+	--marketing-lilac: oklch(0.29 0.04 300);
+	--marketing-lilac-ink: oklch(0.9 0.035 300);
+	--marketing-mint: oklch(0.29 0.035 145);
+	--marketing-mint-ink: oklch(0.91 0.05 130);
+	--marketing-blue: oklch(0.28 0.035 245);
+	--marketing-blue-ink: oklch(0.91 0.035 235);
+	--marketing-launch-art: #1f3427;
+	--marketing-launch-art-ink: #e4f2d2;
+	--marketing-launch-fold-1: #89a86e;
+	--marketing-launch-fold-2: #75935f;
+	--marketing-launch-fold-3: #638050;
+	--marketing-launch-fold-4: #506b43;
+	--marketing-launch-fold-5: #dcebbe;
+	--marketing-section: oklch(0.18 0.008 55);
+	--marketing-swatch-1: #e9c68d;
+	--marketing-swatch-2: #a88057;
+	--marketing-swatch-3: #f6ebd1;
+	--marketing-swatch-4: #443d33;
+	--marketing-rival-mark: #1c1c1c;
+}

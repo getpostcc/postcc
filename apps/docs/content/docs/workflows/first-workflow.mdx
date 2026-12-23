@@ -1,0 +1,28 @@
+---
+title: Build your first workflow
+description: Create a release announcement that waits for review before publishing.
+icon: Rocket
+---
+
+The **Announce a GitHub release** template creates a draft for each new release. It stops for review without scheduling the post.
+
+Connect the accounts you want to post to. You need workspace admin access to activate the workflow. For a private repository, add a [GitHub connection](/workflows/connections#private-github-repositories).
+
+## Configure and activate
+
+1. Open **Automations → Start from a template**. Choose **Use template** under **Announce a GitHub release**.
+2. Open the trigger and enter `owner/repository`.
+3. Open **Create draft**. Write the post, use **Insert variable** for the release title, notes, or link, and select destination accounts.
+4. Keep **Review post** after the draft.
+5. Open **Test data**, use the sample or **Fetch an example**, then select **Run preview**. Check that the draft shows the expected release details and accounts.
+6. Fix **Needs attention** warnings and select **Publish workflow**.
+
+**Publish workflow** [activates the trigger](/workflows/triggers#activate-or-pause) for future releases. Existing releases do not start runs.
+
+## Check the first draft
+
+OpenPost [checks GitHub every five minutes](/workflows/triggers#github-and-feeds).
+
+After a new release appears, open **Runs**. Inspect the draft, use **Open post** to edit it, then return to the run to approve the current revision.
+
+Schedule the approved draft from **Posts**. To automate this step, [add a scheduling step after review](/workflows/review-and-schedule#schedule-after-review).

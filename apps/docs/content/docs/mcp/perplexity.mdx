@@ -1,0 +1,43 @@
+---
+title: Connect Perplexity
+description: Connect OpenPost through a custom remote connector.
+icon: perplexity
+---
+
+<BeforeYouStart>
+
+- A Perplexity account with custom remote connectors enabled (an organization administrator may control which connectors you can add)
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Add the remote connector
+
+<Steps>
+  <Step title="Open the connector settings.">
+    Open **Account Settings > Connectors**.
+  </Step>
+  <Step title="Add a remote connector.">
+    Add a **Custom connector** and choose **Remote**. Name it `OpenPost` and enter `https://app.openpo.st/mcp`.
+  </Step>
+  <Step title="Sign in with OAuth.">
+    Select OAuth and complete the OpenPost sign-in. Choose read-only access for reviews or full access for changes.
+  </Step>
+  <Step title="Check the connection.">
+    Enable the connector for your conversation or Computer workflow. Ask, "List my OpenPost workspaces," then request the schedule for a named workspace without changing anything.
+  </Step>
+</Steps>
+
+If your connector configuration uses a bearer header instead, create a developer token with `mcp:read` or `mcp:full` under **Settings → You → Developer access** and enter it in the connector's authentication settings, not in a conversation.
+
+## If it does not connect
+
+**The custom connector option is missing.** Check that your account exposes custom remote connectors.
+
+**The tools are not available in a chat.** Enable the connector for this conversation.
+
+**Authorization expired.** Reconnect the connector.
+
+**A self-hosted server does not respond.** It needs a publicly reachable HTTPS URL. Perplexity's cloud cannot reach your laptop's `localhost`.
+
+See [Perplexity's remote connector announcement](https://www.perplexity.ai/changelog/what-we-shipped---march-13-2026).

@@ -1,0 +1,169 @@
+---
+title: SDK resources
+description: Look up every resource, method, parameter, and return type in the TypeScript SDK.
+icon: ListTree
+---
+
+<BeforeYouStart>
+
+- A configured client, as in [TypeScript SDK](/automate/sdk#configure-the-client)
+- A workspace ID from `openpost.workspaces.list()`
+
+</BeforeYouStart>
+
+The client includes `workspaces`, `accounts`, `socialSets`, `posts`, `media`, `jobs`, `inbox` and `links`. Every method returns a promise. Types are exported from `@getopenpost/sdk`. A `Post` is a post and a `PostVariant` is its variant for one account. Request and response fields such as `renditions` and `publication_id` mirror the HTTP API and keep their names.
+
+<Callout type="note" title="Revisions">
+  Methods that change or act on a post take `expectedRevision`, the `revision` you last read. A
+  stale value fails with a `conflict` error instead of overwriting a newer edit.
+</Callout>
+
+## workspaces
+
+| Method         | Purpose                       | Returns                |
+| -------------- | ----------------------------- | ---------------------- |
+| `list()`       | Workspaces the token can open | `Promise<Workspace[]>` |
+| `create(name)` | Create a workspace            | `Promise<Workspace>`   |
+
+```ts
+const [workspace] = await openpost.workspaces.list();
+```
+
+## accounts
+
+| Method                                 | Purpose                                       | Returns                   |
+| -------------------------------------- | --------------------------------------------- | ------------------------- |
+| `list(workspaceId)`                    | Connected social accounts                     | `SocialAccount[]`         |
+| `lookupMentions(accountId, query?)`    | Find native mention targets                   | `MentionLookup`           |
+| `providers()`                          | Networks available on the instance            | `ProviderInfo[]`          |
+| `readiness(workspaceId)`               | Setup state and blockers for each network     | `ProviderReadiness[]`     |
+| `destinationOptions(accountId, query)` | Per-account settings choices, such as regions | `DestinationOptionGroups` |
+
+`destinationOptions` takes an optional `{ region_code, language }`. Read it before you write provider-specific `settings`.
+
+## socialSets
+
+| Method                   | Purpose                                         | Returns       |
+| ------------------------ | ----------------------------------------------- | ------------- |
+| `list(workspaceId)`      | Social Sets in a workspace                      | `SocialSet[]` |
+| `get(id)`                | One Social Set                                  | `SocialSet`   |
+| `resolveSettings(input)` | Expand a Social Set into account-level defaults | `unknown`     |
+
+`resolveSettings` does not rewrite existing posts. Copy its result into the variants you send.
+
+## posts
+
+| Method                                                       | Purpose                                                                              | Returns          |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ---------------- |
+| `list(query)`                                                | Filter by `status`, `platform`, `content_profile`, calendar range, `limit`, `offset` | `Post[]`         |
+| `get(id)`                                                    | One post with its variants                                                           | `Post`           |
+| `create(input)`                                              | Create a draft. It never publishes                                                   | `Post`           |
+| `update(id, input)`                                          | Edit text, schedule, or segments                                                     | `Post`           |
+| `upsertVariants(id, expectedRevision, variants)`             | Replace the saved destination set                                                    | `Post`           |
+| `validate(id, { throwOnInvalid })`                           | Check the saved post against each network                                            | `PostValidation` |
+| `schedule(id, expectedRevision)`                             | Queue at the saved `scheduled_at`                                                    | `PostAction`     |
+| `publishNow(id, expectedRevision)`                           | Queue immediate publishing                                                           | `PostAction`     |
+| `cancel(id, expectedRevision)`                               | Cancel a scheduled post                                                              | `PostAction`     |
+| `remove(id, expectedRevision)`                               | Permanently delete an editable post                                                  | `PostAction`     |
+| `retryFailed(id)`                                            | Retry failed variants only                                                           | `PostAction`     |
+| `retryVariant(id, accountId, targetKey?)`                    | Retry one failed destination                                                         | `PostAction`     |
+| `deleteVariant(id, accountId, expectedRevision, targetKey?)` | Permanently delete one saved destination                                             | `PostAction`     |
+| `events(id, limit?)`                                         | Ordered lifecycle history                                                            | `PostEvent[]`    |
+| `wait(id, options)`                                          | Poll until the post is `published` or `failed`                                       | `Post`           |
+
+All of these return a promise. `PostAction` carries `message`, and `job_id` and `revision` when present. `wait` options are `timeoutMs` (default 120 000) and `intervalMs` (default 3 000); it throws a `timeout` error when the time runs out.
+
+```ts
+const draft = await openpost.posts.create({
+  workspace_id: openpost.workspaceId(),
+  title: "Launch day",
+  content_profile: "short_text",
+  source_text: "We just shipped the new import flow.",
+  social_account_ids: ["ACCOUNT_ID"],
+});
+await openpost.posts.validate(draft.id, { throwOnInvalid: true });
+const action = await openpost.posts.publishNow(draft.id, draft.revision);
+```
+
+Replace `ACCOUNT_ID` with an ID from `accounts.list()`. A `content_profile` is one of `short_text`, `thread`, `link_share`, `image_post`, `carousel`, `story`, `short_video`, or `long_video`. See [Create and publish posts](/automate/sdk/posts) for media, mentions, and per-account variants.
+
+## media
+
+| Method                      | Purpose                                              | Returns              |
+| --------------------------- | ---------------------------------------------------- | -------------------- |
+| `list(workspaceId, limit?)` | Library items and a total                            | `MediaPage`          |
+| `upload(input)`             | Upload bytes in one call and return the media record | `MediaUploadResult`  |
+| `prepareImage(id, input)`   | Make a separate copy fitted to one account's format  | `PreparedMediaImage` |
+| `usage(id)`                 | Where an item is used                                | `unknown`            |
+| `remove(id)`                | Delete an unused item                                | `void`               |
+
+`upload` takes `workspaceId`, `file` (`Uint8Array`, `ArrayBuffer`, or `Blob`), `filename`, and `mimeType`. Optional fields include `altText`, `retentionClass` (`library` or `temporary`), and `clientSha256`. When OpenPost already has identical media, the result has `deduped: true` and no bytes are sent.
+
+`prepareImage` takes `account_id` and `output_profile`, and optionally `settings` and `alt_text`. Attach the returned `media.id` yourself.
+
+## jobs
+
+| Method              | Purpose                                                             | Returns |
+| ------------------- | ------------------------------------------------------------------- | ------- |
+| `list(query)`       | Filter by `status`, `limit`, `offset`, `workspace_id`               | `Job[]` |
+| `get(id)`           | One job                                                             | `Job`   |
+| `wait(id, options)` | Poll until the job completes. Throws `operation_failed` if it fails | `Job`   |
+
+A `Job` has `status` of `pending`, `processing`, `completed`, or `failed`, plus `attempts` and `last_error`. `wait` uses the same options as `posts.wait`.
+
+## inbox
+
+| Method                     | Purpose                                                     | Returns                    |
+| -------------------------- | ----------------------------------------------------------- | -------------------------- |
+| `list(query)`              | Saved comments, mentions, and reviews. Follow `next_cursor` | `EngagementPage`           |
+| `get(workspaceId, itemId)` | One item with its context                                   | `EngagementDetail`         |
+| `refresh(workspaceId)`     | Queue collection from the networks                          | `RefreshCapabilityOutcome` |
+| `setState(input)`          | Mark items read or archived                                 | `void`                     |
+| `markRead(filters)`        | Mark every matching unread item read across all pages       | `{ updated_count }`        |
+| `act(itemId, input)`       | Queue a reply or moderation action                          | `{ job_id }`               |
+
+`list` filters by `kind` (`comment`, `mention`, or `review`), `platform`, `account_id`, `publication_id`, `archived`, and `unread_only`. `act` needs a `client_operation_id`. Reuse it only to retry the same action. See the [Inbox guide](/guides/inbox).
+
+## links
+
+Use `openpost.links` to [create and measure short URLs](/guides/tracked-links). Creating a link leaves existing posts unchanged.
+
+| Method                                        | Result                                                                                                                       |
+| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `list(workspaceId, { q, limit, offset })`     | Links, domains, the default hostname and workspace allowances                                                                |
+| `create(workspaceId, requestId, links)`       | Up to 100 links in input order. Reuse the request ID for retries of the same batch.                                          |
+| `update(workspaceId, linkId, input)`          | Updated link. Include the current revision and every editable value you want to keep.                                        |
+| `qr(workspaceId, linkId, format)`             | A PNG or SVG data URL. Use `"png"` or `"svg"`.                                                                               |
+| `report(workspaceId, { link_id, days })`      | Clicks, daily totals and breakdowns. Replace `link_id` with `publication_id` for one post or omit both for workspace totals. |
+| `manageDomain(workspaceId, action, hostname)` | An admin can use `"add"`, `"verify"`, `"default"` or `"disable"`.                                                            |
+
+## Helpers and errors
+
+| Export                             | Purpose                                                                 |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `openpost.workspaceId(override?)`  | The default workspace ID, or a `missing_config` error                   |
+| `OpenPostError`                    | Error with `code`, `status`, `retryAfterMs`, `retryable`, `disposition` |
+| `describeVariant`, `summarizePost` | Turn variants into `published`, `failed`, or `unknown` outcomes         |
+| `iterateOffsetPages`               | Walk an offset-paged list with page and item limits                     |
+| `@getopenpost/sdk/testing`         | `MockOpenPost` with scripted outcomes for tests                         |
+
+<WhatsNext>
+  <Card
+    href="/automate/sdk/posts"
+    icon="Send"
+    title="Create and publish posts"
+    description="Drafts, media, and per-account variants."
+  />
+  <Card
+    href="/automate/sdk/reliability"
+    icon="ShieldCheck"
+    title="Handle jobs and errors"
+    description="Retry without posting twice."
+  />
+  <Card
+    href="/api-reference"
+    icon="FileCode"
+    title="API reference"
+    description="Every HTTP operation behind these methods."
+  />
+</WhatsNext>

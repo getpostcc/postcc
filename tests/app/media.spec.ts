@@ -1,0 +1,474 @@
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { authenticatePage, createWorkspace, registerUser, createPublication } from "./helpers";
+import { execute } from "./database";
+
+test.describe("media corrupt upload", () => {
+  test("Media upload reports corrupt PNG failure without a ready library asset", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `media-corrupt-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Image decode admission");
+    await authenticatePage(page, auth.token);
+    await page.goto("/media");
+    await page.getByRole("button", { name: "Add media", exact: true }).click();
+    const corruptBytes = Buffer.concat([
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      Buffer.from("This signature has no image pixels."),
+    ]);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "corrupt.png",
+      mimeType: "image/png",
+      buffer: corruptBytes,
+    });
+    const failure = page.getByRole("alert");
+    await expect(failure).toHaveText("image file could not be decoded");
+    await expect(page.getByRole("button", { name: "Upload 1 file", exact: true })).toBeHidden();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(failure).toBeInViewport();
+    const remove = page.getByRole("button", { name: "Remove corrupt.png", exact: true });
+    await expect(remove).toBeInViewport();
+
+    async function library() {
+      const response = await request.get(`/api/v1/media?workspace_id=${workspace.id}`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      expect(response.ok()).toBe(true);
+      return (await response.json()).media;
+    }
+
+    // A rejected file retires its upload reservation.
+    expect(await library()).toEqual([]);
+    await remove.click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "valid.png",
+      mimeType: "image/png",
+      buffer: await readFile("tests/app/fixtures/product-screenshots/openpost-logo.png"),
+    });
+    const details = page.getByRole("button", { name: "Open details for valid.png", exact: true });
+    await expect(details).toBeVisible();
+    const records = await library();
+    expect(records).toHaveLength(1);
+    expect(records[0].processing_status).toBe("ready");
+    expect(records[0].width).toBeGreaterThan(0);
+    expect(records[0].height).toBeGreaterThan(0);
+    await page.reload();
+    await expect(
+      page.getByRole("button", { name: "Open details for corrupt.png", exact: true }),
+    ).toBeHidden();
+    await details.click();
+    const preview = page
+      .getByRole("dialog", { name: "valid.png", exact: true })
+      .getByRole("img")
+      .first();
+    await expect(preview).toBeVisible();
+    await expect
+      .poll(() => preview.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
+  });
+});
+
+test.describe("media history", () => {
+  test("Media history never restores another workspace or actor discovery", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `media-scope-${randomUUID()}@example.com`);
+    const first = await createWorkspace(request, auth.token, "History first");
+    await createWorkspace(request, auth.token, "History second");
+    await authenticatePage(page, auth.token);
+    await page.goto("/media");
+    const search = page.getByRole("searchbox", {
+      name: "Search media",
+      exact: true,
+    });
+    const firstWorkspace = page.getByRole("button", {
+      name: "Switch workspace: History first",
+      exact: true,
+    });
+    const secondWorkspace = page.getByRole("button", {
+      name: "Switch workspace: History second",
+      exact: true,
+    });
+    await expect(firstWorkspace).toBeVisible();
+    await search.fill("First workspace discovery");
+    await expect(page.getByTestId("media-result-count")).toBeVisible();
+    await page.getByRole("link", { name: "Studio", exact: true }).click();
+    await firstWorkspace.click();
+    await page.getByRole("menuitem", { name: /History second/ }).click();
+    await expect(secondWorkspace).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue("");
+    await secondWorkspace.click();
+    await page.getByRole("menuitem", { name: /History first/ }).click();
+    await expect(search).toHaveValue("");
+    await search.fill("Original actor discovery");
+    await expect(page.getByTestId("media-result-count")).toBeVisible();
+    await page.getByRole("link", { name: "Studio", exact: true }).click();
+
+    const otherEmail = `media-other-${randomUUID()}@example.com`;
+    const other = await registerUser(request, otherEmail);
+    const profile = await request.get("/api/v1/auth/me", {
+      headers: { Authorization: `Bearer ${other.token}` },
+    });
+    expect(profile.ok()).toBe(true);
+    const user = await profile.json();
+    execute(
+      `INSERT INTO workspace_members(workspace_id,user_id,role,status) VALUES ('${first.id}','${user.id}','editor','active');`,
+    );
+    await authenticatePage(page, other.token);
+    await page.reload();
+    await expect(firstWorkspace).toBeVisible();
+    await page.goBack();
+    await expect(search).toHaveValue("");
+    await expect(page.getByRole("button", { name: "View options", exact: true })).toBeVisible();
+  });
+});
+
+test.describe("media groups", () => {
+  test("simple mode files Library media into collections and filters by them", async ({
+    page,
+    request,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const auth = await registerUser(request, `media-groups-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Grouped media");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const names = [`trailer-${randomUUID()}.png`, `banner-${randomUUID()}.png`];
+    for (const [index, name] of names.entries()) {
+      const buffer = await sharp({
+        create: { width: 4, height: 4, channels: 3, background: { r: index * 120, g: 40, b: 90 } },
+      })
+        .png()
+        .toBuffer();
+      const upload = await request.post("/api/v1/media/upload", {
+        headers,
+        multipart: { workspace_id: workspace.id, file: { name, mimeType: "image/png", buffer } },
+      });
+      expect(upload.ok(), await upload.text()).toBe(true);
+    }
+    const [trailer, banner] = names.map((name) =>
+      page.getByRole("button", { name: `Open details for ${name}`, exact: true }),
+    );
+
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/media");
+    await expect(page.getByRole("heading", { name: "Media Library", level: 1 })).toBeVisible();
+    await expect(
+      page.getByTestId("media-lifecycle-tabs").getByRole("tab", { name: "Temporary" }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Manage tags" })).toHaveCount(0);
+
+    const groups = page.getByTestId("media-groups");
+    await groups.getByRole("button", { name: "New collection", exact: true }).click();
+    const editor = page.getByRole("dialog", { name: "New collection" });
+    await editor.getByLabel("Collection name").fill("Launch");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(groups.getByRole("button", { name: /^Launch/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(page.getByText("No media in this collection.", { exact: true })).toBeVisible();
+
+    await groups.getByRole("button", { name: "All media", exact: true }).click();
+    await expect(trailer).toBeVisible();
+    await expect(banner).toBeVisible();
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    await page
+      .getByRole("button", { name: `Select ${names[0]}`, exact: true })
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Add to collection", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Launch", exact: true }).click();
+    await expect(page.getByText("Added to Launch", { exact: true })).toBeVisible();
+
+    await groups.getByRole("button", { name: /^Launch/ }).click();
+    await expect(trailer).toBeVisible();
+    await expect(banner).toHaveCount(0);
+    await page.reload();
+    await groups.getByRole("button", { name: /^Launch/ }).click();
+    await expect(trailer).toBeVisible();
+    await expect(banner).toHaveCount(0);
+
+    await page.getByRole("button", { name: `Actions for ${names[0]}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Remove from collection", exact: true }).click();
+    await expect(page.getByText("No media in this collection.", { exact: true })).toBeVisible();
+    await groups.getByRole("button", { name: "All media", exact: true }).click();
+    await expect(trailer).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+});
+
+test.describe("media trash", () => {
+  async function fixture(page: Page, request: APIRequestContext, referenced = false) {
+    const auth = await registerUser(request, `media-trash-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Recoverable media");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const name = `recoverable-${randomUUID()}.png`;
+    const upload = await request.post("/api/v1/media/upload", {
+      headers,
+      multipart: {
+        workspace_id: workspace.id,
+        file: {
+          name,
+          mimeType: "image/png",
+          buffer: Buffer.from(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAEElEQVR4nGL6//8/IAAA//8GBgMAt2YRIQAAAABJRU5ErkJggg==",
+            "base64",
+          ),
+        },
+      },
+    });
+    expect(upload.ok(), await upload.text()).toBe(true);
+    const media = await upload.json();
+    if (referenced)
+      await createPublication(request, auth.token, workspace.id, "Owned media reference", {
+        contentProfile: "image_post",
+        mediaIDs: [media.id],
+      });
+    await authenticatePage(page, auth.token);
+    await page.goto("/media");
+    const details = page.getByRole("button", { name: `Open details for ${name}`, exact: true });
+    await details.click();
+    const inspector = page.getByRole("dialog", { name, exact: true });
+    await expect(
+      referenced
+        ? inspector.getByRole("link", { name: /Owned media reference/ })
+        : inspector.getByText("This media is not used in any posts.", { exact: true }),
+    ).toBeVisible();
+    const read = async () => {
+      const response = await request.get(
+        `/api/v1/media?workspace_id=${workspace.id}&lifecycle=all`,
+        {
+          headers,
+        },
+      );
+      expect(response.ok(), await response.text()).toBe(true);
+      const body = await response.json();
+      return body.media.find((item: { id: string }) => item.id === media.id);
+    };
+    return { name, details, inspector, read };
+  }
+
+  test("Media inspector moves media to Trash with Undo, and Trash restores it", async ({
+    page,
+    request,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const { inspector, details, name, read } = await fixture(page, request);
+    const original = await read();
+    await inspector.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(inspector).toBeHidden();
+    await expect(details).toBeHidden();
+    await expect(page.locator("main h1")).toBeFocused();
+    const trashed = await read();
+    expect(trashed.trashed_at).toBeTruthy();
+    expect(trashed.purge_after).toBeTruthy();
+
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(details).toBeVisible();
+    expect((await read()).trashed_at ?? "").toBe("");
+
+    await details.click();
+    await inspector.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(details).toBeHidden();
+    const tabs = page.getByTestId("media-lifecycle-tabs");
+    await tabs.getByRole("tab", { name: "Trash", exact: true }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Restore", exact: true }).click();
+    await tabs.getByRole("tab", { name: "Library", exact: true }).click();
+    await expect(details).toBeVisible();
+    await page.reload();
+    await details.click();
+    await expect(inspector).toBeVisible();
+    const restored = await read();
+    expect(restored.id).toBe(original.id);
+    expect(restored.original_filename).toBe(original.original_filename);
+    expect(restored.trashed_at ?? "").toBe("");
+    expect(restored.purge_after ?? "").toBe("");
+    expect(errors).toEqual([]);
+  });
+
+  test("Referenced media keeps the usage blocker without a delete request", async ({
+    page,
+    request,
+  }) => {
+    let deletions = 0;
+    page.on("request", (event) => {
+      if (event.method() === "POST" && event.url().includes("/media/batch-delete")) deletions++;
+    });
+    const { inspector, read } = await fixture(page, request, true);
+    const original = await read();
+    await inspector.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(
+      inspector.getByRole("status").filter({ hasText: "can't be deleted or replaced" }),
+    ).toBeVisible();
+    await inspector.getByRole("button", { name: "More actions", exact: true }).click();
+    await expect(page.getByRole("menuitem", { name: "Crop", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Replace file", exact: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(await read()).toEqual(original);
+    expect(deletions).toBe(0);
+  });
+});
+
+test.describe("media batch drafts", () => {
+  test("one draft each turns the selected files into drafts for the chosen accounts", async ({
+    page,
+    request,
+  }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    const auth = await registerUser(request, `media-batch-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Batch drafts");
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const youtube = randomUUID();
+    const bluesky = randomUUID();
+    const sent = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${youtube}','${workspace.id}','batch-${youtube}','youtube','${youtube}','studio','\\x00',true), ('${bluesky}','${workspace.id}','batch-${bluesky}','bluesky','did:plc:${bluesky}','studio.example','\\x00',true);`,
+    );
+    // The channel's last post went out unlisted; the drafts start from that.
+    execute(
+      `INSERT INTO publications (id,workspace_id,created_by,title,source_content,status) SELECT '${sent}',w.id,o.created_by,'Earlier video','Earlier video','published' FROM workspaces w JOIN organizations o ON o.id = w.organization_id WHERE w.id = '${workspace.id}';`,
+    );
+    execute(
+      `INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,settings_json,status) VALUES ('${randomUUID()}','${sent}','${youtube}','${youtube}','youtube','video_post','{"privacy":"unlisted","title":"Earlier video"}','published');`,
+    );
+    const names = [`level-${randomUUID()}.png`, `boss fight ${randomUUID()}.final.png`];
+    const mediaIDs: string[] = [];
+    for (const [index, name] of names.entries()) {
+      const buffer = await sharp({
+        create: {
+          width: 8,
+          height: 8,
+          channels: 3,
+          background: { r: 30 + index * 150, g: 60, b: 90 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const upload = await request.post("/api/v1/media/upload", {
+        headers,
+        multipart: { workspace_id: workspace.id, file: { name, mimeType: "image/png", buffer } },
+      });
+      expect(upload.ok(), await upload.text()).toBe(true);
+      mediaIDs.push((await upload.json()).id);
+    }
+
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/media");
+    await page.getByRole("button", { name: "Select", exact: true }).click();
+    const action = page.getByRole("button", { name: "One draft each", exact: true });
+    await page
+      .getByRole("button", { name: `Select ${names[0]}`, exact: true })
+      .first()
+      .click();
+    // One file already has "Use in post".
+    await expect(action).toBeDisabled();
+    await page
+      .getByRole("button", { name: `Select ${names[1]}`, exact: true })
+      .first()
+      .click();
+    await action.click();
+
+    const dialog = page.getByRole("dialog", { name: "One draft for each file" });
+    const channel = dialog.getByRole("checkbox", { name: /YouTube/ });
+    const profile = dialog.getByRole("checkbox", { name: /Bluesky/ });
+    await expect(channel).toBeChecked();
+    await expect(profile).toBeChecked();
+    await profile.click();
+    await dialog.getByRole("button", { name: "Create 2 drafts", exact: true }).click();
+    await expect(dialog.getByText("2 drafts created.", { exact: true })).toBeVisible();
+
+    const response = await request.get(
+      `/api/v1/publications?workspace_id=${workspace.id}&status=draft`,
+      { headers },
+    );
+    expect(response.ok(), await response.text()).toBe(true);
+    const data = await response.json();
+    const drafts: Array<{
+      title: string;
+      segments: Array<{ media: Array<{ id: string }> }>;
+      renditions: Array<{ social_account_id: string; settings: Record<string, unknown> }>;
+    }> = Array.isArray(data) ? data : (data.items ?? data.publications ?? []);
+    expect(drafts).toHaveLength(2);
+    const titles = names.map((name) => name.replace(/\.png$/, ""));
+    expect(drafts.map((draft) => draft.title).sort()).toEqual([...titles].sort());
+    for (const draft of drafts) {
+      const file = mediaIDs[titles.indexOf(draft.title)];
+      expect(draft.segments.flatMap((segment) => segment.media.map((item) => item.id))).toEqual([
+        file,
+      ]);
+      expect(draft.renditions).toHaveLength(1);
+      expect(draft.renditions[0].social_account_id).toBe(youtube);
+      expect(draft.renditions[0].settings.privacy).toBe("unlisted");
+      // What the earlier post was called stays with that post.
+      expect(draft.renditions[0].settings.title ?? "").toBe("");
+    }
+
+    await dialog.getByRole("link", { name: "See the drafts", exact: true }).click();
+    await expect(page).toHaveURL(/\/publications\?tab=drafts/);
+    for (const title of titles) {
+      await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test("crop from Media opens the phone controls and preserves the original", async ({
+  page,
+  request,
+}) => {
+  const auth = await registerUser(request, `media-crop-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, auth.token, "Photo edits");
+  const headers = { Authorization: `Bearer ${auth.token}` };
+  const buffer = await sharp({
+    create: { width: 720, height: 360, channels: 3, background: "#346556" },
+  })
+    .png()
+    .toBuffer();
+  const upload = await request.post("/api/v1/media/upload", {
+    headers,
+    multipart: {
+      workspace_id: workspace.id,
+      file: { name: "tram.png", mimeType: "image/png", buffer },
+    },
+  });
+  expect(upload.ok()).toBe(true);
+  const original = await upload.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await authenticatePage(page, auth.token);
+  await page.goto("/media");
+  const details = page.getByRole("button", { name: "Open details for tram.png" });
+  await page.getByRole("button", { name: "Actions for tram.png" }).click();
+  const crop = page.getByRole("menuitem", { name: "Crop", exact: true });
+  await expect(crop).toBeVisible({ timeout: 3000 });
+  await crop.click();
+  const toolbar = page.getByTestId("image-editor-crop-options");
+  await toolbar.getByLabel("Crop aspect ratio").click();
+  await page.getByRole("option", { name: "Square · 1:1" }).click();
+  if (process.env.OPENPOST_CAPTURE_LINKS)
+    await page.screenshot({ path: "tmp/links-ux-mockups/crop-mobile.png", animations: "disabled" });
+  expect(await toolbar.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === "PATCH" && r.url().includes("/image-editor/designs/"),
+  );
+  await toolbar.getByRole("button", { name: "Apply crop" }).click();
+  const response = await saved;
+  expect(response.ok(), await response.text()).toBe(true);
+  expect((await response.json()).document).toMatchObject({ width_px: 360, height_px: 360 });
+  await page.getByRole("banner").getByRole("button", { name: "Back", exact: true }).click();
+  await expect(details).toBeVisible();
+  const library = await request.get(`/api/v1/media?workspace_id=${workspace.id}`, { headers });
+  expect((await library.json()).media).toContainEqual(
+    expect.objectContaining({ id: original.id, width: 720, height: 360 }),
+  );
+});

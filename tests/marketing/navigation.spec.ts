@@ -1,0 +1,238 @@
+import { readFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { parseChangelog } from "../../packages/changelog/src/index.js";
+import { plainText, presentRelease } from "../../apps/marketing/src/routes/changelog/release-items";
+import { dismissTelemetryConsent } from "./helpers";
+
+test.describe("marketing", () => {
+  test("marketing index links to the app and documentation", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(page).toHaveTitle("OpenPost - Social media content and scheduling for founders");
+    await expect(
+      page.getByRole("link", { name: "Start free trial", exact: true }).first(),
+    ).toHaveAttribute("href", "https://app.openpo.st/register?plan=founder&billing_period=monthly");
+    await expect(
+      page.getByRole("link", { name: "Help centre", exact: true }).first(),
+    ).toHaveAttribute("href", "https://openpo.st/docs/guides/quickstart");
+  });
+
+  test("retired marketing pages and compatibility redirects stay removed", async ({ request }) => {
+    for (const retiredPath of [
+      "/self-hosted",
+      "/open-source",
+      "/compare",
+      "/docs",
+      "/docs/usage/accounts",
+    ]) {
+      expect((await request.get(retiredPath)).status(), retiredPath).toBe(404);
+    }
+  });
+
+  test("pricing makes every plan selectable for monthly and annual billing", async ({ page }) => {
+    const planCases = [
+      {
+        id: "founder",
+        name: "Starter",
+        monthly: "$19",
+        annual: "$180",
+        audience: "one person running a few accounts",
+      },
+      {
+        id: "team",
+        name: "Pro",
+        monthly: "$59",
+        annual: "$564",
+        audience: "small teams publishing together",
+      },
+      {
+        id: "agency",
+        name: "Team",
+        monthly: "$99",
+        annual: "$948",
+        audience: "teams running several brands or clients",
+      },
+    ];
+    await page.goto("/pricing");
+    await dismissTelemetryConsent(page);
+    await expect(page.getByRole("link", { name: "Start Starter", exact: true })).toBeInViewport({
+      ratio: 1,
+    });
+    const selfHosted = page.getByRole("region", { name: "Self-hosted deployment" });
+    await expect(selfHosted).toContainText("no software fee");
+    await expect(selfHosted.getByRole("link", { name: "Review self-hosting" })).toHaveAttribute(
+      "href",
+      "https://openpo.st/docs/self-hosting",
+    );
+    await page.getByText("Trial and billing details").click();
+    await expect(
+      page.getByText("Paddle is the Merchant of Record", { exact: false }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Refund policy", exact: true })).toHaveAttribute(
+      "href",
+      "/refunds",
+    );
+    await expect(page.getByRole("link", { name: "Billing settings", exact: true })).toHaveAttribute(
+      "href",
+      "https://app.openpo.st/settings?tab=billing#billing",
+    );
+    await expect(page.locator('[role="status"][aria-live="polite"]')).toHaveCount(1);
+    for (const billing of ["monthly", "annual"] as const) {
+      await page
+        .getByRole("button", { name: billing === "monthly" ? "Monthly" : /^Yearly/ })
+        .click();
+      for (const plan of planCases) {
+        const card = page.locator(`[data-plan-id="${plan.id}"]`);
+        await expect(card.getByRole("heading", { name: plan.name, exact: true })).toBeVisible();
+        await expect(card).toContainText(`Best for ${plan.audience}.`);
+        await expect(
+          card.getByRole("link", { name: `Start ${plan.name}`, exact: true }),
+        ).toHaveAttribute(
+          "href",
+          `https://app.openpo.st/register?plan=${plan.id}&billing_period=${billing}`,
+        );
+        const price = card.locator(".price-line");
+        await expect(price).toContainText(billing === "monthly" ? plan.monthly : plan.annual);
+        await expect(price).toContainText(billing === "monthly" ? "/month" : "/year");
+      }
+    }
+    // Starter is now the name of the founder plan; the retired Starter and Pro plans stay hidden.
+    await expect(page.getByRole("heading", { name: "Starter", exact: true })).toHaveCount(1);
+    await expect(page.getByRole("heading", { name: "Pro", exact: true })).toHaveCount(0);
+    await expect(page.getByText("AI writing and image alt text", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "message us" })).toHaveAttribute(
+      "href",
+      "/contact",
+    );
+    await page.setViewportSize({ width: 320, height: 720 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  });
+
+  test("public changelog is generated from the canonical release record", async ({ page }) => {
+    const canonicalSection = parseChangelog(
+      readFileSync(new URL("../../CHANGELOG.md", import.meta.url), "utf8"),
+    ).find((section) => presentRelease(section.groups).userTotal > 0);
+    const leadItem = canonicalSection && presentRelease(canonicalSection.groups).lead[0]?.items[0];
+    if (!canonicalSection || !leadItem) {
+      throw new Error("The canonical changelog has no user-facing entries");
+    }
+
+    await page.goto("/changelog");
+
+    await expect(
+      page
+        .getByRole("heading", {
+          name: /^(?:Unreleased|v\d+\.\d+\.\d+)$/,
+        })
+        .first(),
+    ).toBeVisible();
+    const canonicalLabel =
+      canonicalSection.label === "Unreleased" ? "Unreleased" : `v${canonicalSection.label}`;
+    const section = page.locator("article").filter({
+      has: page.getByRole("heading", { name: canonicalLabel, exact: true }),
+    });
+    const firstItem = section.getByRole("listitem").first();
+    await expect(firstItem).toHaveText(plainText(leadItem));
+    await expect(firstItem).toBeVisible();
+    await expect(section).not.toContainText("**");
+    await expect(section).not.toContainText("`");
+    const fullChangelog = page.getByRole("link", { name: "Full changelog" });
+    await expect(fullChangelog).toHaveCount(1);
+    await expect(fullChangelog).toHaveAttribute(
+      "href",
+      "https://github.com/getopenpost/openpost/blob/main/CHANGELOG.md",
+    );
+  });
+});
+
+test.describe("stale navigation", () => {
+  test("recovers a failed route import during initial hydration", async ({ page }) => {
+    let failedImports = 0;
+    let documents = 0;
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++;
+    });
+    await page.route("**/_app/immutable/nodes/*.js", async (route) => {
+      // Root layout and error nodes are eager imports; expire only the page node.
+      // A 404 stands in for an asset from a previous deployment that the host no
+      // longer serves. The follow-up probe sees the live asset again, which the
+      // recovery policy treats as a transient failure worth one bounded reload.
+      if (!/\/(0|1)\.[^/]+\.js$/.test(route.request().url()) && failedImports === 0) {
+        failedImports++;
+        await route.fulfill({ status: 404, body: "Not found" });
+        return;
+      }
+      await route.continue();
+    });
+    await page.goto("/pricing");
+    await expect.poll(() => failedImports).toBe(1);
+    await expect.poll(() => documents).toBe(2);
+    await expect(page.getByRole("heading", { name: "Page unavailable" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/pricing\/?$/);
+    await dismissTelemetryConsent(page);
+    const yearly = page.getByRole("button", { name: /^Yearly/ });
+    await yearly.click();
+    await expect(yearly).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("failed route imports preserve their cause and allow recovery", async ({ page }) => {
+    // SvelteKit handles this rejection, so pageerror alone cannot detect the secondary crash.
+    const debuggerSession = await page.context().newCDPSession(page);
+    const exceptions: string[] = [];
+    await debuggerSession.send("Debugger.enable");
+    await debuggerSession.send("Debugger.setPauseOnExceptions", { state: "all" });
+    debuggerSession.on("Debugger.paused", async (event) => {
+      if (event.data?.description) exceptions.push(event.data.description);
+      await debuggerSession.send("Debugger.resume");
+    });
+    await page.goto("/");
+    await dismissTelemetryConsent(page);
+    // Exhaust the automatic recovery budget to inspect the error the visitor would otherwise see briefly.
+    await page.evaluate(() => {
+      sessionStorage.setItem(
+        "openpost:chunk-recovery:v1",
+        JSON.stringify({ total: 3, perAsset: {} }),
+      );
+    });
+    await page.route("**/_app/immutable/nodes/*.js", (route) => route.abort("failed"));
+    await page.getByRole("link", { name: "Pricing", exact: true }).first().click();
+    await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
+    expect(exceptions.filter((error) => error.includes("universal"))).toEqual([]);
+    expect(
+      exceptions.some((error) => error.includes("Failed to fetch dynamically imported module")),
+    ).toBe(true);
+    await page.unroute("**/_app/immutable/nodes/*.js");
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "Page unavailable" })).toHaveCount(0);
+    await debuggerSession.detach();
+  });
+});
+
+test.describe("docs route recovery", () => {
+  test("known documentation URLs at the public root recover to their mounted pages", async ({
+    request,
+  }) => {
+    for (const [from, to] of [
+      ["/workflows", "/docs/workflows"],
+      ["/workflows/examples/feed-digest", "/docs/workflows/examples/feed-digest"],
+      [
+        "/api-reference/editor-agent/save-editor-preference",
+        "/docs/api-reference/editor-agent/save-editor-preference",
+      ],
+      ["/mcp/claude", "/docs/mcp/claude"],
+      ["/guides/screenshot-templates", "/docs/guides/screenshot-templates"],
+    ]) {
+      const response = await request.get(from, { maxRedirects: 0 });
+      expect(response.status(), from).toBe(301);
+      expect(new URL(response.headers().location, response.url()).pathname).toBe(to);
+    }
+    expect((await request.get("/auth/profile", { maxRedirects: 0 })).status()).toBe(404);
+    const markdown = await request.get("/tools/thread-splitter.md");
+    expect(markdown.headers()["x-robots-tag"]).toBe("noindex");
+    const html = await request.get("/tools/thread-splitter");
+    expect(html.headers()["x-robots-tag"]).toBeUndefined();
+    expect(await html.text()).toContain('content="index, follow"');
+  });
+});

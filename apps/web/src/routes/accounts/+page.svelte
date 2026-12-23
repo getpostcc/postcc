@@ -1,0 +1,210 @@
+<script lang="ts">
+	import { appBranding } from '#lib/app-branding.svelte.ts';
+	import { onDestroy, untrack } from 'svelte';
+	import { client } from '#lib/api/client.ts';
+	import { invalidateAccountMutationDependencies } from '#lib/query/accounts.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import type {
+		AccountManagementContinuation,
+		AccountManagementFeedback
+	} from '#lib/account-management.ts';
+	import {
+		accountConnectionHref,
+		clearAccountManagementContinuation,
+		interpretAccountManagementURL,
+		isZernioCallback,
+		presentAccountManagementFeedback,
+		rememberAccountManagementContinuation
+	} from '#lib/account-management-route.ts';
+	import AccountManagement from '#lib/components/account-management.svelte';
+	import AccountFeatureQuestion from '#lib/components/account-feature-question.svelte';
+	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
+	import PageContainer from '#lib/components/page-container.svelte';
+	import {
+		getSettingsInitialLoadPlan,
+		provideSettingsInitialLoadBoundary
+	} from '#lib/settings-initial-load.svelte.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { ui } from '#lib/stores/ui.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+
+	const authState = $derived($auth);
+	// SvelteKit keeps page.url at the loaded URL during a shallow replacement.
+	const accountsURL = () => page.shallow?.url ?? page.url;
+	const isZernioReturn = $derived(isZernioCallback(accountsURL().searchParams));
+
+	let accountFeedback = $state<AccountManagementFeedback | null>(null);
+	let handledAccountURL = '';
+	let accountURLRequestSequence = 0;
+	let active = true;
+
+	const accountLinks = {
+		createWorkspaceHref: '/',
+		billingHref: '/settings?tab=plan',
+		mastodonCallbackHref: '/accounts/mastodon/callback',
+		pixelfedCallbackHref: '/accounts/pixelfed/callback'
+	};
+
+	const settingsInitialLoadPlan = $derived(
+		getSettingsInitialLoadPlan('accounts', {
+			userID: authState.user?.id ?? '',
+			workspaceID: workspaceCtx.currentWorkspace?.id ?? '',
+			organizationID: workspaceCtx.currentWorkspace?.organization_id ?? '',
+			preferredOrganizationID: isZernioReturn
+				? ''
+				: (accountsURL().searchParams.get('organization') ?? ''),
+			canEditQueue: workspaceCtx.currentWorkspace?.can_edit ?? false
+		})
+	);
+	const settingsInitialLoad = provideSettingsInitialLoadBoundary(() => settingsInitialLoadPlan);
+	const accountsLoading = $derived(settingsInitialLoad.loading);
+
+	$effect.pre(() => settingsInitialLoad.activate(settingsInitialLoadPlan));
+
+	onDestroy(() => {
+		active = false;
+		accountURLRequestSequence += 1;
+	});
+
+	// OAuth callbacks and deep links carry connection state in the URL. Read it
+	// once per href, present its feedback, and clean the address bar.
+	$effect(() => {
+		const url = accountsURL();
+		const href = `${url.pathname}${url.search}${url.hash}`;
+		const actorID = authState.user?.id ?? '';
+		if (!actorID) {
+			accountURLRequestSequence += 1;
+			handledAccountURL = '';
+			return;
+		}
+		const handledKey = `${actorID}:${href}`;
+		if (handledKey === handledAccountURL) return;
+		const requestSequence = ++accountURLRequestSequence;
+		handledAccountURL = handledKey;
+		untrack(() => void initializeAccountsURL(new URL(url.href), actorID, requestSequence));
+	});
+
+	async function initializeAccountsURL(url: URL, actorID: string, requestSequence: number) {
+		const interpreted = interpretAccountManagementURL(url);
+		const identity = auth.captureIdentity();
+		const cleanHref = interpreted.cleanHref;
+		const isCurrentRequest = () => {
+			const current = accountsURL();
+			return (
+				active &&
+				requestSequence === accountURLRequestSequence &&
+				auth.isIdentityCurrent(identity) &&
+				!authState.sessionExpired &&
+				`${current.pathname}${current.search}${current.hash}` === cleanHref
+			);
+		};
+		accountFeedback = presentAccountManagementFeedback(interpreted.feedback);
+		if (interpreted.cleanHref !== `${url.pathname}${url.search}${url.hash}`) {
+			handledAccountURL = `${actorID}:${interpreted.cleanHref}`;
+			await goto(resolveAppPath(interpreted.cleanHref), { shallow: true, replace: true });
+		}
+		if (!isCurrentRequest()) return;
+		if (interpreted.zernioState !== undefined) {
+			clearAccountManagementContinuation();
+			if (interpreted.zernioState) await completeZernio(interpreted.zernioState, isCurrentRequest);
+			return;
+		}
+		const requestedWorkspaceID =
+			interpreted.workspaceID ||
+			(url.searchParams.has('account_id') ? (url.searchParams.get('workspace_id') ?? '') : '');
+		try {
+			if (requestedWorkspaceID && workspaceCtx.currentWorkspace?.id !== requestedWorkspaceID) {
+				await workspaceCtx.initialize(requestedWorkspaceID, {
+					selectionIsCurrent: isCurrentRequest
+				});
+			}
+		} catch (error) {
+			if (isCurrentRequest()) console.error('Failed to restore OAuth workspace:', error);
+		}
+	}
+
+	async function completeZernio(state: string, isCurrent: () => boolean) {
+		accountFeedback = { tone: 'info', message: m.accounts_callback_finishing() };
+		try {
+			for (let attempt = 0; attempt < 3; attempt++) {
+				if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+				if (!isCurrent()) return;
+				const { data, error, response } = await client.POST('/accounts/zernio/complete', {
+					body: { state },
+					cache: 'no-store'
+				});
+				if (!isCurrent()) return;
+				if (response.status === 409 && error?.code === 'zernio_pending') continue;
+				if (error?.code === 'social_account_limit') {
+					accountFeedback = { tone: 'error', message: m.accounts_oauth_account_save_failed() };
+					return;
+				}
+				if (error || !data?.workspace_id || !data.account_ids?.length) throw new Error();
+				const workspaceID = data.workspace_id;
+				await invalidateAccountMutationDependencies(queryClient, workspaceID);
+				if (!isCurrent()) return;
+				if (workspaceCtx.currentWorkspace?.id !== workspaceID) {
+					await workspaceCtx.initialize(workspaceID, { selectionIsCurrent: isCurrent });
+				}
+				if (!isCurrent()) return;
+				if (workspaceCtx.currentWorkspace?.id !== workspaceID) throw new Error();
+				ui.refreshWorkspaceSetup();
+				accountFeedback = { tone: 'success', message: m.accounts_zernio_connect_success() };
+				if (data.open_fresh_composer) {
+					await goto(resolveAppPath(accountConnectionHref(data)), { replace: true });
+				}
+				return;
+			}
+			accountFeedback = {
+				tone: 'warning',
+				message: m.accounts_zernio_connect_pending(),
+				retry: () => {
+					if (isCurrent()) void completeZernio(state, isCurrent);
+				}
+			};
+		} catch {
+			if (isCurrent())
+				accountFeedback = { tone: 'error', message: m.accounts_zernio_connect_failed() };
+		}
+	}
+
+	function continueAccountConnection(continuation: AccountManagementContinuation) {
+		rememberAccountManagementContinuation(continuation);
+		if (continuation.kind === 'external-oauth') {
+			window.location.assign(continuation.url);
+			return;
+		}
+		void goto(resolveAppPath(continuation.href));
+	}
+</script>
+
+<svelte:head>
+	<title>{appBranding.title(m.accounts_page_title())}</title>
+</svelte:head>
+
+<PageContainer
+	title={m.common_accounts()}
+	themeIconRole="users"
+	loading={accountsLoading}
+	loadingMessage={m.common_loading()}
+	loadingLayout="sections"
+	mountWhileLoading
+>
+	{#if interfaceMode.mode === 'simple' && workspaceCtx.currentWorkspace?.can_edit}
+		<AccountFeatureQuestion workspaceId={workspaceCtx.currentWorkspace.id} />
+	{/if}
+	<AccountManagement
+		accountId={isZernioReturn ? '' : (accountsURL().searchParams.get('account_id') ?? '')}
+		workspace={workspaceCtx.currentWorkspace}
+		workspaces={workspaceCtx.workspaces}
+		links={accountLinks}
+		feedback={accountFeedback}
+		onFeedbackDismiss={() => (accountFeedback = null)}
+		onContinue={continueAccountConnection}
+		onAccountsChanged={() => ui.refreshWorkspaceSetup()}
+	/>
+</PageContainer>

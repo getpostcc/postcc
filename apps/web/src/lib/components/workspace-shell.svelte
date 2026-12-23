@@ -1,0 +1,72 @@
+<script lang="ts">
+	import { untrack, type Snippet } from 'svelte';
+	import * as Sidebar from '@openpost/ui/components/sidebar';
+	import SidebarLeft from './sidebar-left.svelte';
+	import MobileBottomNav from './mobile-bottom-nav.svelte';
+	import NotificationBell from './notification-bell.svelte';
+	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
+	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
+	import DayPostsModal from './day-posts-modal.svelte';
+	import FeedbackDialog from './feedback-dialog.svelte';
+	import PersonalPreferencesDialog from './personal-preferences-dialog.svelte';
+	import IdeateHost from './post-builder/ideate-host.svelte';
+	import InstallInvitation from './install-invitation.svelte';
+	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { trackOnScreenKeyboard } from '#lib/on-screen-keyboard.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { isConfinedApprover } from '#lib/app-navigation.ts';
+
+	let { children }: { children: Snippet } = $props();
+	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
+
+	$effect(() => trackOnScreenKeyboard());
+
+	$effect(() => {
+		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
+		if (!workspaceId) return;
+		untrack(() => void notificationInbox.ensureLoaded(workspaceId));
+		return notificationInbox.startAutoRefresh(workspaceId);
+	});
+</script>
+
+<a
+	href="#main-content"
+	class="fixed start-2 top-2 z-[100] -translate-y-24 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-lg transition-transform focus:translate-y-0 focus:ring-2 focus:ring-ring focus:outline-none"
+>
+	{m.common_skip_to_content()}
+</a>
+<!-- Phones scroll the document so pull to refresh, tap to top and collapsing browser bars work;
+	from md up the shell keeps a fixed frame and the content scrolls inside it. -->
+<Sidebar.Provider
+	data-document-scroll
+	class="max-md:h-auto max-md:min-h-svh md:pt-[env(safe-area-inset-top)]"
+	style="--mobile-bottom-nav-height: 3.5rem; --mobile-bottom-nav-clearance: calc(var(--mobile-bottom-nav-height) + env(safe-area-inset-bottom));"
+>
+	<SidebarLeft />
+	<Sidebar.Inset
+		id="main-content"
+		tabindex={-1}
+		class="pb-[var(--mobile-bottom-nav-clearance)] md:overflow-hidden md:pb-0"
+	>
+		<div
+			data-keyboard-collapse
+			class="sticky top-0 z-30 flex min-h-12 shrink-0 items-center justify-between gap-3 border-b bg-background/96 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden"
+		>
+			<MobileWorkspaceSwitcher />
+			<NotificationBell />
+		</div>
+		{#if !confined}
+			<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
+		{/if}
+		<div class="flex min-h-0 flex-1 flex-col md:overflow-auto">
+			{@render children()}
+		</div>
+		<MobileBottomNav />
+		<DayPostsModal />
+		<FeedbackDialog />
+		<PersonalPreferencesDialog />
+		{#if !confined}<IdeateHost />{/if}
+		<InstallInvitation />
+	</Sidebar.Inset>
+</Sidebar.Provider>

@@ -1,0 +1,227 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
+	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/accountfeatures"
+	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+)
+
+func newNormServer(t *testing.T, providers map[string]platform.Adapter) (*echo.Echo, *OAuthHandler) {
+	t.Helper()
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedOAuthTestWorkspace(t, db)
+	seedHandlerUsers(t, db, "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
+	require.NoError(t, err)
+	if providers == nil {
+		providers = map[string]platform.Adapter{}
+	}
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	enc := crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef")
+	handler := NewOAuthHandler(db, enc, providers, testAuthenticator{}, false, "https://app.openpost.test")
+	af := accountfeatures.NewService(db, providers, nil)
+	handler.SetAccountFeaturesService(af)
+	apps := make([]platform.AppConfig, 0, len(providers))
+	for p := range providers {
+		key := p
+		if len(p) > 8 && p[:8] == "mastodon" {
+			key = "mastodon"
+		}
+		app := platform.AppConfig{Provider: key, ClientID: key + "-app"}
+		if key == "discord" {
+			app.ConnectionMode = platform.ConnectionModeWebhook
+		}
+		apps = append(apps, app)
+	}
+	if len(apps) == 0 {
+		apps = []platform.AppConfig{{Provider: "threads", ClientID: "threads-app"}}
+	}
+	handler.SetProviderReadiness(oauthConnectionReadiness(t, &oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled}, apps...))
+	handler.GetAuthURL(api)
+	handler.Callback(api)
+	handler.ExchangeCode(api)
+	handler.BlueskyLogin(api)
+	handler.DiscordWebhookLogin(api)
+	handler.GetAccountSelection(api)
+	handler.CompleteAccountSelection(api)
+	return e, handler
+}
+
+func doNormCallback(t *testing.T, e *echo.Echo) *http.Response {
+	t.Helper()
+	const provider = "threads"
+	q := "/api/v1/accounts/" + provider + "/auth-url?workspace_id=ws-1"
+	authResp := oauthSelectionRequest(t, e, http.MethodGet, q, nil, true)
+	require.Equal(t, http.StatusOK, authResp.Code, authResp.Body.String())
+	var body struct {
+		URL string `json:"url"`
+	}
+	require.NoError(t, json.Unmarshal(authResp.Body.Bytes(), &body))
+	u, _ := url.Parse(body.URL)
+	state := u.Query().Get("state")
+	require.NotEmpty(t, state)
+	cb := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/"+provider+"/callback?code=code&state="+url.QueryEscape(state), nil, true)
+	return cb.Result()
+}
+
+type normMessagingAdapter struct {
+	support platform.MessagingSupport
+}
+
+func (m *normMessagingAdapter) EngagementSupport() platform.EngagementSupport {
+	return platform.EngagementSupport{}
+}
+func (m *normMessagingAdapter) AnalyticsSupport() platform.AnalyticsSupport {
+	return platform.AnalyticsSupport{}
+}
+func (m *normMessagingAdapter) MessagingSupport() platform.MessagingSupport { return m.support }
+func (m *normMessagingAdapter) FetchMessages(_ context.Context, _ string, _ platform.FetchMessagesRequest) (platform.FetchMessagesResult, error) {
+	return platform.FetchMessagesResult{}, nil
+}
+func (m *normMessagingAdapter) SendMessage(_ context.Context, _ string, _ platform.SendMessageRequest) (platform.SendMessageResult, error) {
+	return platform.SendMessageResult{}, nil
+}
+func (m *normMessagingAdapter) GenerateAuthURL(state string) (string, map[string]string) {
+	return "https://provider.example/oauth?state=" + url.QueryEscape(state), nil
+}
+func (m *normMessagingAdapter) ExchangeCode(_ context.Context, _ string, _ map[string]string) (*platform.TokenResult, error) {
+	return &platform.TokenResult{AccessToken: "access-token", TokenType: "Bearer"}, nil
+}
+func (m *normMessagingAdapter) RefreshCapability() platform.RefreshCapability {
+	return platform.RefreshCapability{}
+}
+func (m *normMessagingAdapter) RefreshToken(_ context.Context, _ platform.RefreshTokenInput) (*platform.TokenResult, error) {
+	return nil, nil
+}
+func (m *normMessagingAdapter) GetProfile(_ context.Context, _ string) (*platform.UserProfile, error) {
+	return &platform.UserProfile{ID: "provider-user", Username: "openpost"}, nil
+}
+func (m *normMessagingAdapter) UploadMedia(_ context.Context, _, _, _ string, _ io.Reader) (string, error) {
+	return "", nil
+}
+func (m *normMessagingAdapter) Publish(_ context.Context, _, _ string, _ *platform.PublishRequest) (platform.PublishResult, error) {
+	return platform.PublishResult{}, nil
+}
+
+func TestBlueskyLoginUsesSessionIdentityWhenActorProfileIsUnavailable(t *testing.T) {
+	t.Parallel()
+	const pdsURL = "https://pds.example"
+
+	e, handler := newNormServer(t, map[string]platform.Adapter{
+		"bluesky": &loginSessionFixture{BlueskyAdapter: platform.NewBlueskyAdapter(pdsURL), did: "did:plc:creator"},
+	})
+	handler.blueskyPDS = func(context.Context, string) (string, string, error) {
+		return "", "", nil
+	}
+	handler.blueskyAdapter = func(pds string) blueskyLoginProvider { return platform.NewBlueskyAdapter(pds) }
+	response := oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/bluesky/login", map[string]string{
+		"workspace_id": "ws-1",
+		"handle":       "submitted.bsky.social",
+		"app_password": "app-password",
+	}, true)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+
+	var account models.SocialAccount
+	require.NoError(t, handler.db.NewSelect().Model(&account).Where("account_id = ?", "did:plc:creator").Scan(t.Context()))
+	require.Equal(t, "canonical.bsky.social", account.AccountUsername)
+	require.Equal(t, pdsURL, account.InstanceURL)
+	require.Empty(t, account.AccountAvatarURL)
+
+	var grant models.OAuthGrant
+	require.NoError(t, handler.db.NewSelect().Model(&grant).Where("id = ?", account.OAuthGrantID).Scan(t.Context()))
+	require.Equal(t, pdsURL, grant.ProviderProjectID)
+	require.Equal(t, pdsURL, grant.InstanceURL)
+	require.JSONEq(t, `{"exchange":"create_session","pds_url":"`+pdsURL+`","protocol":"atproto","source":"account_connection"}`, grant.AuthorizationEvidence)
+}
+
+func TestDirectLoginsTellWrongDetailsFromAnOutage(t *testing.T) {
+	t.Parallel()
+	session := &loginSessionFixture{BlueskyAdapter: platform.NewBlueskyAdapter("")}
+	e, handler := newNormServer(t, map[string]platform.Adapter{
+		"bluesky": session, "discord": platform.NewDiscordAdapter(),
+	})
+	var resolveErr error
+	handler.blueskyPDS = func(context.Context, string) (string, string, error) { return "", "", resolveErr }
+	bluesky := func() *httptest.ResponseRecorder {
+		return oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/bluesky/login", map[string]string{
+			"workspace_id": "ws-1", "handle": "someone.bsky.social", "app_password": "app-password",
+		}, true)
+	}
+	for _, test := range []struct {
+		name            string
+		resolve, signIn error
+		status          int
+		detail          string
+	}{
+		{"unknown handle", fmt.Errorf("lookup: %w", platform.ErrBlueskyHandleUnknown), nil, http.StatusBadRequest, blueskyHandleUnknownDetail},
+		{"handle lookup down", errors.New("timeout"), nil, http.StatusBadGateway, ""},
+		{"wrong app password", nil, fmt.Errorf("session: %w", &platform.HTTPError{StatusCode: http.StatusUnauthorized}), http.StatusBadRequest, blueskySignInRefusedDetail},
+		{"too many tries", nil, &platform.HTTPError{StatusCode: http.StatusTooManyRequests}, http.StatusTooManyRequests, ""},
+		{"bluesky failing", nil, &platform.HTTPError{StatusCode: http.StatusServiceUnavailable}, http.StatusBadGateway, ""},
+		{"bluesky unreachable", nil, errors.New("connection refused"), http.StatusBadGateway, ""},
+	} {
+		resolveErr, session.err = test.resolve, test.signIn
+		response := bluesky()
+		require.Equal(t, test.status, response.Code, "%s: %s", test.name, response.Body)
+		require.Contains(t, response.Body.String(), test.detail, test.name)
+	}
+
+	response := oauthSelectionRequest(t, e, http.MethodPost, "/api/v1/accounts/discord/webhook", map[string]string{
+		"workspace_id": "ws-1", "webhook_url": "https://example.com/not-a-webhook",
+	}, true)
+	require.Equal(t, http.StatusBadRequest, response.Code)
+	require.Contains(t, response.Body.String(), discordWebhookURLDetail)
+}
+
+func TestNormComposerRedirectContainsOnlyContinuationData(t *testing.T) {
+	t.Parallel()
+	providers := map[string]platform.Adapter{
+		"threads": &normMessagingAdapter{support: platform.MessagingSupport{Enabled: true}},
+	}
+	e, _ := newNormServer(t, providers)
+	resp := doNormCallback(t, e)
+	defer resp.Body.Close()
+	require.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode)
+	loc := resp.Header.Get("Location")
+	require.NotContains(t, loc, "access_token")
+	u, err := url.Parse(loc)
+	require.NoError(t, err)
+	require.Equal(t, "/", u.Path)
+	require.Equal(t, "ws-1", u.Query().Get("workspace_id"))
+	require.NotEmpty(t, u.Query().Get("account_ids"))
+	require.Empty(t, u.Query().Get("new_account_ids"))
+	require.Empty(t, u.Query().Get("open_fresh_composer"))
+	require.NotContains(t, loc, "code")
+}
+
+type loginSessionFixture struct {
+	*platform.BlueskyAdapter
+	did string
+	err error
+}
+
+func (a *loginSessionFixture) CreateSession(context.Context, string, string) (string, string, string, string, int, error) {
+	return a.did, "canonical.bsky.social", "access-token", "refresh-token", 3600, a.err
+}
+func (a *loginSessionFixture) GetProfile(context.Context, string) (*platform.UserProfile, error) {
+	return nil, errors.New("profile unavailable")
+}

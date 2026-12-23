@@ -1,0 +1,74 @@
+---
+title: Connect Cursor
+description: Add OpenPost to Cursor using remote MCP and OAuth.
+icon: cursor
+---
+
+<BeforeYouStart>
+
+- Cursor with remote Streamable HTTP MCP servers
+- An OpenPost account with access to the workspace you want to use
+
+</BeforeYouStart>
+
+## Configure the server
+
+<Steps>
+  <Step title="Edit the MCP file.">
+
+Create or edit `~/.cursor/mcp.json` for all projects, or `.cursor/mcp.json` for one project.
+
+<Tabs group="mcp-config">
+  <Tab title="OAuth">
+
+```json
+{
+  "mcpServers": {
+    "openpost": {
+      "url": "https://app.openpo.st/mcp"
+    }
+  }
+}
+```
+
+  </Tab>
+  <Tab title="Token header">
+
+Use this if your version of Cursor does not offer OAuth. Keep the token outside the file and use environment interpolation:
+
+```json
+{
+  "mcpServers": {
+    "openpost": {
+      "url": "https://app.openpo.st/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:OPENPOST_MCP_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+Create a developer token with the smallest MCP scope under **Settings → You → Developer access**, export `OPENPOST_MCP_TOKEN`, and restart Cursor. Do not commit a real token to a project-level config.
+
+  </Tab>
+</Tabs>
+
+  </Step>
+  <Step title="Connect and sign in.">
+    Restart the Agent window, open Cursor's MCP or Customize view, and connect `openpost`. Complete the browser sign-in. For Cursor CLI, run `agent mcp login openpost`, then `agent mcp list-tools openpost`.
+  </Step>
+  <Step title="Check the connection.">
+    Ask Cursor, "List my OpenPost workspaces," then "Review this week's schedule without changing anything."
+  </Step>
+</Steps>
+
+## If it does not connect
+
+**The server shows as disconnected.** Reload the MCP configuration and sign in again.
+
+**Cursor Cloud Agents cannot reach a private server.** Use a public HTTPS hostname or the local `openpost-mcp` stdio bridge.
+
+**The URL returns an error.** The path must be `/mcp`.
+
+For current client controls and plan availability, see [Cursor MCP documentation](https://cursor.com/docs/context/mcp).

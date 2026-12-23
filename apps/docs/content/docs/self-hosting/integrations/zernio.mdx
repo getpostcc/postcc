@@ -1,0 +1,167 @@
+---
+title: Zernio
+description: Let members connect accounts on OpenPost Hosted or your own server without sharing the workspace API key.
+icon: zernio
+---
+
+Set up one workspace key instead of registering a developer app with each network. You can use Zernio for some accounts and connect others directly.
+
+If your admin has already enabled your network, [connect your account](#connect-an-account) in OpenPost. You need only your usual sign-in for the network.
+
+## Set up the workspace
+
+<BeforeYouStart>
+
+- Sign in through a browser as an **instance admin** who also administers the target workspace. An OpenPost API token cannot manage the key.
+- Set [`OPENPOST_APP_URL`](/self-hosting/configuration#public-addresses) to the HTTPS address members use to open OpenPost. The server builds the return URL for **Accounts** from this address. There is no redirect URL to enter or provider app to register in OpenPost.
+
+</BeforeYouStart>
+
+Each workspace uses one [Zernio API v2 key](https://docs.zernio.com/v2) and one Zernio profile for sign-in at a time. A profile groups accounts in Zernio. OpenPost does not list or import the social accounts already in that profile.
+
+### Create a workspace key
+
+If you don’t have a Zernio account, [create one](https://zernio.link/rodrigo-dias) first. This is an affiliate link, so OpenPost may earn a commission.
+
+In [Zernio Console → API Keys](https://zernio.com/dashboard/console-api-keys), choose **Create key** and name it for the workspace.
+
+1. Choose **Read and write**. Turn off **All features** and enable **Accounts** and **Publishing**. Add **Analytics**, **Engagement** or **Messages** for the [optional features](#enable-analytics-and-inbox-features) you need. WhatsApp Business requires **Messages**.
+2. For an existing profile, turn off **All profiles** and select the profile reserved for this workspace. To let OpenPost create a dedicated profile, leave **All profiles** on. Creation requires an unscoped key and room on your plan for another profile.
+3. Choose **Create key** and copy it to OpenPost or your server secret store before closing the dialog.
+
+### Choose where to keep the key
+
+Use either OpenPost or Docker Compose for this workspace.
+
+#### In OpenPost
+
+Open **Settings → Configuration → Provider apps → Set up Zernio** and enter the key. When you save, OpenPost encrypts it with `OPENPOST_ENCRYPTION_KEY`. You can set a different key in each workspace you administer.
+
+#### With Docker Compose
+
+Find the OpenPost workspace ID with [`openpost workspace list --json`](/automate/cli/reference#openpost-workspace-list). Add these settings to the `.env` file next to the bundled `docker-compose.yml`.
+
+```dotenv
+OPENPOST_ZERNIO_WORKSPACE_ID=your-openpost-workspace-id
+OPENPOST_ZERNIO_API_KEY=your-zernio-key
+```
+
+For a mounted secret, set `OPENPOST_ZERNIO_API_KEY_FILE` to the path inside the container and leave `OPENPOST_ZERNIO_API_KEY` empty. If you run web and worker containers separately, supply the same settings to both.
+
+Recreate the container to load the settings.
+
+```sh
+docker compose up -d --force-recreate openpost
+```
+
+Open **Settings → Configuration → Provider apps → Manage Zernio**. When you save, the server key replaces any in-app key for that workspace. OpenPost stores only its fingerprint in the database.
+
+### Choose a profile and allowed networks
+
+1. On first setup, choose **Use existing profile** or **New profile for this workspace**. Saving reserves the profile for this workspace, even if you later remove the key.
+2. Under **Allowed networks**, check each network members may connect, then choose **Save**. An empty checklist allows no new connections. Clearing a network later leaves existing accounts connected.
+
+<Screenshot
+  src="/docs/assets/screenshots/setup-zernio-light.webp"
+  darkSrc="/docs/assets/screenshots/setup-zernio-dark.webp"
+  alt="Zernio settings with a blank API key field, profile options and a list of allowed networks."
+  caption="This example workspace allows members to connect Facebook, Instagram and Threads."
+/>
+
+New workspaces keep the profile they chose. If you imported accounts from several profiles in an earlier version, you can switch sign-in between those profiles. To reconnect a destination, select its original profile and save before the member signs in. Your key must cover every active account. Existing posts keep their original destinations.
+
+The 12 browser sign-in options are Discord, Facebook, Google Business, Instagram, LinkedIn, Pinterest, Slack, Threads, TikTok, WhatsApp Business, X and YouTube. WhatsApp Business supports message replies only.
+
+For new [Bluesky](/self-hosting/integrations/bluesky) and [Telegram](/self-hosting/integrations/telegram) accounts, use their direct connection methods. Snap currently blocks new [Snapchat](/self-hosting/integrations/snapchat) connections through Zernio.
+
+## Connect an account
+
+Editors, approvers and admins with permission to connect accounts can sign in. You need no Zernio dashboard access or API key.
+
+<Steps>
+  <Step title="Start in OpenPost.">
+    Open **Accounts**, find your network and choose **Connect → Continue with Zernio**. This option
+    appears only for networks your admin enabled in this workspace. For an Instagram account
+    originally connected with Facebook, choose **Use Facebook Login through Zernio**.
+  </Step>
+  <Step title="Approve access.">
+    Sign in to the network. Select the Page, channel, location or business number if prompted.
+    Return to OpenPost in the same browser session.
+  </Step>
+  <Step title="Check Connected accounts.">
+    The OpenPost server automatically verifies the result with Zernio. Check the network and handle
+    marked **via Zernio**. OpenPost adds only the accounts you authorized during this sign-in.
+  </Step>
+</Steps>
+
+<Screenshot
+  src="/docs/assets/screenshots/connect-instagram-light.webp"
+  darkSrc="/docs/assets/screenshots/connect-instagram-dark.webp"
+  alt="Connect Instagram dialog with Continue with Zernio below the Instagram and Facebook buttons."
+  caption="When both methods are available, choose how to connect each account."
+/>
+
+Members with publishing access can schedule posts to supported destinations in the composer. If a profile also has a direct connection, select just one to avoid posting twice.
+
+OpenPost manages the schedule and sends to each destination separately. A queued or processing response stays pending. OpenPost records success after Zernio confirms publication for that account and saves the permalink when available.
+
+## What you can publish
+
+| Network                                         | Supported posts                                                              | What to choose                                                                                                                               |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Instagram                                       | Feed photo, carousel (2–20 items), Reel or Story                             | Choose Feed, Carousel, Reel or Story. Add a caption and alt text on photos if you like.                                                      |
+| Facebook Pages                                  | Text, photo, multi-photo carousel, Story, Reel or video                      | Choose Photo, Story, Reel or Video when attaching media.                                                                                     |
+| LinkedIn                                        | Text, 1–20 images, document (PDF/DOC/PPT) or video                           | Add a document title for document posts.                                                                                                     |
+| X                                               | Text, 1–4 images, one GIF, one video or a thread                             | Choose the connected account.                                                                                                                |
+| Threads                                         | Text, photo, carousel (up to 20 images, or 10 with video), video or a thread | Choose the connected account.                                                                                                                |
+| Google Business                                 | Standard update with text or one photo                                       | Check the location you authorized.                                                                                                           |
+| Discord                                         | Text, up to 10 images/GIFs or one video                                      | Check the connected channel. Discord notifications from mentions are disabled.                                                               |
+| [Slack](/self-hosting/integrations/slack)       | Text                                                                         | Each account represents one channel.                                                                                                         |
+| [Snapchat](/self-hosting/integrations/snapchat) | Saved Story photo or Spotlight video                                         | Requires an eligible Public Profile. New connections are currently blocked by Snap.                                                          |
+| Pinterest                                       | Image Pin or video Pin                                                       | Enter the numeric board ID. You can also set a title and destination link.                                                                   |
+| YouTube                                         | One MP4 video or Short                                                       | Enter the title and select visibility. The post text supplies the description unless you add one.                                            |
+| TikTok                                          | One MP4 video or photo post (1–35 images)                                    | Select an audience, review the post and confirm permission to publish. OpenPost checks the audience and limits with Zernio before uploading. |
+
+Existing Bluesky and Telegram connections through Zernio also support text, multi-image posts and video. Bluesky connections also support threads.
+
+A thread on X, Threads or Bluesky goes to Zernio as one request, so it is published in full or not at all. Each post keeps its own text, media and alt text within that network's per-post limits. When Zernio confirms the thread, OpenPost marks every post published and links each one to the first post.
+
+Images are capped at 8 MB each and MP4 videos at 100 MB (documents on LinkedIn up to 100 MB). Smaller [account and format limits](/guides/media-limits) still apply. OpenPost uploads each file to Zernio at publish time, so your OpenPost media URL can stay private.
+
+[WhatsApp Business](/self-hosting/integrations/whatsapp) appears in Messages only. Use a supported direct connection for other formats or [post imports](/guides/accounts#import-posts-you-published-elsewhere). Imports start when you enable them and skip older posts. Mastodon, Pixelfed, PeerTube, Lemmy and PieFed use direct connections only.
+
+## Enable analytics and inbox features
+
+Open **Accounts → ⋯ → Account details → Optional features** for each account marked **via Zernio**. Enable only the features you want OpenPost to sync. They depend on the Zernio plan, the key’s resource permissions and the connected account’s grants.
+
+| Switch                              | Where it works                                                                                                | What you can do                                                                                                                                 |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Analytics](/guides/analytics)      | Instagram, Facebook, LinkedIn, X, Threads, Bluesky, TikTok, YouTube, Pinterest and eligible Snapchat accounts | Track account totals and metrics on published posts when Zernio reports them. Missing metrics stay blank.                                       |
+| **Analytics**                       | Google Business                                                                                               | Read [location activity](/self-hosting/integrations/google-business#location-analytics). Google does not report analytics for individual posts. |
+| [Inbox activity](/guides/inbox)     | Instagram, Facebook, X, TikTok, Threads, LinkedIn, YouTube and Bluesky                                        | Read and reply to comments on posts. Actions such as hide, like and delete depend on the network and comment.                                   |
+| **Inbox activity**                  | Google Business and Facebook                                                                                  | Read reviews and reply as the business. You can also remove your reply on Google Business.                                                      |
+| [Direct messages](/guides/messages) | Instagram, Facebook, WhatsApp Business, TikTok Business, X, Bluesky, Telegram and Slack                       | Read existing conversations and send text replies.                                                                                              |
+
+Allow the **analytics**, **engagement** or **messages** resource group on your key as needed. Read-only access to an optional resource lets you collect activity without sending replies. After changing permissions, save **Settings → Configuration → Provider apps → Manage Zernio** again to refresh access.
+
+Instagram, Facebook and WhatsApp replies require an incoming message in the past 24 hours. [TikTok Business](https://docs.zernio.com/platforms/tiktok/inbox) has a 48-hour window and additional region and message limits. OpenPost does not start new conversations or send WhatsApp templates.
+
+## Change or remove the key
+
+Open **Settings → Configuration → Provider apps → Manage Zernio** as the instance admin with workspace admin access. A replacement key must belong to the same Zernio user and workspace and cover the saved profile and every active account. Disconnect any accounts you want to drop first.
+
+- **In OpenPost**, choose **Replace key**, enter the new key and choose **Save**. **Remove key** erases the key, disconnects all Zernio accounts and clears the allowed networks. The workspace keeps its profile. Members must authorize each account again after setup.
+- **With Docker Compose**, update the secret, recreate the containers and choose **Save** in **Manage Zernio**. OpenPost checks the new key before sign-in and delivery resume. To switch to an in-app key, remove the server settings, recreate the containers and save the replacement in OpenPost.
+- **For one account**, choose **⋯ → Disconnect this destination**. The other accounts and the key stay in place.
+
+## Before downgrading
+
+Pause scheduled posts for Zernio accounts and wait for pending sends to finish. Check uncertain outcomes in Zernio before retrying. Back up the database and encryption key, disconnect those accounts and remove any Zernio server settings before running a version without this integration. Keep the additive database migrations in place. Older workers cannot route jobs through Zernio.
+
+## Troubleshoot
+
+- **Setup is missing.** Check that you have both instance and workspace admin access. Look for **Manage Zernio** if a key is already configured.
+- **Continue with Zernio is missing.** Check your workspace and permission to connect accounts. Ask your admin to check **Allowed networks** and save the settings. After an upgrade, existing connections keep working, but new sign-ins require a profile and enabled networks.
+- **Sign-in did not finish.** If confirmation is pending, keep the page open and choose **Try again** after a few minutes. If you closed the page, check **Connected accounts** before starting again. An expired session or a change to the workspace's Zernio settings invalidates a pending sign-in.
+- **The key was rejected.** Check profile access and write permissions for Accounts and Publishing. For a server key, check the OpenPost workspace ID and recreate the containers after changing the environment. [Save the replacement key](#change-or-remove-the-key) to verify access.
+- **A post timed out.** Check the social network and ask the instance admin to verify delivery in Zernio before sending another copy. With a saved receipt, OpenPost checks the original request. If delivery is uncertain and there is no receipt, automatic resubmission stops to avoid duplicate posts.

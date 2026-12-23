@@ -1,0 +1,60 @@
+package engagement
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/testdb"
+	"github.com/stretchr/testify/require"
+)
+
+type admissionGate struct{}
+
+func (admissionGate) IsEffectiveEnabled(context.Context, string, string) (bool, error) {
+	return true, nil
+}
+func admissionTestService(t *testing.T) *Service {
+	t.Helper()
+	db := testdb.New(t)
+	for _, row := range []any{
+		&models.User{ID: "u", Email: "reply@example.test", PasswordHash: "hash"},
+		&models.Organization{ID: "o", Name: "Org", CreatedByID: "u"},
+		&models.Workspace{ID: "w", Name: "Workspace", OrganizationID: "o"},
+		&models.WorkspaceMember{WorkspaceID: "w", UserID: "u", Role: models.WorkspaceRoleAdmin, Status: models.WorkspaceMemberStatusActive},
+		&models.SocialAccount{ID: "a", WorkspaceID: "w", Platform: "bluesky", AccountID: "remote", Slug: "remote", AccessTokenEnc: []byte("token"), IsActive: true},
+		&models.Publication{ID: "p", WorkspaceID: "w", CreatedByID: "u", Status: models.PublicationStatusPublished},
+		&models.Rendition{ID: "r", PublicationID: "p", SocialAccountID: "a", Platform: "bluesky", TargetKey: "bluesky", Status: models.RenditionStatusPublished},
+		&models.EngagementItem{ID: "c", WorkspaceID: "w", RenditionID: "r", SocialAccountID: "a", Platform: "bluesky", RemoteID: "comment", CanReply: true, Body: "question", LastSeenAt: time.Now().UTC()},
+	} {
+		_, err := db.NewInsert().Model(row).Exec(t.Context())
+		require.NoError(t, err)
+	}
+	s := NewService(db, nil, nil)
+	s.SetFeatureGate(admissionGate{})
+	return s
+}
+
+func TestManualCommentRefreshReturnsScopedCollectionReceipts(t *testing.T) {
+	t.Parallel()
+	s := admissionTestService(t)
+	s.SetProvider("bluesky", &moderationProvider{})
+	_, err := s.db.NewUpdate().Model((*models.Rendition)(nil)).Set("external_id='remote-post'").Where("id='r'").Exec(t.Context())
+	require.NoError(t, err)
+	actor := Actor{UserID: "u"}
+	queued, err := s.RefreshWorkspace(t.Context(), actor, "w", true)
+	require.NoError(t, err)
+	require.Equal(t, 1, queued)
+	first, err := s.ActiveRefreshJobIDs(t.Context(), actor, "w")
+	require.NoError(t, err)
+	require.Len(t, first, 1)
+	queued, err = s.RefreshWorkspace(t.Context(), actor, "w", true)
+	require.NoError(t, err)
+	require.Zero(t, queued)
+	again, err := s.ActiveRefreshJobIDs(t.Context(), actor, "w")
+	require.NoError(t, err)
+	require.Equal(t, first, again)
+	_, err = s.ActiveRefreshJobIDs(t.Context(), Actor{UserID: "u", CredentialWorkspaceID: "other"}, "w")
+	require.ErrorIs(t, err, ErrAccessDenied)
+}

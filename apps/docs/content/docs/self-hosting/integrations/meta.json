@@ -1,0 +1,32 @@
+{
+  "title": "Social integrations",
+  "icon": "Plug",
+  "defaultOpen": true,
+  "pages": [
+    "index",
+    "bluesky",
+    "devnull",
+    "discord",
+    "facebook",
+    "google-business",
+    "instagram",
+    "lemmy",
+    "linkedin",
+    "mastodon",
+    "peertube",
+    "piefed",
+    "pinterest",
+    "pixelfed",
+    "slack",
+    "snapchat",
+    "telegram",
+    "threads",
+    "tiktok",
+    "whatsapp",
+    "x",
+    "youtube",
+    "zernio",
+    "---Get help---",
+    "troubleshooting"
+  ]
+}

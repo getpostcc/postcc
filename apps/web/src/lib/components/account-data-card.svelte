@@ -1,0 +1,423 @@
+<script lang="ts">
+	import {
+		PASSWORD_MIN_CHARACTERS,
+		passwordCharacterCount,
+		passwordHasRequiredTypes
+	} from '#lib/password-policy.ts';
+	import { goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
+	import { get } from 'svelte/store';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { Button } from '@openpost/ui/components/button';
+	import { Input } from '@openpost/ui/components/input';
+	import { Label } from '@openpost/ui/components/label';
+	import * as Collapsible from '@openpost/ui/components/collapsible';
+	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import DeleteAccountDialog from '#lib/components/delete-account-dialog.svelte';
+	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
+	import { acquireReauthGrant } from '#lib/auth/reauth.ts';
+	import { invalidatePasswordChangeDependencies } from '#lib/query/auth.ts';
+	import { queryClient } from '#lib/query/client.ts';
+	import type { components } from '#lib/api/types.js';
+	import { apiProblem, toUserMessage } from '#lib/errors.ts';
+	import { auth } from '#lib/stores/auth.ts';
+	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
+
+	interface Props {
+		email: string;
+		hasPassword: boolean;
+		reauthProviderID?: string;
+		hasPasskey?: boolean;
+		onPasswordChanged?: () => void | Promise<void>;
+	}
+
+	let {
+		email,
+		hasPassword,
+		reauthProviderID = '',
+		hasPasskey = false,
+		onPasswordChanged = () => undefined
+	}: Props = $props();
+	let currentPassword = $state('');
+	let newPassword = $state('');
+	let confirmPassword = $state('');
+	let passwordBusy = $state(false);
+	let exportPassword = $state('');
+	const unsavedChanges = getOptionalUnsavedChanges();
+	const dirty = $derived(
+		Boolean(currentPassword || newPassword || confirmPassword || exportPassword)
+	);
+
+	$effect(() => {
+		unsavedChanges?.set('account-data-settings', dirty, m.settings_unsaved_changes());
+		return () => unsavedChanges?.clear('account-data-settings');
+	});
+	let exportBusy = $state(false);
+	let deletionBusy = $state(false);
+	let deletionOpen = $state(false);
+	let deletionImpact = $state<AccountDeletionImpact | null>(null);
+	let notice = $state('');
+	let noticeTone = $state<'success' | 'error'>('success');
+	let passwordOpen = $state(false);
+	let exportOpen = $state(false);
+	let passwordRequestSequence = 0;
+	let exportRequestSequence = 0;
+	let deletionReviewRequestSequence = 0;
+	let deletionActorID = '';
+	let active = true;
+
+	onDestroy(() => {
+		active = false;
+		passwordRequestSequence += 1;
+		exportRequestSequence += 1;
+		deletionReviewRequestSequence += 1;
+	});
+
+	type ErrorModel = components['schemas']['ErrorModel'];
+
+	// The server answers 401 here when the current password is wrong.
+	function requestFailure(error: ErrorModel | undefined, response: Response): string {
+		if (response.status === 401) return m.reauth_password_wrong();
+		return toUserMessage(apiProblem({ error, response }), m.settings_action_failed());
+	}
+
+	function showError(message: string) {
+		noticeTone = 'error';
+		notice = message;
+	}
+
+	function showSuccess(message: string) {
+		noticeTone = 'success';
+		notice = message;
+	}
+
+	async function changePassword(event: SubmitEvent) {
+		event.preventDefault();
+		notice = '';
+		if (passwordCharacterCount(newPassword) < PASSWORD_MIN_CHARACTERS) {
+			showError(m.auth_register_password_short());
+			return;
+		}
+		if (!passwordHasRequiredTypes(newPassword)) {
+			showError(m.auth_password_rule_types());
+			return;
+		}
+		if (newPassword !== confirmPassword) {
+			showError(m.auth_register_password_mismatch());
+			return;
+		}
+
+		const actorID = get(auth).user?.id ?? '';
+		if (!actorID) return;
+		const requestSequence = ++passwordRequestSequence;
+		const isCurrentRequest = () =>
+			active && requestSequence === passwordRequestSequence && get(auth).user?.id === actorID;
+		passwordBusy = true;
+		const grant = hasPassword
+			? ''
+			: await acquireReauthGrant('security.password.change', {
+					providerID: reauthProviderID,
+					hasPasskey,
+					isCurrent: isCurrentRequest
+				}).catch((error: Error) => {
+					if (isCurrentRequest()) showError(error.message);
+					return undefined;
+				});
+		if (!isCurrentRequest()) return;
+		if (grant === null || grant === undefined) {
+			passwordBusy = false;
+			return;
+		}
+		const { data, error, response } = await client.POST('/auth/password', {
+			body: {
+				current_password: currentPassword,
+				new_password: newPassword,
+				reauth_grant: grant || undefined
+			}
+		});
+		if (error || !data) {
+			if (isCurrentRequest()) {
+				passwordBusy = false;
+				showError(requestFailure(error, response));
+			}
+			return;
+		}
+		if (get(auth).user?.id === actorID) {
+			await invalidatePasswordChangeDependencies(queryClient);
+			const preferredWorkspaceID = workspaceCtx.currentWorkspace?.id;
+			try {
+				const projection = auth.captureUserProjection(actorID);
+				if (projection) {
+					const bootstrap = await workspaceCtx.loadWorkspaces(preferredWorkspaceID);
+					if (get(auth).user?.id === actorID) auth.projectBootstrap(bootstrap, projection);
+				}
+			} catch {
+				// The password changed successfully. Invalidated queries will retry on the next load.
+			}
+		}
+		if (isCurrentRequest()) await onPasswordChanged();
+		if (!isCurrentRequest()) return;
+		passwordBusy = false;
+		currentPassword = '';
+		newPassword = '';
+		confirmPassword = '';
+		passwordOpen = false;
+		showSuccess(
+			data.revoked_sessions === 0
+				? m.settings_change_password_success_none()
+				: m.settings_change_password_success({ count: data.revoked_sessions })
+		);
+	}
+
+	async function exportData(event: SubmitEvent) {
+		event.preventDefault();
+		const actorID = get(auth).user?.id ?? '';
+		if (!actorID) return;
+		const requestSequence = ++exportRequestSequence;
+		const isCurrentRequest = () =>
+			active && requestSequence === exportRequestSequence && get(auth).user?.id === actorID;
+		notice = '';
+		exportBusy = true;
+		const grant = hasPassword
+			? ''
+			: await acquireReauthGrant('account.export', {
+					providerID: reauthProviderID,
+					hasPasskey,
+					isCurrent: isCurrentRequest
+				}).catch((error: Error) => {
+					if (isCurrentRequest()) showError(error.message);
+					return undefined;
+				});
+		if (!isCurrentRequest()) return;
+		if (grant === null || grant === undefined) {
+			exportBusy = false;
+			return;
+		}
+		const { data, error, response } = await client.POST('/auth/account/export', {
+			body: {
+				current_password: exportPassword,
+				reauth_grant: grant || undefined
+			}
+		});
+		if (!isCurrentRequest()) return;
+		exportBusy = false;
+		if (error || !data) {
+			showError(requestFailure(error, response));
+			return;
+		}
+
+		const blob = new Blob([JSON.stringify(data, null, 2)], {
+			type: 'application/json'
+		});
+		const url = URL.createObjectURL(blob);
+		try {
+			if (!isCurrentRequest()) return;
+			const anchor = document.createElement('a');
+			anchor.href = url;
+			anchor.download = `postcc-account-export-${data.generated_at.slice(0, 10)}.json`;
+			anchor.click();
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+		if (!isCurrentRequest()) return;
+		exportPassword = '';
+		exportOpen = false;
+		showSuccess(m.settings_export_success());
+	}
+
+	async function reviewDeletion() {
+		const actorID = get(auth).user?.id ?? '';
+		if (!actorID) return;
+		const requestSequence = ++deletionReviewRequestSequence;
+		const isCurrentRequest = () =>
+			active && requestSequence === deletionReviewRequestSequence && get(auth).user?.id === actorID;
+		notice = '';
+		deletionBusy = true;
+		const { data, error, response } = await client.GET('/auth/account/deletion-impact');
+		if (!isCurrentRequest()) return;
+		deletionBusy = false;
+		if (error || !data) {
+			showError(requestFailure(error, response));
+			return;
+		}
+		deletionActorID = actorID;
+		deletionImpact = data;
+		deletionOpen = true;
+	}
+
+	async function deleted() {
+		if (!active || !deletionActorID || get(auth).user?.id !== deletionActorID) return;
+		await goto(resolveAppPath('/account-deleted'));
+		workspaceCtx.reset();
+	}
+</script>
+
+<section class="overflow-hidden rounded-lg border">
+	<div class="p-4">
+		<h3 class="font-medium">{m.settings_account_data()}</h3>
+	</div>
+
+	{#if notice}
+		<div class="px-4 pb-4">
+			<InlineNotice tone={noticeTone} message={notice} />
+		</div>
+	{/if}
+
+	<div class="divide-y border-t">
+		<Collapsible.Root bind:open={passwordOpen}>
+			<Collapsible.Trigger
+				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+			>
+				<ThemeIcon role="key" class="size-4 shrink-0 text-muted-foreground" />
+				<span class="min-w-0 flex-1">
+					<span class="block text-sm font-medium">
+						{hasPassword ? m.settings_change_password() : m.settings_set_password()}
+					</span>
+				</span>
+				<ThemeIcon
+					role="chevron-down"
+					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+				/>
+			</Collapsible.Trigger>
+			<Collapsible.Content>
+				<form
+					onsubmit={changePassword}
+					class="grid gap-3 border-t bg-muted/10 p-4 sm:grid-cols-2 xl:grid-cols-3"
+				>
+					{#if hasPassword}
+						<div class="space-y-2">
+							<Label for="account-current-password">{m.settings_current_password()}</Label>
+							<Input
+								id="account-current-password"
+								type="password"
+								bind:value={currentPassword}
+								autocomplete="current-password"
+								required
+							/>
+						</div>
+					{:else}
+						<p class="self-end text-sm text-muted-foreground">
+							{m.settings_step_up_body()}
+						</p>
+					{/if}
+					<div class="space-y-2">
+						<Label for="account-new-password">{m.settings_new_password()}</Label>
+						<Input
+							id="account-new-password"
+							type="password"
+							bind:value={newPassword}
+							autocomplete="new-password"
+							minlength={PASSWORD_MIN_CHARACTERS}
+							required
+						/>
+					</div>
+					<div class="space-y-2">
+						<Label for="account-confirm-password">{m.settings_confirm_new_password()}</Label>
+						<Input
+							id="account-confirm-password"
+							type="password"
+							bind:value={confirmPassword}
+							autocomplete="new-password"
+							minlength={PASSWORD_MIN_CHARACTERS}
+							required
+						/>
+					</div>
+					<div class="sm:col-span-2 xl:col-span-3">
+						<Button type="submit" disabled={passwordBusy}>
+							{#if passwordBusy}<ProtectedIcon
+									icon="loading"
+									class="size-4 animate-spin motion-reduce:animate-none"
+								/>{/if}
+							{passwordBusy ? m.settings_change_password_loading() : m.settings_change_password()}
+						</Button>
+					</div>
+				</form>
+			</Collapsible.Content>
+		</Collapsible.Root>
+
+		<Collapsible.Root bind:open={exportOpen}>
+			<Collapsible.Trigger
+				class="group flex min-h-16 w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+			>
+				<ThemeIcon role="download" class="size-4 shrink-0 text-muted-foreground" />
+				<span class="min-w-0 flex-1">
+					<span class="block text-sm font-medium">{m.settings_export_data()}</span>
+				</span>
+				<ThemeIcon
+					role="chevron-down"
+					class="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180"
+				/>
+			</Collapsible.Trigger>
+			<Collapsible.Content>
+				<form
+					onsubmit={exportData}
+					class="grid gap-3 border-t bg-muted/10 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+				>
+					{#if hasPassword}
+						<div class="space-y-2">
+							<Label for="export-password">{m.settings_export_password()}</Label>
+							<Input
+								id="export-password"
+								type="password"
+								bind:value={exportPassword}
+								autocomplete="current-password"
+								required
+							/>
+						</div>
+					{:else}
+						<p class="self-end text-sm text-muted-foreground">
+							{m.settings_step_up_body()}
+						</p>
+					{/if}
+					<Button type="submit" variant="outline" disabled={exportBusy}>
+						{#if exportBusy}<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>{/if}
+						{exportBusy ? m.settings_export_loading() : m.settings_export_submit()}
+					</Button>
+				</form>
+			</Collapsible.Content>
+		</Collapsible.Root>
+
+		<div class="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+			<div class="min-w-0">
+				<h4 class="flex items-center gap-2 text-sm font-medium text-destructive">
+					<ThemeIcon role="delete" class="size-4" />
+					{m.settings_delete_account()}
+				</h4>
+				<p class="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">
+					{m.settings_delete_account_body()}
+				</p>
+			</div>
+			<Button
+				type="button"
+				variant="destructive"
+				class="shrink-0"
+				disabled={deletionBusy}
+				onclick={reviewDeletion}
+			>
+				{#if deletionBusy}<ProtectedIcon
+						icon="loading"
+						class="size-4 animate-spin motion-reduce:animate-none"
+					/>{/if}
+				{deletionBusy ? m.settings_delete_loading() : m.settings_delete_review()}
+			</Button>
+		</div>
+	</div>
+</section>
+
+{#if deletionImpact}
+	<DeleteAccountDialog
+		bind:open={deletionOpen}
+		{email}
+		impact={deletionImpact}
+		{hasPassword}
+		{reauthProviderID}
+		{hasPasskey}
+		onDeleted={deleted}
+	/>
+{/if}
