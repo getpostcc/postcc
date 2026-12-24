@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Tip } from '@openpost/ui/components/tooltip';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
 	import { Button } from '@openpost/ui/components/button';
@@ -154,6 +155,36 @@
 		if (!open || isPastDay) timeSlotsOpen = false;
 	});
 
+	// Opening without a time starts from the next free slot instead of an empty field, which an
+	// iPhone's wheel would fill with this very minute. Leaving without scheduling takes it back.
+	let suggested: { date: string; time: string } | null = null;
+	$effect(() => {
+		if (!open) return;
+		untrack(() => {
+			suggested = null;
+			if (selectedDate || selectedTime) return;
+			void Promise.resolve(onSuggest()).then(() => {
+				if (selectedDate && selectedTime)
+					suggested = { date: selectedDate.toString(), time: selectedTime };
+				// Nobody asked for a slot, so there is nothing to report when none is found.
+				else onClear?.();
+				if (!open) dropSuggestion();
+			});
+		});
+		return () => untrack(dropSuggestion);
+	});
+	function dropSuggestion() {
+		if (suggested && selectedDate?.toString() === suggested.date && selectedTime === suggested.time)
+			clearSchedule();
+		suggested = null;
+	}
+
+	const chosenHasPassed = $derived.by(() => {
+		if (!open || !selectedDate || !selectedTime) return false;
+		const at = workspaceScheduleToISO(selectedDate, selectedTime, timezone);
+		return Boolean(at && new Date(at).getTime() <= Date.now());
+	});
+
 	$effect(() => {
 		if (!open) return;
 		const date = selectedDate ?? workspaceClock(timezone).date;
@@ -261,6 +292,7 @@
 			inputError = m.compose_schedule_future();
 			return;
 		}
+		suggested = null;
 		open = false;
 		await onSchedule();
 	}
@@ -435,7 +467,11 @@
 									>
 								{/if}
 							</div>
-							{#if needsDateTime}
+							{#if chosenHasPassed}
+								<p role="alert" class="text-xs text-destructive">
+									{m.compose_schedule_future()}
+								</p>
+							{:else if needsDateTime}
 								<p id="composer-schedule-time-hint" class="text-xs text-muted-foreground">
 									{m.compose_select_date_time()}
 								</p>
@@ -536,7 +572,8 @@
 				onclick={schedule}
 				disabled={submitting ||
 					!canSchedule ||
-					(!scheduleInput.trim() && (isPastDay || !selectedDate || !selectedTime))}
+					(!scheduleInput.trim() &&
+						(isPastDay || chosenHasPassed || !selectedDate || !selectedTime))}
 			>
 				{#if submitting}<ProtectedIcon
 						icon="loading"

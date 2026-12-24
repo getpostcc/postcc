@@ -4,7 +4,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { celebratePublished } from '#lib/celebrate-published.ts';
-	import { deliveryOutcomeSummary } from '#lib/delivery-outcome.ts';
+	import {
+		deliveryOutcomeBucket,
+		deliveryOutcomeSummary,
+		deliveryState
+	} from '#lib/delivery-outcome.ts';
+	import { getPlatformName } from '#lib/utils.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import DestinationNoticeList from './destination-notice-list.svelte';
 	import type { DestinationNotice } from './compose/setting-rules';
@@ -44,6 +49,22 @@
 	const summary = $derived(deliveryOutcomeSummary(renditions));
 	const allOut = $derived(renditions.length > 0 && summary.succeeded === renditions.length);
 	const allPending = $derived(renditions.length > 0 && summary.pending === renditions.length);
+	// A post sent at once waits as "scheduled" for the second or two until its job starts.
+	const shown = $derived(
+		renditions.map((rendition) =>
+			!scheduledFor && deliveryState(rendition) === 'scheduled'
+				? { ...rendition, status: 'publishing', delivery: undefined }
+				: rendition
+		)
+	);
+	const notOut = $derived(
+		renditions
+			.filter((rendition) => deliveryOutcomeBucket(rendition) === 'failed')
+			.map(
+				(rendition) =>
+					`${accountLabels[rendition.social_account_id] || rendition.account?.display_name || ''} (${getPlatformName(rendition.platform)})`
+			)
+	);
 	// The counts matter once accounts end differently; until then one sentence says it.
 	const progress = $derived(
 		allOut
@@ -51,17 +72,19 @@
 			: allPending
 				? m.composer_delivery_all_pending()
 				: renditions.length > 1
-					? m.composer_delivery_summary(summary)
+					? summary.pending === 0 && notOut.length > 0
+						? m.composer_delivery_some_failed({ accounts: notOut.join(', ') })
+						: m.composer_delivery_summary(summary)
 					: summary.failed > 0
 						? m.composer_delivery_one_failed()
 						: m.composer_delivery_one_unsure()
 	);
 
-	// Confetti marks the moment the post is out on a first account, once for each post. One that is
-	// planned for later has nothing to celebrate yet.
+	// Confetti marks the moment the post is out on every account, once for each post. One that is
+	// planned for later has nothing to celebrate yet, and neither has one that partly failed.
 	let celebrated = false;
 	$effect(() => {
-		if (celebrated || scheduledFor || summary.succeeded === 0) return;
+		if (celebrated || scheduledFor || !allOut) return;
 		celebrated = true;
 		void celebratePublished();
 	});
@@ -117,7 +140,7 @@
 		</div>
 
 		<div class="grid gap-3">
-			{#each renditions as rendition (rendition.id)}
+			{#each shown as rendition (rendition.id)}
 				<PublicationDeliveryCard
 					{rendition}
 					destinationLabel={accountLabels[rendition.social_account_id]}

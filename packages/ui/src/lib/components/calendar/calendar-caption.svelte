@@ -38,6 +38,14 @@
 		if (typeof monthFormat === 'function') return monthFormat(dateObj.getMonth() + 1);
 		return new DateFormatter(locale, { month: monthFormat }).format(dateObj);
 	}
+	// The order and the words between depend on the language: "December 2026", "2026年12月".
+	function formatMonthAndYear(date: DateValue) {
+		if (typeof monthFormat === 'function' || typeof yearFormat === 'function')
+			return `${formatMonth(date)} ${formatYear(date)}`;
+		return new DateFormatter(locale, { month: monthFormat, year: yearFormat }).format(
+			date.toDate(getLocalTimeZone())
+		);
+	}
 </script>
 
 {#snippet MonthSelect()}
@@ -72,5 +80,5 @@
 	{/if}
 	{@render YearSelect()}
 {:else}
-	{formatMonth(month)} {formatYear(month)}
+	{formatMonthAndYear(month)}
 {/if}

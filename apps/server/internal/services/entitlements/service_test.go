@@ -27,5 +27,5 @@ func TestStaticServiceRejectsWhenUsageWouldExceedLimit(t *testing.T) {
 	require.Equal(t, int64(3), decision.Limit)
 	require.Equal(t, int64(3), decision.Current)
 	require.Equal(t, int64(1), decision.Amount)
-	require.Contains(t, decision.Reason, "social_accounts")
+	require.Contains(t, decision.Reason, "3 connected accounts")
 }

@@ -71,7 +71,7 @@ func (handler *TelegramConnectionHandler) issueCode(ctx context.Context, input *
 	}
 	if err := account_saver.NewAccountSaver(handler.db, nil, handler.entitlement).
 		CheckSocialAccountQuota(ctx, middleware.GetUserID(ctx), workspaceID); err != nil {
-		return nil, huma.Error403Forbidden("social account limit exceeded")
+		return nil, huma.Error403Forbidden(accountConnectionErrorMessage(err))
 	}
 	expectedChatID := strings.TrimSpace(input.Body.ExpectedChatID)
 	chatID, parseErr := strconv.ParseInt(expectedChatID, 10, 64)

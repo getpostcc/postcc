@@ -852,7 +852,7 @@ func (s *AccountSaver) checkSocialAccountQuotaWithDB(ctx context.Context, db bun
 		if decision.Reason != "" {
 			return SocialAccountLimitError(decision.Reason)
 		}
-		return SocialAccountLimitError("social account limit exceeded")
+		return SocialAccountLimitError(entitlements.LimitReason(entitlements.LimitSocialAccounts, decision.Limit))
 	}
 	return nil
 }

@@ -28,6 +28,12 @@ type WorkspaceAllowanceItem struct {
 	Queued    int64  `json:"queued" doc:"Monthly posts only: posts waiting to go out this month that are not counted in used yet"`
 }
 
+type WorkspaceAllowanceCount struct {
+	Unlimited bool  `json:"unlimited" doc:"Whether the plan sets no limit on this"`
+	Limit     int64 `json:"limit" doc:"The limit in force. Zero when unlimited."`
+	Used      int64 `json:"used" doc:"How many there are now"`
+}
+
 type WorkspaceAllowanceTrial struct {
 	PlanID string    `json:"plan_id" doc:"The paid plan whose limits the trial lends"`
 	EndsAt time.Time `json:"ends_at" doc:"When the limits go back to the free plan's (UTC)"`
@@ -39,6 +45,7 @@ type WorkspaceAllowanceResponse struct {
 	PeriodStart          time.Time                `json:"period_start" doc:"Start of the month the monthly counts belong to (UTC)"`
 	RenewsAt             time.Time                `json:"renews_at" doc:"When the monthly counts start again (UTC)"`
 	Items                []WorkspaceAllowanceItem `json:"items" doc:"Limits and usage, in display order"`
+	Workspaces           WorkspaceAllowanceCount  `json:"workspaces" doc:"Workspaces the plan includes for the organization, and how many it has"`
 	PublishedVideoDays   int64                    `json:"published_video_days" doc:"Days a video's file is kept after its post went out, before the daily cleanup moves it to the trash. Zero when the plan keeps every file."`
 	Trial                *WorkspaceAllowanceTrial `json:"trial,omitempty" doc:"The sign-up trial that is raising the free plan's limits now. Absent when none is running."`
 }
@@ -144,6 +151,15 @@ func (h *WorkspaceHandler) workspaceAllowance(ctx context.Context, workspaceID s
 		item(entitlements.LimitTeamMembers, seats, 0),
 		item(entitlements.LimitAIActionsMonthly, aiActions, 0),
 		item(entitlements.LimitMediaBytesStored, stored, 0),
+	}
+	workspaces, err := h.db.NewSelect().Model((*models.Workspace)(nil)).
+		Where("organization_id = (SELECT organization_id FROM workspaces WHERE id = ?)", workspaceID).Count(ctx)
+	if err != nil {
+		return WorkspaceAllowanceResponse{}, err
+	}
+	workspaceLimit, limited := plan.Limits[entitlements.LimitWorkspaces]
+	response.Workspaces = WorkspaceAllowanceCount{
+		Unlimited: !limited && !plan.SubscriptionRequired, Limit: workspaceLimit, Used: int64(workspaces),
 	}
 	return response, nil
 }

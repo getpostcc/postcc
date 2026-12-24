@@ -17,6 +17,8 @@ export interface WorkspaceAllowance {
 	posts: AllowanceItem | undefined;
 	/** Every limit with its usage, in display order. */
 	items: AllowanceItem[];
+	/** Workspaces the plan includes for the organization, and how many it has. */
+	workspaces: components['schemas']['WorkspaceAllowanceCount'];
 	/** Days a video's file is kept after its post went out; zero when kept for good. */
 	publishedVideoDays: number;
 	/** The sign-up trial raising the free plan's limits now, if one is running. */
@@ -47,6 +49,7 @@ export function workspaceAllowanceQuery(workspaceId: string, enabled = true) {
 				renewsAt: data.renews_at,
 				posts: (data.items ?? []).find((item) => item.key === 'publications_monthly'),
 				items: data.items ?? [],
+				workspaces: data.workspaces,
 				publishedVideoDays: data.published_video_days,
 				trial: data.trial
 					? {

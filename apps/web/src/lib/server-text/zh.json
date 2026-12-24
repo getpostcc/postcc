@@ -575,6 +575,11 @@
 		"The Discord bot token configured for this server was rejected. An administrator must update the Discord bot token in the server settings, then try publishing again.": "服务器上配置的 Discord 机器人令牌被拒绝了。需要管理员在服务器设置里更新令牌，然后再发。",
 		"Pinterest timed out while creating the Pin, so the Pin may already have been published. Check Pinterest before trying again.": "Pinterest 创建 Pin 时超时了，这条 Pin 可能已经发出。请先到 Pinterest 上确认，再决定要不要重试。",
 		"LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing.": "LinkedIn 认为这条和已有的内容重复。请先到 LinkedIn 上确认，再修改或重发。",
+		"Your plan does not include this.": "当前套餐不包含这一项。",
+		"Your plan's limit is reached.": "已达当前套餐的上限。",
+		"This month's actions on the platforms are used up.": "这个月在平台上的操作次数用完了。",
+		"This month's posts are used up.": "这个月的条数用完了。",
+		"Your plan does not include another workspace.": "现在的套餐不能再加工作区。",
 		"Social account limit reached for this workspace. Upgrade your plan or disconnect an account, then try again.": "账号数量已达当前套餐的上限。先移除一个不用的账号，再连接。",
 		"AI post building is not configured": "这台服务器还没有配置 AI，暂时用不了这个功能。",
 		"Publication completed": "作品发布完成",
@@ -876,6 +881,36 @@
 		[
 			"^Your PostCC sign-in email was changed to (.+)\\. If you did not make this change, contact your server administrator now\\.$",
 			"你的 PostCC 登录邮箱已改成 {1}。如果不是你本人改的，请马上联系管理员。"
+		],
+		["^Your plan includes 1 workspace\\.$", "现在的套餐是 1 个工作区。"],
+		["^Your plan includes (\\d+) workspaces\\.$", "现在的套餐是 {1} 个工作区。"],
+		[
+			"^Your plan includes (\\d+) connected accounts?\\. Remove one or upgrade to connect another\\.$",
+			"现在的套餐包含 {1} 个账号。先移除一个，或升级套餐，再连新的。"
+		],
+		[
+			"^Your plan includes (\\d+) members?\\. Upgrade to add more\\.$",
+			"现在的套餐包含 {1} 名成员。升级套餐后可以加更多人。"
+		],
+		[
+			"^Your plan includes (\\d+) posts? a month, and this month's are used up\\.$",
+			"这个月的条数用完了（当前套餐每月 {1} 条）。"
+		],
+		[
+			"^Your plan includes (\\d+) AI actions? a month, and this month's are used up\\.$",
+			"这个月的 AI 次数用完了（当前套餐每月 {1} 次）。"
+		],
+		[
+			"^Your plan includes (\\d+) tracked links? a month, and this month's are used up\\.$",
+			"这个月的跟踪链接用完了（当前套餐每月 {1} 个）。"
+		],
+		[
+			"^Your plan includes (.+) of storage, and this file does not fit in what is left\\. Delete files you no longer need or upgrade\\.$",
+			"当前套餐的存储空间是 {1}，剩下的放不下这个文件。删掉不用的文件，或升级套餐。"
+		],
+		[
+			"^Your plan includes (.+) of uploads a month, and this file does not fit in what is left\\.$",
+			"当前套餐每月可以上传 {1}，剩下的不够传这个文件。"
 		],
 		[
 			"^Monthly AI limit reached: this plan includes (\\d+) AI actions a month\\.$",

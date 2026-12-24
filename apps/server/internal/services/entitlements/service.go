@@ -144,7 +144,7 @@ func (s *StaticService) Check(_ context.Context, req Request) (Decision, error) 
 	decision.Limit = limit
 	if req.Current+req.Amount > limit {
 		decision.Allowed = false
-		decision.Reason = fmt.Sprintf("%s limit exceeded: current %d + requested %d > limit %d", req.Limit, req.Current, req.Amount, limit)
+		decision.Reason = LimitReason(req.Limit, limit)
 	}
 	return decision, nil
 }

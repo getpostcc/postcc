@@ -655,7 +655,7 @@
 {:else if composerFailed}
 	<PartFailedNotice />
 {:else if publication && composer}
-	<div class="flex flex-1 flex-col overflow-hidden">
+	<div class="flex flex-1 flex-col md:overflow-hidden">
 		{#if copyError}
 			<div class="shrink-0 px-3 pt-2 sm:px-4">
 				<InlineNotice tone="error" message={copyError} />

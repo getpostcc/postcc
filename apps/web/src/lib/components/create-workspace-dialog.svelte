@@ -15,6 +15,9 @@
 	import { workspaceCreationCachePlan } from '@openpost/query-catalog';
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
+	import { workspaceAllowanceQuery } from '#lib/query/allowance.ts';
+	import { toUserMessage } from '#lib/errors.ts';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -27,7 +30,19 @@
 	let pending = $state(false);
 	let requestSequence = 0;
 	let active = true;
-	const canCreate = $derived(Boolean(workspaceName.trim()) && !pending);
+	// Asked again on every opening: a workspace may have been removed or a plan changed since.
+	const allowanceQuery = createQuery(
+		() => ({
+			...workspaceAllowanceQuery(workspaceCtx.currentWorkspace?.id ?? '', open),
+			staleTime: 0
+		}),
+		() => queryClient
+	);
+	const allowed = $derived(allowanceQuery.data?.workspaces);
+	const full = $derived(Boolean(allowed && !allowed.unlimited && allowed.used >= allowed.limit));
+	const canCreate = $derived(
+		Boolean(workspaceName.trim()) && !pending && !allowanceQuery.isPending
+	);
 
 	function reset() {
 		workspaceName = '';
@@ -77,7 +92,7 @@
 				body
 			});
 			if (responseError || !data?.id) {
-				throw new Error(responseError?.detail || m.onboarding_create_failed());
+				throw responseError ?? new Error('The new workspace has no ID.');
 			}
 			if (!isSameActor()) return;
 			await executeQueryCachePlan(queryClient, workspaceCreationCachePlan());
@@ -92,8 +107,7 @@
 			reset();
 		} catch (cause) {
 			if (isCurrentRequest()) {
-				error =
-					cause instanceof Error && cause.message ? cause.message : m.onboarding_create_failed();
+				error = toUserMessage(cause, m.onboarding_create_failed());
 			}
 		} finally {
 			if (isCurrentRequest()) pending = false;
@@ -114,44 +128,61 @@
 
 <Dialog.Root {open} onOpenChange={handleOpenChange}>
 	<Dialog.Content aria-busy={pending} showCloseButton={false} class="sm:max-w-md">
-		<form onsubmit={createWorkspace} class="space-y-4">
-			<Dialog.Header>
-				<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
-				<Dialog.Description>{m.onboarding_workspace_hint()}</Dialog.Description>
-			</Dialog.Header>
+		{#if full && allowed}
+			<!-- Nothing to fill in: the server would refuse it anyway. -->
+			<div class="space-y-4" data-testid="workspace-limit">
+				<Dialog.Header>
+					<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
+					<Dialog.Description>
+						{allowed.limit === 1
+							? m.workspaces_limit_one()
+							: m.workspaces_limit_many({ count: allowed.limit })}
+					</Dialog.Description>
+				</Dialog.Header>
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={close}>{m.common_close()}</Button>
+				</Dialog.Footer>
+			</div>
+		{:else}
+			<form onsubmit={createWorkspace} class="space-y-4">
+				<Dialog.Header>
+					<Dialog.Title>{m.common_create_workspace()}</Dialog.Title>
+					<Dialog.Description>{m.onboarding_workspace_why()}</Dialog.Description>
+				</Dialog.Header>
 
-			{#if error}
-				<InlineNotice tone="error" message={error} />
-			{/if}
+				{#if error}
+					<InlineNotice tone="error" message={error} />
+				{/if}
 
-			<FormField id="new-workspace-name" label={m.common_workspace_name()} required>
-				{#snippet children({ id, describedBy, invalid })}
-					<Input
-						{id}
-						aria-describedby={describedBy}
-						aria-invalid={invalid}
-						bind:value={workspaceName}
-						placeholder={m.onboarding_workspace_placeholder()}
-						disabled={pending}
-						autocomplete="off"
-						autofocus
-						required
-					/>
-				{/snippet}
-			</FormField>
+				<FormField id="new-workspace-name" label={m.common_workspace_name()} required>
+					{#snippet children({ id, describedBy, invalid })}
+						<Input
+							{id}
+							aria-describedby={describedBy}
+							aria-invalid={invalid}
+							bind:value={workspaceName}
+							placeholder={m.onboarding_workspace_placeholder()}
+							disabled={pending}
+							autocomplete="off"
+							autofocus
+							required
+						/>
+					{/snippet}
+				</FormField>
 
-			<Dialog.Footer>
-				<Button type="button" variant="outline" disabled={pending} onclick={close}>
-					{m.common_cancel()}
-				</Button>
-				<Button type="submit" class="gap-2" disabled={!canCreate}>
-					{#if pending}<ProtectedIcon
-							icon="loading"
-							class="size-4 animate-spin motion-reduce:animate-none"
-						/>{/if}
-					{m.common_create_workspace()}
-				</Button>
-			</Dialog.Footer>
-		</form>
+				<Dialog.Footer>
+					<Button type="button" variant="outline" disabled={pending} onclick={close}>
+						{m.common_cancel()}
+					</Button>
+					<Button type="submit" class="gap-2" disabled={!canCreate}>
+						{#if pending}<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>{/if}
+						{m.common_create_workspace()}
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
 	</Dialog.Content>
 </Dialog.Root>

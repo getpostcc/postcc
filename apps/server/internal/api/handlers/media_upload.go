@@ -750,6 +750,11 @@ func (h *MediaHandler) checkUploadQuotaExcludingMedia(ctx context.Context, works
 	return h.checkQuota(ctx, workspaceID, entitlements.LimitMediaBytesStored, stored, size)
 }
 
+// mediaQuotaError says why a file does not fit in what the plan includes.
+type mediaQuotaError string
+
+func (e mediaQuotaError) Error() string { return string(e) }
+
 func (h *MediaHandler) checkQuota(ctx context.Context, workspaceID string, limit entitlements.LimitKey, current, amount int64) error {
 	decision, err := h.quota.Check(ctx, entitlements.Request{
 		WorkspaceID: workspaceID,
@@ -761,10 +766,7 @@ func (h *MediaHandler) checkQuota(ctx context.Context, workspaceID string, limit
 		return errors.New("failed to check quota")
 	}
 	if !decision.Allowed {
-		if decision.Reason != "" {
-			return errors.New(decision.Reason)
-		}
-		return errors.New("quota exceeded")
+		return mediaQuotaError(decision.Reason)
 	}
 	return nil
 }

@@ -58,6 +58,23 @@ export function deliveryOutcomeSummary(renditions: DeliveryOutcomeInput[]) {
 	return counts;
 }
 
+/** Published, but the platform's address of the post is not stored yet: it can follow a moment later. */
+export function deliveryAwaitsLink(
+	renditions: Array<
+		DeliveryOutcomeInput & {
+			external_url?: string | null;
+			delivery?: { external_url?: string | null } | null;
+		}
+	>
+): boolean {
+	return renditions.some(
+		(rendition) =>
+			deliveryOutcomeBucket(rendition) === 'succeeded' &&
+			!rendition.external_url &&
+			!rendition.delivery?.external_url
+	);
+}
+
 /** Whether every account's result is known, so nothing is left to wait for. */
 export function deliveryIsSettled(renditions: DeliveryOutcomeInput[]): boolean {
 	return renditions.every((rendition) => deliveryOutcomeBucket(rendition) !== 'pending');

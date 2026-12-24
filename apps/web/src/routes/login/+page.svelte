@@ -299,6 +299,7 @@
 		: undefined}
 	logoHref="/"
 	sourceURL={authConfiguration?.source_url}
+	sourcePending={hostedEdition && !authConfiguration}
 >
 	{#if authConfiguration?.preview}
 		<InlineNotice tone="warning" message={m.preview_notice()} class="mb-4" />

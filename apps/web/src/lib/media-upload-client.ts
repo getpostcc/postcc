@@ -1,5 +1,6 @@
 import { applyAPIRequestHeaders } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
+import { overallProgress } from '#lib/upload-progress.ts';
 import type { VideoConstraint, VideoPreparationProgress } from '#lib/video/types.ts';
 import type { StockMediaProvenance } from '#lib/stock-media.ts';
 import { isSVGFile, rasterizeSVGToPNG } from '#lib/media/svg-rasterize.ts';
@@ -130,10 +131,12 @@ export async function uploadMediaFile({
 	stockProvenance,
 	prepareVideo = true,
 	videoConstraints = [],
-	onProgress,
+	onProgress: reportProgress,
 	signal
 }: UploadMediaFileOptions): Promise<MediaUploadResult> {
 	let uploadFile = file;
+	const isVideo = file.type.startsWith('video/') || looksLikeVideo(file.name);
+	const onProgress = reportProgress && overallProgress(isVideo, reportProgress);
 	if (isSVGFile(file)) {
 		try {
 			uploadFile = await rasterizeSVGToPNG(file);
@@ -141,7 +144,7 @@ export async function uploadMediaFile({
 			throw new Error(m.media_svg_conversion_failed());
 		}
 	}
-	if (prepareVideo && (file.type.startsWith('video/') || looksLikeVideo(file.name))) {
+	if (prepareVideo && isVideo) {
 		const { prepareVideoForUpload } = await import('#lib/video/prepare.ts');
 		const prepared = await prepareVideoForUpload(file, videoConstraints, onProgress, signal);
 		uploadFile = prepared.file;

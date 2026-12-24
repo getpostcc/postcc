@@ -22,6 +22,8 @@
 		showcase?: boolean;
 		/** Where the source code of the running version is offered. The ways in link to it. */
 		sourceURL?: string;
+		/** The server's answer that brings `sourceURL` is still on its way. */
+		sourcePending?: boolean;
 		class?: string;
 	}
 
@@ -36,6 +38,7 @@
 		loadingLabel = 'Loading',
 		showcase = false,
 		sourceURL,
+		sourcePending = false,
 		class: className
 	}: Props = $props();
 
@@ -186,6 +189,10 @@ card past the viewport on narrow phones. Keep the single track shrinkable. -->
 				{/if}
 			</Card>
 
+			{#if !sourceURL && sourcePending}
+				<!-- Holds the link's place: the card is centered, so the link would push it up. -->
+				<div class="-my-2 h-11" aria-hidden="true"></div>
+			{/if}
 			{#if sourceURL}
 				<a
 					href={sourceURL}

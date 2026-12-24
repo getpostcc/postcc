@@ -475,6 +475,7 @@ func (commands publicationApplication) updateTx(
 	if err != nil {
 		return PublicationResponse{}, err
 	}
+	hadSchedule := !publication.ScheduledAt.IsZero()
 	clearQueuedSchedule, rescheduleQueuedJob, err := applyPublicationScheduleUpdate(
 		publication,
 		prepared.input.ScheduledAt,
@@ -590,7 +591,8 @@ func (commands publicationApplication) updateTx(
 	eventType := lifecycle.EventDraftUpdated
 	eventMessage := "Publication draft updated"
 	switch {
-	case prepared.input.ClearSchedule:
+	// Publishing at once clears the schedule too; without one there is nothing to report.
+	case prepared.input.ClearSchedule && hadSchedule:
 		eventType = lifecycle.EventCancelled
 		eventMessage = "Publication schedule cancelled"
 	case prepared.input.ScheduledAt != nil:

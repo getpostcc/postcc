@@ -21262,6 +21262,20 @@ export interface components {
             subject_user_id?: string;
             workspace_id: string;
         };
+        WorkspaceAllowanceCount: {
+            /**
+             * Format: int64
+             * @description The limit in force. Zero when unlimited.
+             */
+            limit: number;
+            /** @description Whether the plan sets no limit on this */
+            unlimited: boolean;
+            /**
+             * Format: int64
+             * @description How many there are now
+             */
+            used: number;
+        };
         WorkspaceAllowanceItem: {
             /**
              * Format: int64
@@ -21321,6 +21335,8 @@ export interface components {
             subscription_required: boolean;
             /** @description The sign-up trial that is raising the free plan's limits now. Absent when none is running. */
             trial?: components["schemas"]["WorkspaceAllowanceTrial"];
+            /** @description Workspaces the plan includes for the organization, and how many it has */
+            workspaces: components["schemas"]["WorkspaceAllowanceCount"];
         };
         WorkspaceAllowanceTrial: {
             /**

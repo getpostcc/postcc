@@ -1082,7 +1082,7 @@ func (h *WorkspaceHandler) checkCreateWorkspaceEntitlementWithDB(ctx context.Con
 	if !decision.Allowed {
 		reason := decision.Reason
 		if reason == "" {
-			reason = "workspace limit exceeded"
+			reason = "Your plan does not include another workspace."
 		}
 		return huma.NewError(http.StatusPaymentRequired, reason)
 	}

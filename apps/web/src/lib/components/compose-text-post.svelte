@@ -58,9 +58,14 @@
 	import { auth } from '#lib/stores/auth.ts';
 	import { onSaveRecovery } from '#lib/save-recovery.ts';
 	import {
+		draftCreationsSettled,
+		draftWasStored,
 		readUnsavedDraft,
+		removeCreatedDraft,
 		removeUnsavedDraft,
-		writeUnsavedDraft
+		trackDraftCreation,
+		writeUnsavedDraft,
+		type UnsavedDraft
 	} from '#lib/composer/unsaved-draft-storage.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { page } from '$app/state';
@@ -88,7 +93,7 @@
 	import { lastChoicesKey, lastChoicesQuery } from '#lib/query/last-choices.ts';
 	import { createLastChoiceSeeder } from './compose/last-choices.ts';
 	import { queryAPI } from '#lib/query/api.ts';
-	import { deliveryIsSettled } from '#lib/delivery-outcome.ts';
+	import { deliveryAwaitsLink, deliveryIsSettled } from '#lib/delivery-outcome.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
@@ -2652,7 +2657,7 @@
 			);
 			if (resolveAfter) await capabilityResolver.resolveWithDefaults();
 			if (!initialToolDraft && !ui.pendingRepurposeHandoff && initialMediaIds.length === 0) {
-				await restoreUnsavedDraft(selectedWorkspaceId, '');
+				await restoreNewDraft(selectedWorkspaceId);
 			}
 		}
 	}
@@ -3504,6 +3509,8 @@
 		const startingPublicationId = options.saveAsCopy ? '' : publicationId;
 		const snapshot = getSaveSnapshot();
 		const actorId = get(auth).user?.id ?? '';
+		const segmentKeys = posts.map((post) => post.key);
+		const savedText = draftText();
 		if (!options.saveAsCopy) void backUpUnsavedDraft(actorId, workspaceId, startingPublicationId);
 		// The session-expired dialog owns this failure; the save resumes after sign-in.
 		if (get(auth).sessionExpired) return null;
@@ -3528,14 +3535,33 @@
 			const session = await sessionFor(workspaceId, startingPublicationId);
 			if (options.saveAsCopy) session.reset();
 			session.edit(publication);
-			const saved = await session.save();
+			const createdPublication = !startingPublicationId;
+			const saving = session.save();
+			if (!options.saveAsCopy) {
+				// Does not depend on the checks of the view below: the server has the post, so its backup
+				// must not wait for whoever opens the next new post, even when this page is gone by now.
+				const settled = saving.then((saved) =>
+					settleUnsavedDraft({
+						actor: actorId,
+						workspace: workspaceId,
+						startedAs: startingPublicationId,
+						saved,
+						savedText,
+						segmentKeys,
+						sameDraft:
+							generation === saveGeneration &&
+							selectedWorkspaceId === workspaceId &&
+							queryMutationSessionIsCurrent(mutationSession)
+					})
+				);
+				// The save itself reports a failure; the backup then stays where it is.
+				settled.catch(() => {});
+				if (createdPublication) trackDraftCreation(settled);
+			}
+			const saved = await saving;
 			const savedPublicationId = saved.id;
 
 			if (!saveMutationViewIsCurrent(mutationSession, generation, workspaceId)) return null;
-			const createdPublication = !startingPublicationId;
-			if (!options.saveAsCopy && getSaveSnapshot() === snapshot) {
-				void removeUnsavedDraft(actorId, workspaceId, startingPublicationId);
-			}
 			publicationId = savedPublicationId;
 			revision = saved.revision;
 			reviewState = saved.review_state ?? '';
@@ -3572,17 +3598,71 @@
 
 	// Unconfirmed text is kept on this device until the server saves it, so a
 	// lost session, a reload or a closed tab never loses typing.
-	async function backUpUnsavedDraft(actor: string, workspace: string, id: string) {
+	async function backUpUnsavedDraft(
+		actor: string,
+		workspace: string,
+		id: string,
+		savedRevision = revision
+	) {
 		await writeUnsavedDraft({
 			actor,
 			workspace,
 			publicationId: id,
-			revision: id ? revision : undefined,
+			revision: id ? savedRevision : undefined,
 			segments: posts.map((post) => ({
 				key: post.key,
 				content: post.content,
 				mediaIds: [...post.mediaIds]
 			}))
+		});
+	}
+
+	function draftText(): string {
+		return JSON.stringify(posts.map((post) => [post.key, post.content, post.mediaIds]));
+	}
+
+	/**
+	 * The server has the post: the backup under the name it was saved by goes. What was typed while
+	 * the save ran is not on the server yet and moves to the post's own name.
+	 */
+	async function settleUnsavedDraft(save: {
+		actor: string;
+		workspace: string;
+		startedAs: string;
+		saved: { id: string; revision: number };
+		savedText: string;
+		segmentKeys: string[];
+		sameDraft: boolean;
+	}) {
+		const typedSince = save.sameDraft && draftText() !== save.savedText && hasAnyContent(posts);
+		const segmentKeys = typedSince
+			? [...save.segmentKeys, ...posts.map((post) => post.key)]
+			: save.segmentKeys;
+		if (typedSince)
+			await backUpUnsavedDraft(save.actor, save.workspace, save.saved.id, save.saved.revision);
+		else if (save.startedAs) await removeUnsavedDraft(save.actor, save.workspace, save.startedAs);
+		if (!save.startedAs) await removeCreatedDraft(save.actor, save.workspace, segmentKeys);
+	}
+
+	/** True when the server already has this backup of a new post. Offline it cannot be known. */
+	async function newDraftWasStored(workspace: string, draft: UnsavedDraft): Promise<boolean> {
+		try {
+			const { data } = await client.GET('/publications', {
+				params: { query: { workspace_id: workspace, limit: 20 } }
+			});
+			return draftWasStored(draft, data ?? []);
+		} catch {
+			return false;
+		}
+	}
+
+	async function restoreNewDraft(workspace: string) {
+		const settled = draftCreationsSettled();
+		if (!settled) return restoreUnsavedDraft(workspace, '');
+		// The post before this one is still being saved. Its answer decides whether its backup is
+		// unsaved text; nobody waits for that before they can write.
+		void settled.then(() => {
+			if (!hasContent) return restoreUnsavedDraft(workspace, '');
 		});
 	}
 
@@ -3610,6 +3690,12 @@
 			await removeUnsavedDraft(actor, workspace, id);
 			return;
 		}
+		if (!id && (await newDraftWasStored(workspace, draft))) {
+			await removeUnsavedDraft(actor, workspace, id);
+			return;
+		}
+		if (composerDestroyed || publicationId !== id || selectedWorkspaceId !== workspace) return;
+		if (!id && hasContent) return;
 		posts = draft.segments.map((segment, index) => {
 			const existing = posts.find((post) => post.key === segment.key) ?? posts[index];
 			if (!existing)
@@ -4543,9 +4629,12 @@
 			return;
 		}
 		void effectiveRandomDelayMinutes;
+		void showScheduleDialog;
 		const check = () =>
 			untrack(() => {
-				if (!isSubmitting && !isSaving && !suggestingSlot) void advanceStaleSchedule();
+				// While the time is being picked it stays what was picked; the window says it has passed.
+				if (!isSubmitting && !isSaving && !suggestingSlot && !showScheduleDialog)
+					void advanceStaleSchedule();
 			});
 		const checkWhenVisible = () => {
 			if (document.visibilityState === 'visible') check();
@@ -4615,8 +4704,12 @@
 		...publicationDetailQueryOptions(queryAPI, selectedWorkspaceId, deliveryPublicationID, 'live'),
 		enabled: Boolean(deliveryFollowedSince && selectedWorkspaceId && deliveryPublicationID),
 		refetchInterval: (query) => {
-			if (query.state.data && deliveryIsSettled(query.state.data.renditions ?? [])) return false;
-			return Date.now() - deliveryFollowedSince < 60_000 ? 2_000 : 10_000;
+			const early = Date.now() - deliveryFollowedSince < 60_000;
+			const renditions = query.state.data?.renditions ?? [];
+			// Not every platform gives a link, so nobody waits long for one.
+			if (query.state.data && deliveryIsSettled(renditions))
+				return early && deliveryAwaitsLink(renditions) ? 2_000 : false;
+			return early ? 2_000 : 10_000;
 		}
 	}));
 	const deliveryOutcomes = $derived(
@@ -5965,7 +6058,7 @@
 					? m.compose_describe_video()
 					: m.simple_compose_text_placeholder()}
 				class="w-full border-0 bg-transparent py-2 text-base leading-7 text-foreground"
-				style="min-height: 120px;"
+				style="min-height: 156px;"
 				disabled={isSubmitting || ai.buildingPost || locked}
 			/>
 		{/key}
@@ -6104,7 +6197,11 @@
 />
 
 <div
-	class="flex min-h-0 flex-1 flex-col overflow-hidden"
+	class={[
+		'flex flex-1 flex-col',
+		// Clipping would keep the simple page's publish bar from sticking to the foot of a phone.
+		simpleActive ? 'md:min-h-0 md:overflow-hidden' : 'min-h-0 overflow-hidden'
+	]}
 	data-testid="text-thread-composer-content"
 	bind:this={composerContentElement}
 >

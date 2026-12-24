@@ -35,7 +35,7 @@ func TestWorkspaceAllowanceReportsTheFreePlanWithGrantsAndUsage(t *testing.T) {
 	srv.handler.entitlement = entitlements.NewSubscriptionService(srv.db, entitlements.NewCloudBootstrapService()).
 		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{
 			entitlements.LimitPublicationsMonthly: 10, entitlements.LimitSocialAccounts: 1, entitlements.LimitTeamMembers: 1,
-			entitlements.LimitAIActionsMonthly: 20, entitlements.LimitPublishedVideoDays: 30,
+			entitlements.LimitWorkspaces: 1, entitlements.LimitAIActionsMonthly: 20, entitlements.LimitPublishedVideoDays: 30,
 		}})
 	ctx := t.Context()
 	now := time.Now().UTC()
@@ -66,6 +66,7 @@ func TestWorkspaceAllowanceReportsTheFreePlanWithGrantsAndUsage(t *testing.T) {
 	body, items := readWorkspaceAllowance(t, srv)
 
 	require.Equal(t, "free", body.PlanID)
+	require.Equal(t, WorkspaceAllowanceCount{Limit: 1, Used: 1}, body.Workspaces)
 	require.False(t, body.SubscriptionRequired)
 	require.Equal(t, usage.MonthStart(now), body.PeriodStart.UTC())
 	require.Equal(t, usage.MonthStart(now).AddDate(0, 1, 0), body.RenewsAt.UTC())

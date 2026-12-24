@@ -1221,7 +1221,7 @@ func (s *Service) admitSeat(ctx context.Context, db bun.IDB, workspaceID, email 
 		return err
 	}
 	if !seatAllowed(decision, currentSeats) {
-		return lifecycleError(ErrorPayment, seatDecisionReason(decision, currentSeats))
+		return lifecycleError(ErrorPayment, decisionReason(decision))
 	}
 	return nil
 }
@@ -1244,17 +1244,7 @@ func decisionReason(decision entitlements.Decision) string {
 	if strings.TrimSpace(decision.Reason) != "" {
 		return decision.Reason
 	}
-	return "team member limit exceeded"
-}
-
-func seatDecisionReason(decision entitlements.Decision, current int64) string {
-	if strings.TrimSpace(decision.Reason) != "" {
-		return decision.Reason
-	}
-	if !decision.Unlimited && decision.Limit >= 0 {
-		return fmt.Sprintf("team_members limit exceeded: current %d + requested 1 > limit %d", current, decision.Limit)
-	}
-	return "team member limit exceeded"
+	return entitlements.LimitReason(entitlements.LimitTeamMembers, decision.Limit)
 }
 
 func insertAudit(ctx context.Context, db bun.IDB, event models.WorkspaceAccessAuditEvent) error {

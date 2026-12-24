@@ -1387,7 +1387,7 @@ test.describe("simple publish page", () => {
     expect(calls).toEqual(["create", "publish"]);
   });
 
-  test("confetti waits until a first account has the post, and none means none", async ({
+  test("confetti waits until every account has the post, and one failure means none", async ({
     page,
     request,
   }) => {
@@ -1440,7 +1440,9 @@ test.describe("simple publish page", () => {
     await primary.click();
     await expect(results).toContainText("Sending now.");
     for (const id of accounts) result(id, "failed");
-    await expect(results).toContainText("3 failed");
+    await expect(results).toContainText(
+      /Not published: @studio-\w+ \(Bluesky\), .+ next step are below\./,
+    );
     expect(await confetti()).toBe(0);
 
     await another.click();
@@ -1450,12 +1452,28 @@ test.describe("simple publish page", () => {
     result(accounts[0], "failed");
     await expect(results).toContainText("1 failed");
     expect(await confetti()).toBe(0);
-    result(accounts[1], "published");
+    for (const id of accounts.slice(1)) result(id, "published");
+    await expect(results).toContainText(
+      `Not published: @studio-${accounts[0].slice(0, 6)} (Bluesky).`,
+    );
+    expect(await confetti()).toBe(0);
+
+    await another.click();
+    await write("Everybody takes this one.");
+    await primary.click();
+    // It goes out now, so nothing calls it scheduled.
+    await expect(results.getByRole("article").first()).toContainText("Publishing");
+    result(accounts[0], "published");
     await expect(results).toContainText("1 succeeded");
+    expect(await confetti()).toBe(0);
+    for (const id of accounts.slice(1)) result(id, "published");
+    await expect(results).toContainText("Everything is out.");
     await expect.poll(confetti).toBe(1);
-    // It marks the post, not each account.
-    result(accounts[2], "published");
-    await expect(results).toContainText("2 succeeded");
+    // The platform's address of the post can be stored a moment later.
+    execute(
+      `UPDATE renditions SET external_url='https://bsky.app/profile/studio/post/1' WHERE publication_id='${sent}' AND social_account_id='${accounts[0]}';`,
+    );
+    await expect(results.getByRole("link", { name: "View on Bluesky" })).toBeVisible();
     expect(await confetti()).toBe(1);
 
     // A post that is planned for later is not out yet.
@@ -1559,12 +1577,122 @@ test.describe("simple publish page", () => {
   });
 });
 
+test.describe("choosing a time in Chinese", () => {
+  test.use({ serviceWorkers: "block", locale: "zh-CN", viewport: { width: 390, height: 844 } });
+
+  test("starts from the next free slot, which leaves with the window", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `slot-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Slots");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','slot-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    const chip = page.locator(`#simple-composer-account-${account}`);
+    if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+    await page.locator("#post-textarea-0").fill("改天再发");
+    await page.getByRole("radio").nth(1).click();
+    const primary = page.getByTestId("simple-composer-primary");
+    await expect(primary).toBeEnabled();
+    const before = await primary.textContent();
+    await primary.click();
+    const dialog = page.getByTestId("schedule-dialog-shell");
+    const time = dialog.locator("#composer-schedule-time");
+    await expect(time).toHaveValue(/^\d\d:\d\d$/);
+    await expect(dialog).toContainText(/20\d\d年1?\d月/);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(primary).toHaveText(before!);
+
+    // A time that has passed stays as it was picked, with the reason beside it.
+    await primary.click();
+    await expect(time).toHaveValue(/^\d\d:\d\d$/);
+    await dialog.locator("[data-bits-day][data-today]").click();
+    await time.fill("00:00");
+    await expect(dialog.getByRole("alert")).toHaveText("请选择未来日期和时间。");
+    await expect(time).toHaveValue("00:00");
+  });
+});
+
 test.describe("simple publish page on a phone", () => {
   test.use({
     serviceWorkers: "block",
     viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
+  });
+
+  test("the keyboard leaves the text in view, and the buttons come back with nothing moved", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-keyboard-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Simple keyboard");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','keyboard-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    // An iPhone's keyboard covers the page: the visible part shrinks, the page does not.
+    await page.addInitScript(() => {
+      const viewport = Object.assign(new EventTarget(), { width: 390, height: 844, offsetTop: 0 });
+      Object.defineProperty(window, "visualViewport", { value: viewport });
+      Object.assign(window, {
+        showKeyboard(width: number, height: number) {
+          Object.assign(viewport, { width, height });
+          viewport.dispatchEvent(new Event("resize"));
+        },
+      });
+    });
+    const keyboard = (width: number, height: number) =>
+      page.evaluate(
+        ([w, h]) =>
+          (window as unknown as { showKeyboard(w: number, h: number): void }).showKeyboard(w, h),
+        [width, height],
+      );
+    await page.goto("/");
+    const text = page.getByRole("textbox", { name: "Post text", exact: true });
+    const actions = page.getByTestId("simple-composer-actions");
+    const navigation = page.locator("[data-slot='mobile-bottom-nav']");
+    await expect(actions).toBeVisible();
+    const foot = async () => {
+      const bar = (await actions.boundingBox())!;
+      return Math.abs(bar.y + bar.height - (await navigation.boundingBox())!.y);
+    };
+    expect(await foot()).toBeLessThan(2);
+    await page.evaluate(() => window.scrollTo(0, 60));
+    expect(await foot()).toBeLessThan(2);
+
+    await text.tap();
+    await keyboard(390, 500);
+    await expect(actions).toBeHidden();
+    await expect(navigation).toBeHidden();
+    const lines = () =>
+      text.evaluate((field) => {
+        const { top, bottom } = field.getBoundingClientRect();
+        const line = parseFloat(getComputedStyle(field).lineHeight);
+        return (Math.min(bottom, 500) - Math.max(top, 0)) / line;
+      });
+    expect(await lines()).toBeGreaterThanOrEqual(5);
+
+    const writing = (await text.boundingBox())!.y;
+    await text.blur();
+    await keyboard(390, 844);
+    await expect(actions).toBeVisible();
+    expect(await foot()).toBeLessThan(2);
+    expect(Math.abs((await text.boundingBox())!.y - writing)).toBeLessThan(2);
+
+    // Its height does not depend on what it says.
+    const height = (await actions.boundingBox())!.height;
+    await text.fill("Ready to go");
+    await expect(page.getByTestId("simple-composer-status")).toContainText("Ready to post.");
+    expect((await actions.boundingBox())!.height).toBe(height);
   });
 
   test("one press opens the phone's files, and the page never speaks of dragging", async ({

@@ -88,7 +88,7 @@ func TestSubscriptionServiceRejectsExceededActiveSubscriptionLimit(t *testing.T)
 
 	require.NoError(t, err)
 	require.False(t, decision.Allowed)
-	require.Contains(t, decision.Reason, "social_accounts")
+	require.Contains(t, decision.Reason, "3 connected accounts")
 }
 
 func freePlanForTest() PlanSnapshot {

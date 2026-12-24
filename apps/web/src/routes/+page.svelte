@@ -37,7 +37,7 @@
 	<title>{appBranding.profile.display_name}</title>
 </svelte:head>
 
-<div class="flex flex-1 flex-col overflow-hidden">
+<div class="flex flex-1 flex-col md:overflow-hidden">
 	{#if openComposer && workspaceCtx.currentWorkspace?.can_edit}
 		{#await loadComposer()}
 			<ComposerFrame />

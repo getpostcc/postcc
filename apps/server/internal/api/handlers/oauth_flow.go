@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"log/slog"
@@ -608,13 +609,12 @@ func (h *OAuthHandler) normalizedAccountConnectionResponse(workspaceID string, a
 
 func accountConnectionErrorMessage(err error) string {
 	msg := strings.TrimSpace(err.Error())
+	var limit account_saver.SocialAccountLimitError
 	switch {
 	case strings.EqualFold(msg, "active subscription required"):
 		return "Active subscription required to connect social accounts. Choose a plan in Billing, then try connecting again."
-	case strings.Contains(msg, "social_accounts limit exceeded"), strings.Contains(msg, "social account limit exceeded"):
+	case errors.As(err, &limit):
 		return "Social account limit reached for this workspace. Upgrade your plan or disconnect an account, then try again."
-	case msg != "":
-		return "Failed to save account"
 	default:
 		return "Failed to save account"
 	}

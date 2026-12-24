@@ -150,6 +150,7 @@ test.describe("auth onboarding", () => {
           waitlist_enabled: true,
           password_reset_enabled: true,
           legal_acceptance_required: true,
+          source_url: "https://example.com/source",
         },
       });
     });
@@ -160,6 +161,7 @@ test.describe("auth onboarding", () => {
     const before = await button.boundingBox();
     release();
     await expect(page.getByRole("link", { name: "Join the waitlist" })).toBeVisible();
+    await expect(page.getByTestId("source-code-link")).toBeVisible();
     expect(await button.boundingBox()).toEqual(before);
   });
 

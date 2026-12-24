@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { trackOnScreenKeyboard } from './on-screen-keyboard';
+import { keyboardScroll, trackOnScreenKeyboard } from './on-screen-keyboard';
 
 class FakeViewport extends EventTarget {
 	constructor(
@@ -75,4 +75,39 @@ it('measures again after the screen rotates', async () => {
 	expect(keyboardOpen()).toBe(false);
 	viewport.resize(844, 200);
 	expect(keyboardOpen()).toBe(true);
+});
+
+it('stays open when the phone is turned while somebody types', async () => {
+	const viewport = new FakeViewport(390, 844);
+	stop = trackOnScreenKeyboard(viewport, document);
+	const text = field('<textarea></textarea>');
+	text.focus();
+	await Promise.resolve();
+	viewport.resize(390, 500);
+	viewport.resize(844, 200);
+	expect(keyboardOpen()).toBe(true);
+	// The keyboard goes while the field keeps its focus.
+	viewport.resize(844, 390);
+	expect(keyboardOpen()).toBe(false);
+	viewport.resize(844, 200);
+	expect(keyboardOpen()).toBe(true);
+	text.blur();
+	await Promise.resolve();
+	expect(keyboardOpen()).toBe(false);
+});
+
+it('brings a few lines of the field above the keyboard, and the caret always', () => {
+	const visible = { top: 0, bottom: 500 };
+	// Only the first line of an empty field peeks out: five lines come into view.
+	expect(keyboardScroll({ top: 470, bottom: 650 }, null, visible, 24)).toBe(470 + 120 - 488);
+	// Everything is in view already.
+	expect(keyboardScroll({ top: 200, bottom: 380 }, null, visible, 24)).toBe(0);
+	// The caret is far down a long text: its line decides.
+	expect(keyboardScroll({ top: 100, bottom: 900 }, { top: 700, bottom: 724 }, visible, 24)).toBe(
+		724 - 488
+	);
+	// The caret's line is above what can be seen.
+	expect(keyboardScroll({ top: -400, bottom: 300 }, { top: -124, bottom: -100 }, visible, 24)).toBe(
+		-100 - 120 - 12
+	);
 });

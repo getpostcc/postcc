@@ -55,6 +55,13 @@ const imperativeReadAllowlist = [
     reason: "user-triggered schedule-slot lookup consumed immediately by the composer",
   },
   {
+    file: "apps/web/src/lib/components/compose-text-post.svelte",
+    endpoint: "/publications",
+    count: 1,
+    reason:
+      "one fresh look, before a kept text is offered again, whether the server already stored it",
+  },
+  {
     file: "apps/web/src/lib/media-upload-client.ts",
     endpoint: "/media/metadata",
     count: 1,

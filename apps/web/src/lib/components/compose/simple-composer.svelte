@@ -534,14 +534,12 @@
 	</Button>
 {/snippet}
 
-<!-- The phone page scrolls as a whole, so the form gets its own height there to keep the publish bar in view. -->
-<div
-	class="flex min-h-0 flex-1 flex-col max-md:h-[calc(100dvh-3rem-env(safe-area-inset-top)-var(--mobile-bottom-nav-clearance,0px))] max-md:flex-none"
-	data-testid="simple-composer"
->
+<!-- On a phone the whole page scrolls and the publish bar sticks to its foot. A form that scrolled by
+	itself would sit wrong under an iPhone's keyboard, which covers the page instead of shrinking it. -->
+<div class="flex flex-1 flex-col md:min-h-0" data-testid="simple-composer">
 	<!-- One sheet for the form on a tinted page, with the preview beside it. -->
 	<div
-		class={['min-h-0 flex-1 overflow-y-auto', !delivered && 'bg-muted/40']}
+		class={['flex-1 md:min-h-0 md:overflow-y-auto', !delivered && 'bg-muted/40']}
 		data-testid="simple-composer-scroll"
 	>
 		{@render feedback()}
@@ -1199,8 +1197,13 @@
 	</div>
 
 	<div
-		class={['shrink-0 border-t bg-background px-4 py-2 md:px-8 md:py-3', delivered && 'hidden']}
+		class={[
+			'shrink-0 border-t bg-background px-4 py-2 max-md:sticky max-md:bottom-[var(--mobile-bottom-nav-clearance,0px)] max-md:z-20 md:px-8 md:py-3',
+			delivered && 'hidden'
+		]}
 		data-testid="simple-composer-actions"
+		data-publish-bar={delivered ? undefined : ''}
+		data-keyboard-collapse
 	>
 		<div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
 			{#if draft}
@@ -1212,7 +1215,7 @@
 					{@render notices()}
 				</div>
 				<div
-					class="flex min-w-0 flex-1 basis-full flex-wrap items-center gap-x-3 md:basis-0"
+					class="flex min-w-0 flex-1 basis-0 flex-wrap items-center gap-x-3 max-md:min-h-11"
 					role="status"
 					data-testid="simple-composer-status"
 				>
@@ -1232,8 +1235,15 @@
 					{/if}
 				</div>
 				{@render saveIndicator()}
+				<!-- On a phone the buttons keep a row of their own, whatever the line above says. -->
+				<div class="h-0 basis-full md:hidden"></div>
 				{#if preview}
-					<Button type="button" variant="ghost" class="min-h-11 lg:hidden" onclick={onPreview}>
+					<Button
+						type="button"
+						variant="ghost"
+						class="min-h-11 max-md:px-2 lg:hidden"
+						onclick={onPreview}
+					>
 						<ThemeIcon role="eye" class="size-4" />
 						{m.compose_preview()}
 					</Button>
@@ -1261,16 +1271,22 @@
 				<Button
 					type="button"
 					intent="focal"
-					class="min-h-11 min-w-36 max-md:flex-auto"
+					class="relative min-h-11 min-w-36 max-md:min-w-32 max-md:flex-1"
 					disabled={busy || blocked}
 					title={blockedReason || undefined}
 					onclick={runPrimary}
 					data-testid="simple-composer-primary"
 				>
+					<!-- The circle takes the label's place: beside it, it would push a button to the next row. -->
 					{#if busy}
-						<ProtectedIcon icon="loading" class="size-4 animate-spin motion-reduce:animate-none" />
+						<span class="absolute inset-0 grid place-items-center">
+							<ProtectedIcon
+								icon="loading"
+								class="size-4 animate-spin motion-reduce:animate-none"
+							/>
+						</span>
 					{/if}
-					{primaryLabel}
+					<span class={busy ? 'opacity-0' : ''}>{primaryLabel}</span>
 				</Button>
 			{:else}
 				<div class="min-w-0 flex-1 text-sm text-muted-foreground">{@render notices()}</div>

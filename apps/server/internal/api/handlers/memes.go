@@ -1635,8 +1635,8 @@ func memeImportError(err error) error {
 	if errors.As(err, &statusErr) {
 		return err
 	}
-	message := strings.ToLower(err.Error())
-	if strings.Contains(message, "quota exceeded") || strings.Contains(message, "limit exceeded") {
+	var quota mediaQuotaError
+	if errors.As(err, &quota) {
 		return huma.Error403Forbidden("workspace media storage limit reached")
 	}
 	return huma.Error500InternalServerError("failed to save generated meme")

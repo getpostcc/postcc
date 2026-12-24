@@ -546,6 +546,33 @@ test.describe("home", () => {
     ).toBeVisible();
   });
 
+  test("a plan without room for another workspace says so instead of offering the form", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `workspace-limit-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Only one");
+    await page.route(`**/api/v1/workspaces/${workspace.id}/allowance`, async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          workspaces: { unlimited: false, limit: 1, used: 1 },
+        },
+      });
+    });
+    await authenticatePage(page, auth.token);
+    await page.goto("/publications");
+    await page.getByRole("button", { name: /Switch workspace/ }).click();
+    await page.getByRole("menuitem", { name: "Create workspace" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Your plan includes 1 workspace.");
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
   test("the free plan's page lists every limit with what is used", async ({ page, request }) => {
     const auth = await registerUser(request, `plan-page-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, auth.token, "Plan page workspace");

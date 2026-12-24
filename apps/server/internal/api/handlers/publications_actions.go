@@ -197,7 +197,7 @@ func (h *PublicationHandler) checkScheduledPublicationQuotaAmount(ctx context.Co
 func scheduledPublicationQuotaError(decision entitlements.Decision) error {
 	reason := strings.TrimSpace(decision.Reason)
 	if reason == "" {
-		reason = "scheduled publication limit exceeded"
+		reason = "This month's posts are used up."
 	}
 	return huma.NewError(http.StatusPaymentRequired, reason)
 }
