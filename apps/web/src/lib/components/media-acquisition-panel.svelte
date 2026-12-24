@@ -1,5 +1,6 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
+	import { uploadStageLabel } from '#lib/upload-stage-label.ts';
 	import { untrack } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
@@ -478,22 +479,9 @@
 	}
 
 	function uploadStage(item: Pick<QueueItem, 'file' | 'stage'>): string {
-		switch (item.stage) {
-			case 'ready':
-				return m.media_upload_ready();
-			case 'inspecting':
-				return m.video_upload_inspecting();
-			case 'remuxing':
-				return m.video_upload_remuxing();
-			case 'compressing':
-				return m.video_upload_compressing();
-			case 'uploading':
-				return isVideoFile(item.file) ? m.video_upload_uploading() : m.common_uploading();
-			// Everything is sent. What takes the next seconds is the server looking at the video.
-			case 'finalizing':
-			case 'processing':
-				return isVideoFile(item.file) ? m.video_upload_inspecting() : m.video_upload_finalizing();
-		}
+		return item.stage === 'ready'
+			? m.media_upload_ready()
+			: uploadStageLabel(item.stage, isVideoFile(item.file));
 	}
 
 	function revokePreview(url: string): void {

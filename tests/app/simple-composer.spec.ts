@@ -609,6 +609,33 @@ test.describe("simple publish page", () => {
     await expect(marked).toHaveText(["YouTube", "TikTok"]);
   });
 
+  test("a video that is sent says it is being checked, and its name is there once", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-checking-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Checking a video");
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    // The server takes its time after the last byte.
+    let answer = () => {};
+    const checked = new Promise<void>((resolve) => (answer = resolve));
+    await page.route(/\/media\/upload-session\/[^/]+\/complete/, async (route) => {
+      await checked;
+      await route.continue();
+    });
+    await page.goto("/");
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByTestId("simple-composer-add-media").click();
+    await (await chooser).setFiles("tests/app/fixtures/product-screenshots/study-sos-demo.mp4");
+    const upload = page.getByTestId("composer-paste-upload");
+    await expect(upload.getByText("Checking video", { exact: true })).toBeVisible();
+    await expect(upload.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "85");
+    await expect(upload.getByText("study-sos-demo.mp4")).toHaveCount(1);
+    await expect(upload).not.toContainText(/Upload|%/);
+    answer();
+    await expect(upload).toHaveCount(0, { timeout: 20_000 });
+  });
+
   test("a workspace without accounts drafts a post and previews it before connecting", async ({
     page,
     request,
@@ -1780,11 +1807,14 @@ test.describe("simple publish page on a phone", () => {
 
     const primary = page.getByTestId("simple-composer-primary");
     const bar = page.getByTestId("simple-composer-actions");
+    const status = page.getByTestId("simple-composer-status");
     const clipped: string[] = [];
+    const squeezed: string[] = [];
     const look = async (what: string) => {
       const heights: number[] = [];
-      for (const width of [375, 390, 414]) {
-        await page.setViewportSize({ width, height: 800 });
+      // Three phones; then what a sidebar leaves of a phone on its side, a tablet and half a window.
+      for (const width of [375, 390, 414, 768, 844, 932, 1100]) {
+        await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
         const seen = await primary.evaluate((button) => {
           const frame = button.getBoundingClientRect();
           const range = document.createRange();
@@ -1802,7 +1832,11 @@ test.describe("simple publish page on a phone", () => {
           };
         });
         if (!seen.label || !seen.whole) clipped.push(`${what} ${width}: ${seen.label}`);
-        heights.push((await bar.boundingBox())!.height);
+        const height = (await bar.boundingBox())!.height;
+        heights.push(height);
+        const line = (await status.boundingBox())!;
+        if (width >= 768 && (height > 120 || line.width < 200 || line.height > 60))
+          squeezed.push(`${what} ${width}: ${height} high, text ${line.width}x${line.height}`);
       }
       return heights.join();
     };
@@ -1845,7 +1879,20 @@ test.describe("simple publish page on a phone", () => {
       await expect(primary).toBeVisible();
       expect((await bar.boundingBox())!.height).toBeLessThan(125);
     }
+    // Something to correct brings a longer line and a link: still two rows in all.
+    await page.unroute("**/api/v1/capabilities/resolve");
+    for (const language of ["en", "fr", "ru"]) {
+      await page
+        .context()
+        .addCookies([
+          { name: "PARAGLIDE_LOCALE", value: language, url: test.info().project.use.baseURL! },
+        ]);
+      await page.reload();
+      await expect(page.getByTestId("simple-composer-issues")).toBeVisible();
+      await look(`${language} to correct`);
+    }
     expect(clipped).toEqual([]);
+    expect(squeezed).toEqual([]);
   });
 
   for (const how of ["a recommended time", "a time of their own"]) {

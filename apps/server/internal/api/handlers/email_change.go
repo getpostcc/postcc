@@ -30,6 +30,7 @@ type EmailChangeHandler struct {
 	authenticator middleware.Authenticator
 	limiter       *ratelimit.Limiter
 	publicURL     string
+	supportEmail  string
 }
 
 func NewEmailChangeHandler(
@@ -38,6 +39,7 @@ func NewEmailChangeHandler(
 	sender passwordmail.IdentitySender,
 	authenticator middleware.Authenticator,
 	publicURL string,
+	supportEmail string,
 ) *EmailChangeHandler {
 	return &EmailChangeHandler{
 		service:       service,
@@ -46,6 +48,7 @@ func NewEmailChangeHandler(
 		authenticator: authenticator,
 		limiter:       ratelimit.New(),
 		publicURL:     strings.TrimRight(strings.TrimSpace(publicURL), "/"),
+		supportEmail:  strings.TrimSpace(supportEmail),
 	}
 }
 
@@ -291,7 +294,11 @@ func (h *EmailChangeHandler) notifyOldAddress(ctx context.Context, oldEmail, new
 	body := "A request was made to change your " + productbrand.Name + " sign-in email to " + newEmail + ". Your current address remains active until the new address is confirmed."
 	if state == "completed" {
 		title = "Your " + productbrand.Name + " sign-in email changed"
-		body = "Your " + productbrand.Name + " sign-in email was changed to " + newEmail + ". If you did not make this change, contact your server administrator now."
+		contact := h.supportEmail
+		if contact == "" {
+			contact = "your server administrator"
+		}
+		body = "Your " + productbrand.Name + " sign-in email was changed to " + newEmail + ". If you did not make this change, contact " + contact + " now."
 	}
 	if err := h.sender.SendIdentityEmail(ctx, passwordmail.IdentityMessage{
 		Recipient:      oldEmail,

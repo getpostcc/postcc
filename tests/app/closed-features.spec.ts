@@ -54,7 +54,7 @@ for (const on of [true, false]) {
     await expect(sidebarLink(client, "Review")).toHaveCount(on ? 1 : 0);
 
     await client.goto("/review");
-    const closed = client.getByText("Client review is not enabled on this server.");
+    const closed = client.getByText("Client review is not available.");
     if (on) {
       await expect.poll(() => reviewRequests.length).toBeGreaterThan(0);
       await expect(closed).toHaveCount(0);

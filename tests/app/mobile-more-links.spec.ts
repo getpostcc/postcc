@@ -19,6 +19,8 @@ test("releasing the press that opens More keeps its main list, which leads to Li
   page,
   request,
 }) => {
+  // A height at which a row, not a group's name, lies under the press.
+  await page.setViewportSize({ width: 390, height: 700 });
   const more = await openPosts(page, request);
   const box = (await more.boundingBox())!;
   const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -61,6 +63,39 @@ test.describe("touch", () => {
     await profile.tap();
     await expect(menu.getByRole("menuitem", { name: "Back", exact: true })).toBeVisible();
   });
+});
+
+test("All features adds pages to More and leaves the phone bar and the start page", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `mobile-all-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Phone studio");
+  await authenticatePage(page, token, { interfaceMode: "simple" });
+  // The hosted service starts on Home; this server would open the publish page.
+  await page.addInitScript(() => localStorage.setItem("openpost-landing", "posts"));
+  await page.goto(`/publications?workspace=${workspace.id}`);
+  const bar = page.getByRole("navigation", { name: "Primary navigation" });
+  const tabs = ["Home", "Posts", "New", "Media", "More"];
+  await expect(bar.getByRole("listitem")).toHaveText(tabs);
+
+  await bar.getByRole("button", { name: "More", exact: true }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Automations", exact: true })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "All features", exact: true }).click();
+  await expect(menu.getByRole("menuitem", { name: "Automations", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Inbox", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Media", exact: true })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(bar.getByRole("listitem")).toHaveText(tabs);
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/home/);
+  await expect(bar.getByRole("listitem")).toHaveText(tabs);
+  await expect(bar.getByRole("link", { name: "Home", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test("the short navigation keeps Media on the phone bar and Help under More", async ({

@@ -66,6 +66,10 @@
 		const data = feedbackConfigQuery.data;
 		return data ? { ...data, diagnostic_categories: data.diagnostic_categories ?? [] } : null;
 	});
+	// The hosted service takes feedback by email until it has a form of its own.
+	const supportEmail = $derived(
+		config?.support_url?.startsWith('mailto:') ? config.support_url.slice('mailto:'.length) : ''
+	);
 	const loading = $derived(feedbackConfigQuery.isPending || feedbackConfigQuery.isFetching);
 	const visibleError = $derived(error || (readQueryErrorMessage(feedbackConfigQuery.error) ?? ''));
 	const dialogOpen = $derived(ui.isFeedbackOpen && step === 'writing');
@@ -280,18 +284,25 @@
 				{/snippet}
 			</InlineNotice>
 		{:else if !config.enabled}
-			<div class="space-y-4 py-2">
-				<InlineNotice tone="info">
-					<p class="font-medium">{m.feedback_disabled_title()}</p>
-					<p class="mt-1 text-muted-foreground">{m.feedback_disabled_body()}</p>
-				</InlineNotice>
-				{#if config.support_url}
-					<Button href={config.support_url} target="_blank" rel="noreferrer">
-						{m.feedback_open_support()}
-						<ThemeIcon role="external-link" class="ms-2 size-4" />
-					</Button>
-				{/if}
-			</div>
+			{#if supportEmail}
+				<div class="space-y-4 py-2" data-testid="feedback-by-email">
+					<p class="text-sm">{m.feedback_by_email_body({ email: supportEmail })}</p>
+					<Button href="mailto:{supportEmail}">{m.feedback_by_email_action()}</Button>
+				</div>
+			{:else}
+				<div class="space-y-4 py-2">
+					<InlineNotice tone="info">
+						<p class="font-medium">{m.feedback_disabled_title()}</p>
+						<p class="mt-1 text-muted-foreground">{m.feedback_disabled_body()}</p>
+					</InlineNotice>
+					{#if config.support_url}
+						<Button href={config.support_url} target="_blank" rel="noreferrer">
+							{m.feedback_open_support()}
+							<ThemeIcon role="external-link" class="ms-2 size-4" />
+						</Button>
+					{/if}
+				</div>
+			{/if}
 		{:else if success}
 			<div class="space-y-5 py-4 text-center">
 				<ProtectedIcon icon="success" class="mx-auto size-10 text-emerald-600" />

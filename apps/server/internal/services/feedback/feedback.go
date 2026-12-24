@@ -11,6 +11,7 @@ import (
 	_ "image/jpeg" // Register the JPEG decoder used by screenshot validation.
 	_ "image/png"  // Register the PNG decoder used by screenshot validation.
 	"net"
+	"net/mail"
 	"net/url"
 	"regexp"
 	"slices"
@@ -453,8 +454,16 @@ func safeTimestamp(value string) string {
 	return parsed.UTC().Format(time.RFC3339)
 }
 
+// safeSupportURL accepts a page or an email address to write to.
 func safeSupportURL(value string) string {
 	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err == nil && parsed.Scheme == "mailto" {
+		address, addressErr := mail.ParseAddress(parsed.Opaque)
+		if addressErr != nil || address.Address != parsed.Opaque {
+			return ""
+		}
+		return "mailto:" + address.Address
+	}
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
 		return ""
 	}

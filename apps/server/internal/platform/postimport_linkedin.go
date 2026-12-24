@@ -14,12 +14,12 @@ func (l *LinkedInAdapter) NativePostSupport() NativePostSupport { return nativeP
 func (l *LinkedInAdapter) ResolveAccountNativePostSupport(input NativePostAccountContext) NativePostSupport {
 	if strings.HasPrefix(input.AccountID, "urn:li:organization:") {
 		if !l.enableOrganizations {
-			return NativePostSupport{UnavailableReason: "LinkedIn Page imports are disabled on this instance."}
+			return NativePostSupport{UnavailableReason: "Importing posts from a LinkedIn Page is not available."}
 		}
 		return nativePostSupport("r_organization_social")
 	}
 	if !l.enableMemberReads {
-		return NativePostSupport{UnavailableReason: "LinkedIn member imports require restricted read access approved by LinkedIn and enabled by your administrator."}
+		return NativePostSupport{UnavailableReason: "Importing posts from a personal LinkedIn profile is not available."}
 	}
 	return nativePostSupport("r_member_social")
 }

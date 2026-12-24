@@ -58,7 +58,7 @@
 				? m.accounts_provider_lemmy()
 				: m.accounts_provider_piefed()
 	);
-	const serverLabel = $derived(m.common_instance_url());
+	const serverLabel = $derived(m.accounts_mastodon_server_address());
 </script>
 
 <Dialog.Root bind:open>

@@ -120,7 +120,7 @@ func (s *Service) support(account models.SocialAccount) platform.NativePostSuppo
 	if !ok {
 		support := platform.NativePostSupportFor(account.Platform)
 		if support.Supported {
-			return platform.NativePostSupport{UnavailableReason: "Post imports are not configured for this provider on this instance."}
+			return platform.NativePostSupport{UnavailableReason: "Importing posts from this platform is not available."}
 		}
 		return support
 	}
@@ -503,7 +503,7 @@ func (s *Service) prepareSync(ctx context.Context, workspaceID, accountID string
 	}
 	if s.tokens == nil {
 		return nil, s.recordOutcome(ctx, state, platform.NativePostFailed,
-			"token_source_missing", "Post imports are not configured on this instance.", now.Add(failureBackoff), now)
+			"token_source_missing", "Importing posts from this platform is not available.", now.Add(failureBackoff), now)
 	}
 	accessToken, err := s.tokens.GetValidAccessToken(ctx, account.ID)
 	if err != nil || strings.TrimSpace(accessToken) == "" {

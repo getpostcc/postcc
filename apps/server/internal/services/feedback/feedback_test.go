@@ -47,3 +47,18 @@ func TestSanitizeReportKeepsOnlyAllowlistedDiagnostics(t *testing.T) {
 	require.NotContains(t, serialized, "user@example.com")
 	require.Equal(t, "Client operation failed", serialized)
 }
+
+func TestSupportURLIsAPageOrAnAddress(t *testing.T) {
+	for value, want := range map[string]string{
+		"https://getpostcc.com/help/?x=1#y":      "https://getpostcc.com/help/",
+		"mailto:support@getpostcc.com":           "mailto:support@getpostcc.com",
+		"mailto:support@getpostcc.com?subject=a": "mailto:support@getpostcc.com",
+		"mailto:not an address":                  "",
+		"http://getpostcc.com":                   "",
+		"javascript:alert(1)":                    "",
+	} {
+		if got := safeSupportURL(value); got != want {
+			t.Errorf("safeSupportURL(%q) = %q, want %q", value, got, want)
+		}
+	}
+}

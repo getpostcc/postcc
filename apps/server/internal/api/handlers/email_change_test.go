@@ -74,6 +74,7 @@ func TestEmailChangeHandlerUsesGenericConflictAndRequiresRecentReauth(t *testing
 		sender,
 		emailChangeAuthenticator{},
 		"",
+		"",
 	)
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
@@ -91,4 +92,19 @@ func TestEmailChangeHandlerUsesGenericConflictAndRequiresRecentReauth(t *testing
 	require.Contains(t, conflict.Body.String(), "that address cannot be used")
 	require.NotContains(t, conflict.Body.String(), "user-2")
 	require.Empty(t, sender.notifications)
+}
+
+func TestEmailChangeNoticeNamesWhoToWriteTo(t *testing.T) {
+	t.Parallel()
+
+	for supportEmail, want := range map[string]string{
+		"support@getpostcc.com": "contact support@getpostcc.com now.",
+		"":                      "contact your server administrator now.",
+	} {
+		sender := &recordingEmailChangeSender{}
+		handler := NewEmailChangeHandler(nil, nil, sender, emailChangeAuthenticator{}, "", supportEmail)
+		handler.notifyOldAddress(context.Background(), "old@example.com", "new@example.com", "change-1", "completed")
+		require.Len(t, sender.notifications, 1)
+		require.Contains(t, sender.notifications[0].Body, want)
+	}
 }

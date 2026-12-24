@@ -919,6 +919,7 @@ test.describe("navigation organization", () => {
     // More features names the groups and lists every page of each.
     await page.getByRole("button", { name: "All features", exact: true }).click();
     await expect(workNavigation.getByTestId("sidebar-group-rule")).toHaveCount(0);
+    await expect(workNavigation.getByRole("link").first()).toHaveText("Home");
     const publish = workNavigation.getByTestId("sidebar-group-publish");
     await expect(publish.getByText("Publish", { exact: true })).toBeVisible();
     await expect(publish.getByRole("link")).toHaveText([

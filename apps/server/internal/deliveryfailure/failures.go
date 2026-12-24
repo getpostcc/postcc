@@ -263,7 +263,7 @@ func classifyProviderSpecificFailure(err error, providerErr *platform.HTTPError)
 		// user credential. Reconnecting the user's Discord OAuth cannot fix
 		// it, so the failure must not mark their account for reconnection.
 		failure := failureForKind(KindPermission, providerErr.Code, providerErr.StatusCode, 0)
-		failure.Message = "The Discord bot token configured for this server was rejected. An administrator must update the Discord bot token in the server settings, then try publishing again."
+		failure.Message = "Discord did not accept the bot that posts for you, so nothing was published. Your account is fine. Try publishing again later."
 		return failure, true
 	}
 	if providerErr.Code == "pinterest:create_timeout:21" {

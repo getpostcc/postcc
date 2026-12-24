@@ -526,6 +526,7 @@ func TestHostedAccountsAcceptPostCCsOwnTerms(t *testing.T) {
 	require.Equal(t, "https://getpostcc.com/terms", cfg.TermsURL)
 	require.Equal(t, "https://getpostcc.com/privacy", cfg.PrivacyURL)
 	require.Equal(t, "support@getpostcc.com", cfg.SupportEmail)
+	require.Equal(t, "mailto:support@getpostcc.com", cfg.FeedbackSupportURL)
 	require.NotEmpty(t, cfg.TermsVersion)
 	require.NotEmpty(t, cfg.PrivacyVersion)
 

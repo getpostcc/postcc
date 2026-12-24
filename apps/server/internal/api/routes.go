@@ -301,6 +301,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.IdentityEmailSender,
 		deps.Authenticator,
 		deps.PublicURL,
+		deps.AccountPolicy.SupportEmail,
 	).RegisterRoutes(api)
 	handlers.NewOIDCHandler(deps.IdentityService, authHandler, deps.Authenticator).RegisterRoutes(api)
 	handlers.NewPublicProfileHandler(deps.DB, deps.PublicProfilesEnabled).RegisterRoutes(api)

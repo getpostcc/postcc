@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { composerIntent } from '#lib/composer/load-composer.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
-	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -11,7 +10,6 @@
 		homeNavigation,
 		isConfinedApprover,
 		isNavigationItemAvailable,
-		isNavigationItemInMode,
 		isMoreNavigationRoute,
 		isNavigationItemActive,
 		mobileNavigationFor,
@@ -28,32 +26,26 @@
 
 	const confined = $derived(isConfinedApprover(workspaceCtx.currentWorkspace));
 	const featureDestinations = createFeatureDestinations();
-	const mobileNavigation = $derived(
-		mobileNavigationFor(interfaceMode.mode, featureDestinations.current)
-	);
+	const mobileNavigation = $derived(mobileNavigationFor(featureDestinations.current));
+	// Someone who cannot write gets reviews or results where New would be.
+	const readerDestination = $derived.by(() => {
+		if (canReviewInWorkspace(workspaceCtx.currentWorkspace)) return 'review';
+		return featureDestinations.current.analytics ? 'analytics' : null;
+	});
 	const destinations = $derived(
 		confined
 			? primaryNavigation.filter((item) =>
 					isNavigationItemAvailable(item, workspaceCtx.currentWorkspace)
 				)
-			: (workspaceCtx.currentWorkspace?.can_edit
-					? mobileNavigation
-					: [
-							...mobileNavigation.filter((item) => item.id !== 'new'),
-							...primaryNavigation.filter(
-								(item) =>
-									item.id ===
-									(canReviewInWorkspace(workspaceCtx.currentWorkspace) ? 'review' : 'analytics')
-							)
-						]
-				).filter((item) =>
-					isNavigationItemInMode(item, interfaceMode.mode, featureDestinations.current)
-				)
+			: workspaceCtx.currentWorkspace?.can_edit
+				? mobileNavigation
+				: [
+						...mobileNavigation.filter((item) => item.id !== 'new'),
+						...primaryNavigation.filter((item) => item.id === readerDestination)
+					]
 	);
-	// The short navigation starts on Home, which holds the first-run guide.
-	const items = $derived(
-		interfaceMode.mode === 'simple' && !confined ? [homeNavigation, ...destinations] : destinations
-	);
+	// The bar starts on Home, which holds the first-run guide.
+	const items = $derived(confined ? destinations : [homeNavigation, ...destinations]);
 	let moreMenuOpen = $state(false);
 	let moreMenuContent = $state<HTMLDivElement | null>(null);
 
@@ -107,9 +99,7 @@
 		}
 	}
 
-	const moreActive = $derived(
-		isMoreNavigationRoute(pathname, interfaceMode.mode, featureDestinations.current)
-	);
+	const moreActive = $derived(isMoreNavigationRoute(pathname, featureDestinations.current));
 
 	// Destinations are links; New is an action that starts a fresh post first.
 	function startNewPost() {

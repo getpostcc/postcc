@@ -128,9 +128,7 @@
 		}))
 	);
 	const listedItems = $derived(listedDestinations.flatMap((group) => group.items));
-	const entryHref = $derived(
-		resolveAppPath(appEntryPath(workspaceCtx.currentWorkspace, interfaceMode.mode))
-	);
+	const entryHref = $derived(resolveAppPath(appEntryPath(workspaceCtx.currentWorkspace)));
 	const footerItems = $derived(
 		primaryNavigation
 			.filter((item) => item.id === 'settings')

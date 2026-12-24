@@ -32,9 +32,7 @@
 				id: group.id,
 				items: group.items.filter(
 					(item) =>
-						!mobileNavigationFor(interfaceMode.mode, featureDestinations.current).some(
-							(tab) => tab.id === item.id
-						)
+						!mobileNavigationFor(featureDestinations.current).some((tab) => tab.id === item.id)
 				)
 			}))
 			.filter((group) => group.items.length > 0)

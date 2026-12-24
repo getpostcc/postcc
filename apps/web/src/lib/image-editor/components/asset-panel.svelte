@@ -32,6 +32,7 @@
 	import type { StockAsset } from '#lib/stock-media.ts';
 	import type { StockMediaProvenance } from '#lib/stock-media.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { stockAvailability } from '#lib/video-editor/media/stock-availability.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { writeImageEditorMediaDrag, type ImageEditorMediaDragPayload } from '../media-drag';
 	import BrandAssetsSection from './brand-assets-section.svelte';
@@ -253,6 +254,10 @@
 		});
 		addedMessage = m.image_editor_media_added({ name: item.original_filename });
 	}
+
+	// Stock search is offered only where a provider answers it.
+	const stockOffered = $derived(stockAvailability.configured === true);
+	stockAvailability.check();
 
 	function openPicker(mode: typeof pickerInitialMode): void {
 		pickerInitialMode = mode;
@@ -479,7 +484,11 @@
 			<BrandAssetsSection />
 		{/if}
 		<section class="mb-3 space-y-1.5">
-			<div class="grid grid-cols-3 gap-1" role="group" aria-label={m.media_source()}>
+			<div
+				class={['grid gap-1', stockOffered ? 'grid-cols-3' : 'grid-cols-2']}
+				role="group"
+				aria-label={m.media_source()}
+			>
 				<Button
 					variant={guestMode && guestSource === 'library' ? 'secondary' : 'outline'}
 					size="xs"
@@ -495,16 +504,18 @@
 					<ThemeIcon role="upload" />
 					<span class="truncate">{m.common_upload()}</span>
 				</Button>
-				<Button
-					variant={guestMode && guestSource === 'stock' ? 'secondary' : 'outline'}
-					size="xs"
-					class="min-w-0 px-1"
-					aria-pressed={guestMode ? guestSource === 'stock' : undefined}
-					onclick={() => (guestMode ? (guestSource = 'stock') : openPicker('stock'))}
-				>
-					<ThemeIcon role="image" />
-					<span class="truncate">{m.video_editor_stock_assets()}</span>
-				</Button>
+				{#if stockOffered}
+					<Button
+						variant={guestMode && guestSource === 'stock' ? 'secondary' : 'outline'}
+						size="xs"
+						class="min-w-0 px-1"
+						aria-pressed={guestMode ? guestSource === 'stock' : undefined}
+						onclick={() => (guestMode ? (guestSource = 'stock') : openPicker('stock'))}
+					>
+						<ThemeIcon role="image" />
+						<span class="truncate">{m.video_editor_stock_assets()}</span>
+					</Button>
+				{/if}
 				<Button
 					variant={guestMode && guestSource === 'camera' ? 'secondary' : 'outline'}
 					size="xs"

@@ -55,7 +55,7 @@ func (h *MCPHandler) getAllowance(ctx context.Context, userID string, args map[s
 		return nil, rpcErr
 	}
 	if h.allowance == nil {
-		return nil, &mcpError{Code: -32603, Message: "the plan allowance is not available on this server"}
+		return nil, &mcpError{Code: -32603, Message: "the plan allowance is not available"}
 	}
 	allowance, err := h.allowance.workspaceAllowance(ctx, strings.TrimSpace(input.WorkspaceID), time.Now().UTC())
 	if err != nil {

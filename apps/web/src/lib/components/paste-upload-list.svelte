@@ -7,6 +7,7 @@
 		type PasteMediaUploadItem
 	} from '#lib/composer/media-queue.ts';
 	import { isVideoMediaFile } from '#lib/media-input.ts';
+	import { uploadIsBeingChecked, uploadStageLabel } from '#lib/upload-stage-label.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 
 	interface Props {
@@ -21,6 +22,7 @@
 
 {#each uploads as upload, uploadIndex (upload.id)}
 	{@const mediaIndex = baseCount + uploadIndex}
+	{@const stageLabel = uploadStageLabel(upload.stage, isVideoMediaFile(upload.file))}
 	<div
 		class="relative overflow-hidden rounded-lg {mediaCount === 3 && mediaIndex === 0
 			? 'col-span-2'
@@ -54,8 +56,8 @@
 			{#if upload.status === 'uploading'}
 				<ProtectedIcon icon="loading" class="size-5 animate-spin motion-reduce:animate-none" />
 				<p class="text-xs font-medium">
-					{upload.file.name}: {m.common_upload()}
-					{#if upload.progress !== null}
+					{stageLabel}
+					{#if upload.progress !== null && !uploadIsBeingChecked(upload.stage)}
 						{Math.round(upload.progress * 100)}%
 					{/if}
 				</p>
@@ -63,7 +65,7 @@
 					<div
 						class="h-1.5 w-full max-w-36 overflow-hidden rounded-full bg-white/25"
 						role="progressbar"
-						aria-label={`${m.common_upload()}: ${upload.file.name}`}
+						aria-label={`${upload.file.name}: ${stageLabel}`}
 						aria-valuemin="0"
 						aria-valuemax="100"
 						aria-valuenow={Math.round(upload.progress * 100)}
@@ -85,7 +87,7 @@
 			{:else if upload.status === 'queued'}
 				<ProtectedIcon icon="loading" class="size-5 animate-spin motion-reduce:animate-none" />
 				<p class="text-xs font-medium">
-					{upload.file.name}: {m.media_upload_ready()}
+					{m.media_upload_ready()}
 				</p>
 				<button
 					type="button"
@@ -100,7 +102,7 @@
 					class="line-clamp-3 text-xs font-medium"
 					role={upload.status === 'failed' ? 'alert' : 'status'}
 				>
-					{upload.file.name}: {upload.status === 'failed'
+					{upload.status === 'failed'
 						? upload.error || m.compose_upload_failed()
 						: m.media_upload_ready()}
 				</p>

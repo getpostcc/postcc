@@ -12,7 +12,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { appEntryPath } from '#lib/app-navigation.ts';
-	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 
 	const openComposer = sidebarPreferences.shouldOpenComposer(page.url.search !== '');
@@ -24,7 +23,7 @@
 	});
 
 	// Where opening the app leads when it is not the composer.
-	const entry = $derived(appEntryPath(workspaceCtx.currentWorkspace, interfaceMode.mode));
+	const entry = $derived(appEntryPath(workspaceCtx.currentWorkspace));
 
 	$effect(() => {
 		const workspace = workspaceCtx.currentWorkspace;

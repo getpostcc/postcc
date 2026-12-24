@@ -11,7 +11,7 @@ import (
 
 func (t *TikTokAdapter) NativePostSupport() NativePostSupport {
 	if !t.capabilities.Analytics && !t.capabilities.Discovery {
-		return NativePostSupport{UnavailableReason: "TikTok imports require Display API access, which is disabled on this instance."}
+		return NativePostSupport{UnavailableReason: "Importing posts from TikTok is not available."}
 	}
 	support := nativePostSupport(tiktokScopeVideoList)
 	support.MaxPageSize = 20

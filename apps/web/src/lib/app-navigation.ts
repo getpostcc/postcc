@@ -154,10 +154,7 @@ export const primaryNavigation: PrimaryNavigationItem[] = [
 	}
 ];
 
-/**
- * Simple mode's start page: the first-run guide, then the day's work. It is
- * not a primary destination, so the full navigation and its consumers stay as they are.
- */
+/** The start page: the first-run guide, then the day's work. It leads every navigation. */
 export const homeNavigation = { id: 'home', href: '/home', family: 'home' } as const;
 
 /** A sidebar destination: a primary page, the calendar, or one Settings page. */
@@ -247,34 +244,28 @@ export const navigationGroups: readonly {
 	}
 ];
 
-const mobileNavigationOrder = ['publications', 'new', 'communications'] as const;
-// Simple mode's tab bar: Home, Posts, New, Media and More. Once an account
-// collects comments, Comments takes Media's place and Media moves under More.
-const simpleMobileNavigationOrder = ['publications', 'new', 'media'] as const;
-const simpleMobileCommentsOrder = ['publications', 'new', 'communications'] as const;
+// The phone tab bar: Home, Posts, New, Media and More. Once an account collects
+// comments, Inbox takes Media's place and Media moves under More.
+const mobileNavigationOrder = ['publications', 'new', 'media'] as const;
+const mobileCommentsOrder = ['publications', 'new', 'communications'] as const;
 
 function navigationItems(ids: readonly PrimaryNavigationItem['id'][]) {
 	return ids.map((id) => primaryNavigation.find((item) => item.id === id)!);
 }
 
-export const mobileNavigation = navigationItems(mobileNavigationOrder);
-const simpleMobileNavigation = navigationItems(simpleMobileNavigationOrder);
-const simpleMobileCommentsNavigation = navigationItems(simpleMobileCommentsOrder);
+const mobileNavigation = navigationItems(mobileNavigationOrder);
+const mobileCommentsNavigation = navigationItems(mobileCommentsOrder);
 
-/**
- * Simple mode lists Analytics and Comments only while a connected account in
- * the Workspace has that feature on; otherwise they would open onto nothing.
- */
+/** Which results a connected account in the Workspace collects. */
 export type FeatureDestinations = { analytics: boolean; comments: boolean };
 export const noFeatureDestinations: FeatureDestinations = { analytics: false, comments: false };
 
-/** The destinations of the phone tab bar, between Home (simple mode) and More. */
-export function mobileNavigationFor(
-	mode: InterfaceMode,
-	features: FeatureDestinations = noFeatureDestinations
-) {
-	if (mode === 'full') return mobileNavigation;
-	return features.comments ? simpleMobileCommentsNavigation : simpleMobileNavigation;
+/**
+ * The destinations of the phone tab bar, between Home and More. All features
+ * adds pages to the menus and leaves the bar as it is.
+ */
+export function mobileNavigationFor(features: FeatureDestinations = noFeatureDestinations) {
+	return features.comments ? mobileCommentsNavigation : mobileNavigation;
 }
 
 /**
@@ -329,31 +320,6 @@ function reviewStart(workspace: DeploymentFeatures): '/review' | '/publications'
 }
 
 export type InterfaceMode = 'simple' | 'full';
-
-const simpleNavigationIds: readonly PrimaryNavigationItem['id'][] = [
-	'new',
-	'publications',
-	'review',
-	'media',
-	'accounts',
-	'settings'
-];
-
-/**
- * Whether navigation lists a destination in this interface mode. Simple mode
- * keeps what publishing needs; collections appear as groups in the Media
- * Library. The other pages stay reachable by URL and from the command palette.
- */
-export function isNavigationItemInMode(
-	item: PrimaryNavigationItem,
-	mode: InterfaceMode,
-	features: FeatureDestinations = noFeatureDestinations
-): boolean {
-	if (mode === 'full') return true;
-	if (item.id === 'analytics') return features.analytics;
-	if (item.id === 'communications') return features.comments;
-	return simpleNavigationIds.includes(item.id);
-}
 
 type SidebarWorkspace =
 	| (Exclude<NavigationWorkspace, null | undefined> & { can_edit: boolean })
@@ -485,13 +451,12 @@ export function appEntryPath(
 	workspace:
 		| ({ role: string; review_only_access?: boolean } & DeploymentFeatures)
 		| null
-		| undefined,
-	mode: InterfaceMode = 'full'
+		| undefined
 ): '/review' | '/publications' | '/home' {
 	if (workspace?.role === 'approver' && workspace.client_reviews_enabled) return '/review';
 	// Home is not one of the pages a client who only reviews can open.
 	if (workspace?.review_only_access) return reviewStart(workspace);
-	return mode === 'simple' ? homeNavigation.href : '/publications';
+	return homeNavigation.href;
 }
 
 export function isNavigationItemActive(
@@ -523,10 +488,9 @@ export function isEditorRoute(pathname: string): boolean {
 
 export function isMoreNavigationRoute(
 	pathname: string,
-	mode: InterfaceMode = 'full',
 	features: FeatureDestinations = noFeatureDestinations
 ): boolean {
-	return ![homeNavigation, ...mobileNavigationFor(mode, features)].some((item) =>
+	return ![homeNavigation, ...mobileNavigationFor(features)].some((item) =>
 		isNavigationItemActive(item, pathname)
 	);
 }

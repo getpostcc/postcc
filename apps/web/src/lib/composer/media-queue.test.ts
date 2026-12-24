@@ -61,6 +61,7 @@ describe('pasted image selection', () => {
 						target,
 						status,
 						progress: null,
+						stage: null,
 						error: ''
 					}
 				])

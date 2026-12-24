@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (369)
+## Added (370)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -329,6 +329,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/web/src/lib/token-scopes.ts`
 - `apps/web/src/lib/upload-progress.test.ts`
 - `apps/web/src/lib/upload-progress.ts`
+- `apps/web/src/lib/upload-stage-label.ts`
 - `apps/web/src/lib/workflows/step-services.test.ts`
 - `apps/web/src/routes/+page.ts`
 - `apps/web/src/routes/_components/RootSignIn.svelte`
@@ -374,7 +375,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `tests/app/unsaved-draft.spec.ts`
 - `tests/app/workspace-webhooks.spec.ts`
 
-## Modified (580)
+## Modified (594)
 
 - `.env.example`
 - `.fallowrc.jsonc`
@@ -437,6 +438,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/server/internal/api/handlers/capability_resolver_tiktok_modes_test.go`
 - `apps/server/internal/api/handlers/destination_options.go`
 - `apps/server/internal/api/handlers/email_change.go`
+- `apps/server/internal/api/handlers/email_change_test.go`
 - `apps/server/internal/api/handlers/email_verification.go`
 - `apps/server/internal/api/handlers/instance_admin.go`
 - `apps/server/internal/api/handlers/instance_admin_test.go`
@@ -546,7 +548,9 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/server/internal/platform/pinterest.go`
 - `apps/server/internal/platform/pinterest_test.go`
 - `apps/server/internal/platform/postimport.go`
+- `apps/server/internal/platform/postimport_linkedin.go`
 - `apps/server/internal/platform/postimport_readers_test.go`
+- `apps/server/internal/platform/postimport_tiktok.go`
 - `apps/server/internal/platform/registry.go`
 - `apps/server/internal/platform/tiktok.go`
 - `apps/server/internal/platform/tiktok_posting_modes_test.go`
@@ -581,6 +585,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/server/internal/services/entitlements/subscription.go`
 - `apps/server/internal/services/entitlements/subscription_test.go`
 - `apps/server/internal/services/externalwebhooks/service.go`
+- `apps/server/internal/services/feedback/feedback.go`
+- `apps/server/internal/services/feedback/feedback_test.go`
 - `apps/server/internal/services/identity/service.go`
 - `apps/server/internal/services/identity/service_test.go`
 - `apps/server/internal/services/lifecycle/retry.go`
@@ -602,6 +608,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/server/internal/services/passwordmail/http_test.go`
 - `apps/server/internal/services/passwordmail/smtp.go`
 - `apps/server/internal/services/postgeneration/service.go`
+- `apps/server/internal/services/postimport/service.go`
+- `apps/server/internal/services/postimport/service_test.go`
 - `apps/server/internal/services/providerreadiness/operations.go`
 - `apps/server/internal/services/providerreadiness/repository_test.go`
 - `apps/server/internal/services/providerreadiness/runtime.go`
@@ -704,6 +712,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/web/src/lib/components/destructive-confirm-dialog.svelte`
 - `apps/web/src/lib/components/draft-conflict-dialog.svelte`
 - `apps/web/src/lib/components/fediverse-code-callback.svelte`
+- `apps/web/src/lib/components/fediverse-connect-dialog.svelte`
+- `apps/web/src/lib/components/feedback-dialog.svelte`
 - `apps/web/src/lib/components/hosted-waitlist.svelte`
 - `apps/web/src/lib/components/instance-admin-overview.svelte`
 - `apps/web/src/lib/components/instance-admin-users.svelte`
@@ -719,6 +729,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/web/src/lib/components/oauth-confirm-dialog.svelte`
 - `apps/web/src/lib/components/organization-audit-settings.svelte`
 - `apps/web/src/lib/components/paste-upload-list.svelte`
+- `apps/web/src/lib/components/personal-preferences-fields.svelte`
 - `apps/web/src/lib/components/post-builder/ideate-dialog.svelte`
 - `apps/web/src/lib/components/post-builder/post-option-card.svelte`
 - `apps/web/src/lib/components/post-import-settings.svelte`
@@ -747,6 +758,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/web/src/lib/components/workspace-menu-items.svelte`
 - `apps/web/src/lib/components/workspace-team-settings.svelte`
 - `apps/web/src/lib/compose-preview.ts`
+- `apps/web/src/lib/composer/media-queue.test.ts`
+- `apps/web/src/lib/composer/media-queue.ts`
 - `apps/web/src/lib/composer/publication-client.test.ts`
 - `apps/web/src/lib/composer/publication-client.ts`
 - `apps/web/src/lib/composer/unsaved-draft-storage.ts`
@@ -759,6 +772,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `apps/web/src/lib/errors.ts`
 - `apps/web/src/lib/i18n.ts`
 - `apps/web/src/lib/image-caption.ts`
+- `apps/web/src/lib/image-editor/components/asset-panel.svelte`
 - `apps/web/src/lib/image-editor/components/image-ai-studio.svelte`
 - `apps/web/src/lib/image-editor/components/image-editor-shell.svelte`
 - `apps/web/src/lib/image-editor/portable-project.ts`
@@ -938,6 +952,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-
 - `tests/app/composer-destinations.spec.ts`
 - `tests/app/composer-media.spec.ts`
 - `tests/app/editor-agent-mcp.spec.ts`
+- `tests/app/feedback.spec.ts`
 - `tests/app/helpers.ts`
 - `tests/app/image-editor.spec.ts`
 - `tests/app/inbox.spec.ts`

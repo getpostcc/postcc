@@ -49,7 +49,7 @@ func (h *MCPHandler) recommendTimes(ctx context.Context, userID string, args map
 		return nil, rpcErr
 	}
 	if h.analytics == nil {
-		return nil, &mcpError{Code: -32603, Message: "posting time recommendations are not available on this server"}
+		return nil, &mcpError{Code: -32603, Message: "posting time recommendations are not available"}
 	}
 	accountIDs := mcpDistinct(input.AccountIDs)
 	if len(accountIDs) > 0 {

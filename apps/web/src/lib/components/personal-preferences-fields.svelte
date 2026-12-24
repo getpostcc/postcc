@@ -18,6 +18,7 @@
 	} from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { composerPreferences } from '#lib/stores/composer-preferences.svelte.ts';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	/**
@@ -79,7 +80,7 @@
 			class="min-h-11 w-full"
 			value={sidebarPreferences.landing}
 			options={[
-				{ value: 'posts', label: m.common_posts() },
+				{ value: 'posts', label: m.preview_home() },
 				{ value: 'compose', label: m.common_new_post() }
 			]}
 			onValueChange={(value) =>
@@ -119,30 +120,33 @@
 			onCheckedChange={(checked) => changed(() => soundPreferences.setEnabled(checked))}
 		/>
 	</div>
-	<div class="grid max-w-md gap-2 border-t pt-4">
-		<span class="text-sm font-medium">{m.personal_usage_data()}</span>
-		<p class="text-xs leading-relaxed text-muted-foreground">
-			{preference === 'unavailable'
-				? m.personal_usage_unavailable()
-				: m.telemetry_consent_description()}
-		</p>
-		{#if preference !== 'unavailable'}
-			<AppSelect
-				id="preferences-telemetry"
-				ariaLabel={m.personal_usage_data()}
-				class="min-h-11 w-full"
-				value={preference}
-				placeholder={m.personal_usage_data()}
-				options={[
-					{ value: 'persistent', label: m.telemetry_consent_allow() },
-					{ value: 'cookieless', label: m.telemetry_consent_cookieless() },
-					{ value: 'off', label: m.telemetry_consent_off() }
-				]}
-				onValueChange={(value) => {
-					if (value === 'persistent' || value === 'cookieless' || value === 'off')
-						changed(() => setTelemetryPreference(value));
-				}}
-			/>
-		{/if}
-	</div>
+	<!-- The hosted service says nothing about statistics it does not collect. -->
+	{#if preference !== 'unavailable' || !isHostedEdition()}
+		<div class="grid max-w-md gap-2 border-t pt-4">
+			<span class="text-sm font-medium">{m.personal_usage_data()}</span>
+			<p class="text-xs leading-relaxed text-muted-foreground">
+				{preference === 'unavailable'
+					? m.personal_usage_unavailable()
+					: m.telemetry_consent_description()}
+			</p>
+			{#if preference !== 'unavailable'}
+				<AppSelect
+					id="preferences-telemetry"
+					ariaLabel={m.personal_usage_data()}
+					class="min-h-11 w-full"
+					value={preference}
+					placeholder={m.personal_usage_data()}
+					options={[
+						{ value: 'persistent', label: m.telemetry_consent_allow() },
+						{ value: 'cookieless', label: m.telemetry_consent_cookieless() },
+						{ value: 'off', label: m.telemetry_consent_off() }
+					]}
+					onValueChange={(value) => {
+						if (value === 'persistent' || value === 'cookieless' || value === 'off')
+							changed(() => setTelemetryPreference(value));
+					}}
+				/>
+			{/if}
+		</div>
+	{/if}
 </div>

@@ -686,7 +686,7 @@ test.describe("organization ownership", () => {
     await page.goto(`/ownership-transfer?id=${transfer.id}`);
     await expect(page.getByText(/nominated you to become the only owner/)).toBeVisible();
     await page.getByRole("button", { name: "Accept ownership" }).click();
-    await expect(page.getByText(/prior owner is now an administrator/)).toBeVisible();
+    await expect(page.getByText(/prior owner is now an admin/)).toBeVisible();
     const acceptedTeamResponse = await request.get(`/api/v1/organizations/${organizationID}/team`, {
       headers: { Authorization: `Bearer ${nominee.token}` },
     });

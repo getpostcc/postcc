@@ -1119,7 +1119,9 @@
 	const canQuickSchedule = $derived(scheduled.enabled && selectedWorkspaceSettingsReady);
 	/** Files still on their way, or what went wrong with one: the post waits for them. */
 	const uploadNote = $derived(
-		hasPendingPasteMediaUploads ? composerMedia.pasteMediaUploadIssue() || m.common_uploading() : ''
+		hasPendingPasteMediaUploads
+			? composerMedia.pasteMediaUploadIssue() || composerMedia.pasteMediaUploadActivity()
+			: ''
 	);
 	const publishDisabledReason = $derived.by(() => {
 		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();

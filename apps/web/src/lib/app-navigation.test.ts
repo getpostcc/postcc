@@ -133,25 +133,23 @@ describe('review-only approver access', () => {
 });
 
 describe('Home', () => {
-	it('is where the short navigation opens, except for clients who only review', () => {
-		expect(appEntryPath(editor, 'simple')).toBe('/home');
-		expect(appEntryPath(null, 'simple')).toBe('/home');
-		expect(appEntryPath(editor, 'full')).toBe('/publications');
-		expect(appEntryPath(approver, 'simple')).toBe('/review');
+	it('is where the app opens, except for clients who only review', () => {
+		expect(appEntryPath(editor)).toBe('/home');
+		expect(appEntryPath(null)).toBe('/home');
+		expect(appEntryPath(approver)).toBe('/review');
 	});
 
 	it('has its own place on the phone bar instead of lighting up More', () => {
 		expect(isMoreNavigationRoute('/home')).toBe(false);
 	});
 
-	it('puts Media on the simple phone bar instead of under More', () => {
-		expect(mobileNavigationFor('simple').map((item) => item.id)).toEqual([
-			'publications',
-			'new',
-			'media'
-		]);
-		expect(isMoreNavigationRoute('/media', 'simple')).toBe(false);
-		expect(isMoreNavigationRoute('/media')).toBe(true);
+	it('puts Media on the phone bar until an account collects comments', () => {
+		const ids = (comments: boolean) =>
+			mobileNavigationFor({ analytics: false, comments }).map((item) => item.id);
+		expect(ids(false)).toEqual(['publications', 'new', 'media']);
+		expect(ids(true)).toEqual(['publications', 'new', 'communications']);
+		expect(isMoreNavigationRoute('/media')).toBe(false);
+		expect(isMoreNavigationRoute('/media', { analytics: false, comments: true })).toBe(true);
 	});
 });
 
@@ -281,9 +279,9 @@ describe('a server without client reviews or link domains', () => {
 
 	it('takes a client who only reviews to Posts instead of the closed page', () => {
 		const workspace = { ...confinedApprover, ...off };
-		expect(appEntryPath(workspace, 'simple')).toBe('/publications');
+		expect(appEntryPath(workspace)).toBe('/publications');
 		expect(confinedApproverRedirect(workspace, '/media', null)).toBe('/publications');
-		expect(appEntryPath({ ...approver, ...off }, 'full')).toBe('/publications');
+		expect(appEntryPath({ ...approver, ...off })).toBe('/home');
 	});
 
 	function item(id: (typeof primaryNavigation)[number]['id']) {

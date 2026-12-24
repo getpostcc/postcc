@@ -1,3 +1,4 @@
+import type { VideoPreparationStage } from '#lib/video/types.ts';
 import {
 	MEDIA_IMAGE_MAX_BYTES,
 	MEDIA_VIDEO_MAX_BYTES,
@@ -21,6 +22,8 @@ export interface PasteMediaUploadItem {
 	target: PasteMediaUploadTarget;
 	status: PasteMediaUploadStatus;
 	progress: number | null;
+	/** What the upload is doing; null before it says. */
+	stage: VideoPreparationStage | null;
 	error: string;
 }
 
@@ -49,7 +52,7 @@ interface PasteMediaUploadQueueOptions<Result> {
 		file: File;
 		target: PasteMediaUploadTarget;
 		signal: AbortSignal;
-		onProgress: (fraction: number) => void;
+		onProgress: (fraction: number, stage?: VideoPreparationStage) => void;
 	}) => Promise<Result>;
 	onComplete: (
 		item: PasteMediaUploadItem,
@@ -156,6 +159,7 @@ export class ComposerSessionMediaQueue<Result> {
 			target: { ...target },
 			status: 'queued',
 			progress: null,
+			stage: null,
 			error: '',
 			generation: this.#generation,
 			controller: null,
@@ -259,6 +263,7 @@ export class ComposerSessionMediaQueue<Result> {
 		item.controller = controller;
 		item.status = 'uploading';
 		item.progress = null;
+		item.stage = null;
 		item.error = '';
 		this.#emit();
 		try {
@@ -268,9 +273,10 @@ export class ComposerSessionMediaQueue<Result> {
 					file: item.file,
 					target: item.target,
 					signal: controller.signal,
-					onProgress: (fraction) => {
+					onProgress: (fraction, stage) => {
 						if (!this.#isLive(item) || item.status !== 'uploading') return;
 						item.progress = Math.max(0, Math.min(1, fraction));
+						item.stage = stage ?? null;
 						this.#emit();
 					}
 				});
@@ -325,6 +331,7 @@ export class ComposerSessionMediaQueue<Result> {
 			target: { ...item.target },
 			status: item.status,
 			progress: item.progress,
+			stage: item.stage,
 			error: item.error
 		};
 	}

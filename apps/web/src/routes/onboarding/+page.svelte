@@ -21,7 +21,6 @@
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
 	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -273,7 +272,7 @@
 	function startPath() {
 		return sidebarPreferences.shouldOpenComposer(false)
 			? '/'
-			: appEntryPath(workspaceCtx.currentWorkspace, interfaceMode.mode);
+			: appEntryPath(workspaceCtx.currentWorkspace);
 	}
 
 	// The next page's files come in while the name is being typed.

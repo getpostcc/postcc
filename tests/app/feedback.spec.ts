@@ -81,3 +81,32 @@ test("send feedback marks part of the page before the form opens", async ({ page
   await expect(form.getByText("Report received")).toBeVisible();
   expect(submitted).toEqual({ category: "bug", message: "A date was missing." });
 });
+
+test("the hosted service takes feedback by email", async ({ page, request }) => {
+  const auth = await registerUser(request, `feedback-mail-${randomUUID()}@example.com`);
+  await createWorkspace(request, auth.token, "Feedback workspace");
+  await authenticatePage(page, auth.token);
+  await page.route("**/api/v1/feedback/config", (route) =>
+    route.fulfill({
+      json: {
+        enabled: false,
+        support_url: "mailto:support@getpostcc.com",
+        app_version: "test",
+        max_message_characters: 4000,
+        max_screenshot_bytes: 1_048_576,
+        diagnostic_categories: [],
+      },
+    }),
+  );
+  await page.goto("/publications");
+  await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+Alt+KeyF");
+
+  const dialog = page.getByRole("dialog", { name: "Send feedback" });
+  await expect(dialog.getByText(/Write to support@getpostcc\.com/)).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Write an email" })).toHaveAttribute(
+    "href",
+    "mailto:support@getpostcc.com",
+  );
+  await expect(dialog.getByText(/server/i)).toHaveCount(0);
+});

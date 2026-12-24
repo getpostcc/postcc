@@ -32,6 +32,7 @@
 		MemeSuggestionCandidate
 	} from '#lib/meme-generator/types.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { stockAvailability } from '#lib/video-editor/media/stock-availability.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toUserMessage } from '#lib/errors.ts';
 	import type { VideoConstraint } from '#lib/video/types.ts';
@@ -151,7 +152,9 @@
 	);
 	let sort = $state<'newest' | 'oldest' | 'name' | 'size' | 'recently_used'>('newest');
 	const canUseCamera = $derived(mimeTypeAllowed('image'));
-	const canUseStock = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
+	const acceptsStockKind = $derived(mimeTypeAllowed('image') || mimeTypeAllowed('video'));
+	// Without a stock provider the tab would open onto nothing.
+	const canUseStock = $derived(acceptsStockKind && stockAvailability.configured === true);
 	const canProbeMeme = $derived(Boolean(loadMemeEditor) && mimeTypeAllowed('image'));
 	const canUseMeme = $derived(
 		canProbeMeme && (memeAvailability === 'available' || memeAvailability === 'degraded')
@@ -204,6 +207,7 @@
 			}
 			void Promise.all([loadMedia(), loadTags()]);
 			void probeMemeAvailability();
+			if (acceptsStockKind) stockAvailability.check();
 		});
 		return cancelMemeAvailabilityProbe;
 	}

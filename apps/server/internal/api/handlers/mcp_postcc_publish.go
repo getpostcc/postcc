@@ -404,7 +404,7 @@ func (h *MCPHandler) describeDestinations(ctx context.Context, userID string, ar
 		return nil, rpcErr
 	}
 	if h.capabilities == nil {
-		return nil, &mcpError{Code: -32603, Message: "destination details are not available on this server"}
+		return nil, &mcpError{Code: -32603, Message: "destination details are not available"}
 	}
 	accountIDs := mcpDistinct(input.AccountIDs)
 	if len(accountIDs) == 0 {
@@ -750,7 +750,7 @@ func (h *MCPHandler) listSettingOptions(ctx context.Context, userID string, args
 		return nil, rpcErr
 	}
 	if h.destinationOptions == nil {
-		return nil, &mcpError{Code: -32603, Message: "setting options are not available on this server"}
+		return nil, &mcpError{Code: -32603, Message: "setting options are not available"}
 	}
 	accountID := strings.TrimSpace(input.AccountID)
 	source := strings.TrimSpace(input.Source)
@@ -826,6 +826,6 @@ func mcpReadinessProblem(decision providerreadiness.Decision) (mcpDestinationPro
 	}
 	return mcpDestinationProblem{
 		Code:    string(decision.Blockers[0].Code),
-		Message: "This platform cannot publish from this server yet. A post for it can be drafted, not published.",
+		Message: "This platform cannot be published to yet. A post for it can be drafted, not published.",
 	}, true
 }

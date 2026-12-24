@@ -492,7 +492,7 @@ func TestNativeImportsRespectGrantAndConfiguredReaders(t *testing.T) {
 	overview, err = service.ReadOverview(t.Context(), account.WorkspaceID, account.ID, "", 50)
 	require.NoError(t, err)
 	require.False(t, overview.Support.Supported)
-	require.Contains(t, overview.Support.UnavailableReason, "Display API")
+	require.Contains(t, overview.Support.UnavailableReason, "Importing posts from TikTok is not available")
 	require.EqualValues(t, 0, tokens.calls.Load(), "availability reads must stay local")
 }
 

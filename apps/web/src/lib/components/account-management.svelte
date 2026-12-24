@@ -1509,10 +1509,7 @@
 			return { instanceURL: instance };
 		}
 
-		compatError =
-			compatModalProvider === 'pixelfed'
-				? m.accounts_pixelfed_instance_unavailable()
-				: m.accounts_mastodon_instance_unavailable();
+		compatError = m.accounts_server_unavailable();
 		return null;
 	}
 

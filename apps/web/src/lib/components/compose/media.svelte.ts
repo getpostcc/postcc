@@ -1,3 +1,5 @@
+import { isVideoMediaFile } from '#lib/media-input.ts';
+import { uploadIsBeingChecked, uploadStageLabel } from '#lib/upload-stage-label.ts';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { captureTelemetryEvent } from '@openpost/telemetry';
 import {
@@ -175,7 +177,7 @@ export class ComposerMedia {
 				source: 'upload',
 				retentionClass: 'temporary',
 				signal,
-				onProgress: (progress) => onProgress(progress.fraction)
+				onProgress: (progress) => onProgress(progress.fraction, progress.stage)
 			});
 			if (uploaded.mime_type !== 'image/png') return uploaded;
 			try {
@@ -240,6 +242,15 @@ export class ComposerMedia {
 			failedUpload?.error ||
 			m.media_uploaded_progress({ done: 0, total: this.pasteMediaUploads.length })
 		);
+	};
+
+	/** What the files still on their way are doing: being sent, or all sent and looked at. */
+	pasteMediaUploadActivity = (): string => {
+		const active = this.pasteMediaUploads.filter((upload) => upload.status === 'uploading');
+		const checking = active.find((upload) => uploadIsBeingChecked(upload.stage));
+		return checking && active.every((upload) => uploadIsBeingChecked(upload.stage))
+			? uploadStageLabel(checking.stage, isVideoMediaFile(checking.file))
+			: m.common_uploading();
 	};
 
 	pasteMediaUploadIssue = (): string => {

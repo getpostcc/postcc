@@ -1218,7 +1218,7 @@
 
 	<div
 		class={[
-			'shrink-0 border-t bg-background px-4 py-2 max-md:sticky max-md:bottom-[var(--mobile-bottom-nav-clearance,0px)] max-md:z-20 md:px-8 md:py-3',
+			'@container/bar shrink-0 border-t bg-background px-4 max-md:sticky max-md:bottom-[var(--mobile-bottom-nav-clearance,0px)] max-md:z-20 md:px-6 lg:px-8',
 			delivered && 'hidden'
 		]}
 		data-testid="simple-composer-actions"
@@ -1226,8 +1226,10 @@
 		bind:offsetHeight={barHeight}
 		data-keyboard-collapse
 	>
+		<!-- Its own width decides, not the screen's: beside the sidebar a wide screen leaves little.
+			Up to 56rem the line of text has one row and the buttons the other. -->
 		<div
-			class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-2 gap-y-1.5 md:gap-x-3"
+			class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-2 gap-y-1.5 py-2 @4xl/bar:gap-x-3 @4xl/bar:py-3"
 		>
 			{#if draft}
 				<!-- A platform's declaration ("By posting, you agree to…") stays right above the publish button. -->
@@ -1238,7 +1240,7 @@
 					{@render notices()}
 				</div>
 				<div
-					class="flex min-w-0 flex-1 basis-0 flex-wrap items-center gap-x-3 max-md:min-h-11"
+					class="flex min-w-0 flex-1 basis-0 flex-wrap items-center gap-x-3 max-md:min-h-11 @max-4xl/bar:min-h-9 md:@max-4xl/bar:flex-nowrap @4xl/bar:basis-64"
 					role="status"
 					data-testid="simple-composer-status"
 				>
@@ -1258,13 +1260,13 @@
 					{/if}
 				</div>
 				{@render saveIndicator()}
-				<!-- On a phone the buttons keep a row of their own, whatever the line above says. -->
-				<div class="h-0 basis-full md:hidden"></div>
+				<!-- The buttons keep a row of their own, whatever the line above says. -->
+				<div class="hidden h-0 basis-full @max-4xl/bar:block"></div>
 				{#if preview}
 					<Button
 						type="button"
 						variant="ghost"
-						class="min-h-11 max-md:px-2 lg:hidden"
+						class="min-h-11 lg:hidden @max-4xl/bar:px-2"
 						onclick={onPreview}
 					>
 						<ThemeIcon role="eye" class="size-4" />
@@ -1275,7 +1277,7 @@
 					<Button
 						type="button"
 						variant="ghost"
-						class="min-h-11 text-muted-foreground max-md:hidden"
+						class="min-h-11 text-muted-foreground @max-xl/bar:hidden"
 						disabled={busy}
 						onclick={onDelete}
 					>
@@ -1295,7 +1297,7 @@
 					type="button"
 					intent="focal"
 					multiline
-					class="relative min-h-11 min-w-36 max-md:min-w-0 max-md:flex-1 max-md:shrink max-md:basis-38 max-md:px-2 max-md:py-0 max-md:leading-tight"
+					class="relative min-h-11 min-w-36 @max-4xl/bar:min-w-0 @max-4xl/bar:flex-1 @max-4xl/bar:shrink @max-4xl/bar:basis-38 @max-4xl/bar:px-2 @max-4xl/bar:py-0 @max-4xl/bar:leading-tight @xl/bar:max-w-80"
 					disabled={busy || blocked}
 					title={blockedReason || undefined}
 					onclick={runPrimary}
@@ -1310,11 +1312,11 @@
 							/>
 						</span>
 					{/if}
-					<!-- On a phone a long label takes two lines, which fit the height the button always has. -->
-					<span class={['max-md:text-balance', busy && 'opacity-0']}>{primaryLabel}</span>
+					<!-- In a narrow bar a long label takes two lines, which fit the height the button always has. -->
+					<span class={['@max-4xl/bar:text-balance', busy && 'opacity-0']}>{primaryLabel}</span>
 				</Button>
 			{:else}
-				<div class="min-w-0 flex-1 text-sm text-muted-foreground">{@render notices()}</div>
+				<div class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">{@render notices()}</div>
 				{#if preview}
 					<Button type="button" variant="ghost" class="min-h-11 lg:hidden" onclick={onPreview}>
 						<ThemeIcon role="eye" class="size-4" />

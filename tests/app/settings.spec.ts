@@ -204,6 +204,28 @@ test.describe("workspace settings", () => {
     await expect(rail.getByRole("link", { name: "Appearance", exact: true })).toBeVisible();
   });
 
+  test("Preferences on the hosted service says nothing about statistics it does not collect", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `usage-data-${Date.now()}@example.com`);
+    await createWorkspace(request, auth.token, "Usage data");
+    await authenticatePage(page, auth.token);
+    await page.goto("/settings?tab=preferences");
+    const sounds = page.getByRole("checkbox", { name: "Interface sounds", exact: true });
+    await expect(sounds).toBeVisible();
+    await expect(page.getByText(/unavailable on this instance/)).toBeVisible();
+    await expect(page.locator("#preferences-landing")).toHaveText(/New post/);
+    await page.locator("#preferences-landing").click();
+    await expect(page.getByRole("option")).toHaveText(["Home", "New post"]);
+    await page.keyboard.press("Escape");
+
+    await markHostedEdition(page);
+    await page.reload();
+    await expect(sounds).toBeVisible();
+    await expect(page.getByText(/instance/i)).toHaveCount(0);
+  });
+
   test("opening Ownership directly keeps the current workspace in the app shell", async ({
     page,
     request,

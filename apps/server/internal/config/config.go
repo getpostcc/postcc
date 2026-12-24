@@ -295,6 +295,7 @@ func Load() *Config {
 	defaultTermsVersion := ""
 	defaultPrivacyVersion := ""
 	defaultSupportEmail := ""
+	defaultFeedbackSupportURL := "https://github.com/getopenpost/openpost/issues/new"
 	encryptionKeyID, encryptionKeyIDErr := getEncryptionKeyringEnvDefault("OPENPOST_ENCRYPTION_KEY_ID", "")
 	if legalRequired {
 		defaultTermsURL = productbrand.TermsURL
@@ -302,6 +303,8 @@ func Load() *Config {
 		defaultTermsVersion = productbrand.TermsVersion
 		defaultPrivacyVersion = productbrand.PrivacyVersion
 		defaultSupportEmail = productbrand.SupportEmail
+		// Customers write to the people who run the service.
+		defaultFeedbackSupportURL = "mailto:" + productbrand.SupportEmail
 	}
 
 	cfg := &Config{
@@ -379,7 +382,7 @@ func Load() *Config {
 		FeedbackEnabled:              getEnvBoolWithAliases(false, "OPENPOST_FEEDBACK_ENABLED"),
 		FeedbackDestinationURL:       getEnvDefault("OPENPOST_FEEDBACK_DESTINATION_URL", ""),
 		FeedbackRecipient:            getEnvDefault("OPENPOST_FEEDBACK_RECIPIENT", ""),
-		FeedbackSupportURL:           getEnvDefault("OPENPOST_FEEDBACK_SUPPORT_URL", "https://github.com/getopenpost/openpost/issues/new"),
+		FeedbackSupportURL:           getEnvDefault("OPENPOST_FEEDBACK_SUPPORT_URL", defaultFeedbackSupportURL),
 		DiscordPresenceStreamURL:     strings.TrimSpace(getEnvDefault("OPENPOST_DISCORD_PRESENCE_STREAM_URL", "")),
 		DiagnosticsEnabled:           getEnvBoolWithAliases(true, "OPENPOST_DIAGNOSTICS_ENABLED"),
 		DiagnosticsEnvSet:            isEnvSet("OPENPOST_DIAGNOSTICS_ENABLED"),
