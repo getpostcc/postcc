@@ -75,9 +75,10 @@
 		onConnect: () => void;
 		/**
 		 * Set while the Workspace has no account: the platforms the post can be
-		 * tried on before connecting, with the ones the author marked.
+		 * tried on before connecting, with the ones the author marked. `closed`
+		 * says why one cannot be connected yet.
 		 */
-		trialPlatforms?: { key: string; name: string; selected: boolean }[];
+		trialPlatforms?: { key: string; name: string; selected: boolean; closed: string }[];
 		onToggleTrialPlatform: (platform: string) => void;
 
 		titleFields: SimpleTitleField[];
@@ -131,6 +132,7 @@
 			selected: boolean;
 		}[];
 		onPickTime: (at: string) => void;
+		onModeChange: (mode: DeliveryMode) => void;
 		/** The picked time in the target market, or empty. */
 		scheduleTarget: string;
 		notices: Snippet;
@@ -217,6 +219,7 @@
 		planTarget,
 		recommendedTimes,
 		onPickTime,
+		onModeChange,
 		scheduleTarget,
 		notices,
 		saveIndicator,
@@ -352,6 +355,16 @@
 			({ issue, place }) => issue.severity === 'error' && place.accountId === accountId
 		).length;
 	}
+
+	// Its buttons take a second row in some languages, and toasts stay clear of it
+	// (routes/layout.css). Zero while the keyboard has put it aside.
+	let barHeight = $state(0);
+	$effect(() => {
+		if (!barHeight) return;
+		const root = document.documentElement;
+		root.style.setProperty('--publish-bar-height', `${barHeight}px`);
+		return () => root.style.removeProperty('--publish-bar-height');
+	});
 
 	// A time picked earlier (from the calendar, or a saved draft) opens on Schedule.
 	let chosenMode = $state<DeliveryMode>();
@@ -540,6 +553,7 @@
 	<!-- One sheet for the form on a tinted page, with the preview beside it. -->
 	<div
 		class={['flex-1 md:min-h-0 md:overflow-y-auto', !delivered && 'bg-muted/40']}
+		data-keyboard-room
 		data-testid="simple-composer-scroll"
 	>
 		{@render feedback()}
@@ -611,6 +625,9 @@
 											onclick={() => onToggleTrialPlatform(platform.key)}
 										>
 											{platform.name}
+											{#if platform.closed}<span class="text-xs font-normal text-muted-foreground"
+													>· {platform.closed}</span
+												>{/if}
 											{#if platform.selected}<ThemeIcon
 													role="check"
 													class="size-4 shrink-0 text-primary"
@@ -1048,7 +1065,10 @@
 							<RadioGroup.Root
 								class="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-3"
 								value={mode}
-								onValueChange={(value) => (chosenMode = value as DeliveryMode)}
+								onValueChange={(value) => {
+									chosenMode = value as DeliveryMode;
+									onModeChange(chosenMode);
+								}}
 								aria-labelledby="simple-composer-delivery-title"
 							>
 								{#each deliveryOptions as option (option.value)}
@@ -1203,9 +1223,12 @@
 		]}
 		data-testid="simple-composer-actions"
 		data-publish-bar={delivered ? undefined : ''}
+		bind:offsetHeight={barHeight}
 		data-keyboard-collapse
 	>
-		<div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
+		<div
+			class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-end gap-x-2 gap-y-1.5 md:gap-x-3"
+		>
 			{#if draft}
 				<!-- A platform's declaration ("By posting, you agree to…") stays right above the publish button. -->
 				<div
@@ -1271,7 +1294,8 @@
 				<Button
 					type="button"
 					intent="focal"
-					class="relative min-h-11 min-w-36 max-md:min-w-32 max-md:flex-1"
+					multiline
+					class="relative min-h-11 min-w-36 max-md:min-w-0 max-md:flex-1 max-md:shrink max-md:basis-38 max-md:px-2 max-md:py-0 max-md:leading-tight"
 					disabled={busy || blocked}
 					title={blockedReason || undefined}
 					onclick={runPrimary}
@@ -1286,7 +1310,8 @@
 							/>
 						</span>
 					{/if}
-					<span class={busy ? 'opacity-0' : ''}>{primaryLabel}</span>
+					<!-- On a phone a long label takes two lines, which fit the height the button always has. -->
+					<span class={['max-md:text-balance', busy && 'opacity-0']}>{primaryLabel}</span>
 				</Button>
 			{:else}
 				<div class="min-w-0 flex-1 text-sm text-muted-foreground">{@render notices()}</div>

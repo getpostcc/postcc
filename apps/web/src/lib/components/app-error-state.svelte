@@ -3,6 +3,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { helpURL, productSite } from '#lib/product-site.ts';
 	import { resolveAppErrorProjection } from '#lib/app-error-presentation.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
@@ -108,7 +109,13 @@
 			{#if recovery.showDestinations}
 				<nav aria-label={m.app_error_destinations()}>
 					<div class="grid gap-2 sm:grid-cols-2">
-						<Button href={links.home} variant="outline" class="min-h-11 w-full justify-start">
+						<!-- The home address opens the composer only when it was asked for. -->
+						<Button
+							href={links.home}
+							variant="outline"
+							class="min-h-11 w-full justify-start"
+							onclick={() => sidebarPreferences.requestComposer()}
+						>
 							<ThemeIcon role="compose" data-icon="inline-start" />
 							{m.common_new_post()}
 						</Button>

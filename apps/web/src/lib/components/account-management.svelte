@@ -67,6 +67,9 @@
 		providerStatusClass,
 		providerStatusLabel,
 		providerTitle,
+		COMMON_PLATFORMS,
+		HOSTED_FIRST_PLATFORMS,
+		HOSTED_NAMED_PLATFORMS,
 		providerIsClosed,
 		providerUnavailability
 	} from './account-presentation';
@@ -423,17 +426,7 @@
 	// in a list of their own, each with its reason; admins see them with the
 	// action that sets them up. Planned networks and the test network stay in All
 	// features.
-	const commonPlatforms = ['youtube', 'tiktok', 'instagram', 'facebook', 'x'];
-	// The hosted service names every network it is opening, so a member can see
-	// which ones are still under the network's review. A self-hosted instance
-	// names the common ones its admin has not turned on.
-	const hostedPlatforms = [...commonPlatforms, 'threads', 'linkedin', 'pinterest', 'telegram'];
-	// The hosted service opens a fixed set of networks. The ones that need no
-	// review (Telegram, Discord, Bluesky, Mastodon) work from the first day, so
-	// they belong in the first list instead of folded under More platforms.
-	const firstListPlatforms = hosted
-		? [...hostedPlatforms, 'discord', 'bluesky', 'mastodon']
-		: commonPlatforms;
+	const firstListPlatforms = hosted ? HOSTED_FIRST_PLATFORMS : COMMON_PLATFORMS;
 	const simpleMode = $derived(interfaceMode.mode === 'simple');
 	let simpleProviders = $derived(
 		connectionProviderEntries.filter(
@@ -455,11 +448,13 @@
 		simpleProviders.filter((provider) => !commonProviders.includes(provider))
 	);
 	// Networks a member cannot connect yet, so the list does not silently leave
-	// them out.
+	// them out. The hosted service names every network it is opening, so a member
+	// can see which ones are still under the network's review. A self-hosted
+	// instance names the common ones its admin has not turned on.
 	let unavailableProviders = $derived(
 		viewerSetsUpPlatforms
 			? []
-			: (hosted ? hostedPlatforms : commonPlatforms)
+			: (hosted ? HOSTED_NAMED_PLATFORMS : COMMON_PLATFORMS)
 					.map((platform) =>
 						setupRequiredProviders.find(
 							(provider) =>

@@ -111,3 +111,30 @@ it('brings a few lines of the field above the keyboard, and the caret always', (
 		-100 - 120 - 12
 	);
 });
+
+it('puts the edited line first where only a few lines fit', () => {
+	// A phone on its side: 105 of its pixels are left, too few for five lines.
+	const visible = { top: 200, bottom: 305 };
+	const distance = keyboardScroll(
+		{ top: 100, bottom: 400 },
+		{ top: 330, bottom: 354 },
+		visible,
+		24
+	);
+	expect(354 - distance).toBeLessThanOrEqual(305 - 12);
+	expect(330 - distance).toBeGreaterThanOrEqual(200 + 12);
+});
+
+it('tells the layout how much of it the keyboard covers', async () => {
+	const viewport = new FakeViewport(844, 390);
+	stop = trackOnScreenKeyboard(viewport, document);
+	const covered = () => document.documentElement.style.getPropertyValue('--keyboard-height');
+	const text = field('<textarea></textarea>');
+	text.focus();
+	await Promise.resolve();
+	viewport.resize(844, 120);
+	expect(covered()).toBe('270px');
+	text.blur();
+	await Promise.resolve();
+	expect(covered()).toBe('');
+});

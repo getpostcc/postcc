@@ -192,6 +192,23 @@ const hostedPlatforms = new Set([
 	'x'
 ]);
 
+/** The networks most people publish to, in the order every list shows them. */
+export const COMMON_PLATFORMS = ['youtube', 'tiktok', 'instagram', 'facebook', 'x'];
+/** Networks the hosted service names while they are not open yet. */
+export const HOSTED_NAMED_PLATFORMS = [
+	...COMMON_PLATFORMS,
+	'threads',
+	'linkedin',
+	'pinterest',
+	'telegram'
+];
+/**
+ * The hosted service opens a fixed set of networks. The ones that need no review
+ * (Telegram, Discord, Bluesky, Mastodon) work from the first day, so they belong
+ * in the first list instead of folded under More platforms.
+ */
+export const HOSTED_FIRST_PLATFORMS = [...HOSTED_NAMED_PLATFORMS, 'discord', 'bluesky', 'mastodon'];
+
 export function providerIsClosed(provider: ProviderEntry, hosted: boolean): boolean {
 	return providerNeedsAdminSetup(provider) || (hosted && !hostedPlatforms.has(provider.platform));
 }

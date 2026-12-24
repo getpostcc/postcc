@@ -1077,6 +1077,15 @@ test.describe("not found", () => {
     return errors;
   }
 
+  test("New post on the recovery page opens a new post", async ({ page, request }) => {
+    const auth = await registerUser(request, `not-found-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Lost and found");
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto(missingPath);
+    await page.getByTestId("app-error-page").getByRole("link", { name: "New post" }).click();
+    await expect(page.getByTestId("simple-composer")).toBeVisible();
+  });
+
   test("unknown documents return 404 with a complete recovery page", async ({ page, request }) => {
     const errors = captureBrowserErrors(page);
     const response = await page.goto(missingPath);

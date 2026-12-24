@@ -2,7 +2,13 @@
 // post: the author marks the platforms it is meant for and previews it there
 // under a sample account. The choice is a note on this device; the saved
 // draft has no destinations until real accounts are connected and picked.
-import type { SocialAccount } from '#lib/api/client.ts';
+import type { ProviderInfo, SocialAccount } from '#lib/api/client.ts';
+import {
+	HOSTED_FIRST_PLATFORMS,
+	isConnectorProvider,
+	providerIsClosed,
+	providerUnavailability
+} from '#lib/components/account-presentation.ts';
 import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 
 /** Platforms offered before any account is connected, in display order. */
@@ -17,31 +23,78 @@ export const TRIAL_PLATFORMS = [
 	'bluesky'
 ] as const;
 
-/** The short-video trio the product is built around. */
-const DEFAULT_TRIAL_PLATFORMS = ['youtube', 'tiktok', 'instagram'];
+/** Every platform a trial can be marked for, in display order. */
+const KNOWN_PLATFORMS = [...new Set<string>([...TRIAL_PLATFORMS, ...HOSTED_FIRST_PLATFORMS])];
 
-/** Where a kind of content mostly goes, by the answer given after signing up. */
+/** One platform of the list; `closed` says why it cannot be connected yet. */
+export type TrialPlatform = { key: string; closed: string };
+
+/**
+ * The list before any account is connected. The hosted service puts what can be
+ * connected now first and names the rest as closed, by the same judgement as the
+ * window that connects an account. A self-hosted instance lists every platform.
+ */
+export function trialPlatformList(
+	providers: readonly ProviderInfo[] | undefined,
+	hosted: boolean
+): TrialPlatform[] {
+	if (!hosted || !providers)
+		return TRIAL_PLATFORMS.map((platform) => ({ key: platform, closed: '' }));
+	const direct = new Map(
+		providers
+			.filter((provider) => !isConnectorProvider(provider))
+			.map((provider) => [provider.platform, provider])
+	);
+	const open: TrialPlatform[] = [];
+	const closed: TrialPlatform[] = [];
+	for (const platform of KNOWN_PLATFORMS) {
+		const provider = direct.get(platform);
+		if (!provider) continue;
+		if (!providerIsClosed(provider, hosted)) open.push({ key: platform, closed: '' });
+		else if (TRIAL_PLATFORMS.some((named) => named === platform))
+			closed.push({ key: platform, closed: providerUnavailability(provider, hosted).label });
+	}
+	return [...open, ...closed];
+}
+
+/** How many platforms are marked before the author chooses. */
+const DEFAULT_COUNT = 3;
+
+/**
+ * Where a kind of content mostly goes, by the answer given after signing up:
+ * the first three are marked. The later ones step in for those not open yet.
+ */
 function trialPlatformsFor(contentKind: string): readonly string[] {
 	if (contentKind === 'long_video') return ['youtube', 'facebook'];
-	if (contentKind === 'images_text') return ['instagram', 'facebook', 'x'];
-	return DEFAULT_TRIAL_PLATFORMS;
+	if (contentKind === 'images_text') return ['instagram', 'facebook', 'x', 'bluesky', 'discord'];
+	return ['youtube', 'tiktok', 'instagram'];
 }
 
 const storageKey = (workspaceId: string) => `postcc-trial-platforms:${workspaceId}`;
 
 /** Keeps known platforms, once each, in display order. */
 export function normalizeTrialPlatforms(platforms: readonly string[]): string[] {
-	return TRIAL_PLATFORMS.filter((platform) => platforms.includes(platform));
+	return KNOWN_PLATFORMS.filter((platform) => platforms.includes(platform));
 }
 
 /**
  * The platforms the author marked on this device. Before any choice they follow
  * what the organization said it mostly posts, and are the short-video trio
- * when it said nothing.
+ * when it said nothing. A platform that cannot be connected yet is never marked
+ * for the author: they would find out only after writing the post.
  */
-export function readTrialPlatforms(workspaceId: string, contentKind = ''): string[] {
+export function readTrialPlatforms(
+	workspaceId: string,
+	contentKind: string,
+	list: readonly TrialPlatform[]
+): string[] {
 	const stored = readLocalStorage(storageKey(workspaceId));
-	if (stored === null) return [...trialPlatformsFor(contentKind)];
+	if (stored === null) {
+		const open = list.filter((platform) => !platform.closed).map((platform) => platform.key);
+		return trialPlatformsFor(contentKind)
+			.filter((platform) => open.includes(platform))
+			.slice(0, DEFAULT_COUNT);
+	}
 	return normalizeTrialPlatforms(stored.split(','));
 }
 

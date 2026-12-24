@@ -489,10 +489,10 @@
 				return m.video_upload_compressing();
 			case 'uploading':
 				return isVideoFile(item.file) ? m.video_upload_uploading() : m.common_uploading();
+			// Everything is sent. What takes the next seconds is the server looking at the video.
 			case 'finalizing':
-				return m.video_upload_finalizing();
 			case 'processing':
-				return m.video_upload_processing();
+				return isVideoFile(item.file) ? m.video_upload_inspecting() : m.video_upload_finalizing();
 		}
 	}
 

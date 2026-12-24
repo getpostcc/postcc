@@ -1,6 +1,6 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `fa788739d6d5` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `95ce2418ac56` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
 ## Added (369)
 

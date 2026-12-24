@@ -74,6 +74,8 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { MediaQuery, SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import { client, type SocialAccount, type Workspace } from '#lib/api/client.ts';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
+	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
 	import {
 		loadCapabilityCatalog,
 		loadWorkspaceAccounts,
@@ -85,7 +87,8 @@
 		recommendedTimesQueryOptions,
 		publicationDetailQueryOptions,
 		publicationReviewsQueryOptions,
-		schedulingQueryKeys
+		schedulingQueryKeys,
+		accountProvidersQueryOptions
 	} from '@openpost/query-catalog';
 	import { publicationReviewQueryAPI } from '#lib/query/publication-reviews.ts';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -127,7 +130,7 @@
 		readTrialPlatforms,
 		toggleTrialPlatform,
 		trialAccount,
-		TRIAL_PLATFORMS,
+		trialPlatformList,
 		writeTrialPlatforms
 	} from '#lib/composer/trial-platforms.ts';
 	import SimpleInlineSettings from './compose/simple-inline-settings.svelte';
@@ -1245,10 +1248,24 @@
 		// Callers may run inside an effect, which must not come to depend on the count.
 		lastChoicePost = untrack(() => lastChoicePost) + 1;
 	}
+	// The hosted service marks what can be connected now, as its connect window sees it.
+	const hostedTrial = isHostedEdition();
+	const trialProvidersQuery = createQuery(() => ({
+		...accountProvidersQueryOptions(accountCatalogQueryAPI, selectedWorkspaceId),
+		enabled: hostedTrial && trialActive
+	}));
+	const trialListReady = $derived(!hostedTrial || trialProvidersQuery.data !== undefined);
+	const trialList = $derived(trialPlatformList(trialProvidersQuery.data, hostedTrial));
 	const trialPlatforms = $derived(
 		trialChoice?.workspaceId === selectedWorkspaceId
 			? trialChoice.platforms
-			: readTrialPlatforms(selectedWorkspaceId, trialProfileQuery.data?.profile.content_kind)
+			: trialListReady
+				? readTrialPlatforms(
+						selectedWorkspaceId,
+						trialProfileQuery.data?.profile.content_kind ?? '',
+						trialList
+					)
+				: []
 	);
 	function toggleTrial(platform: string) {
 		const platforms = toggleTrialPlatform(trialPlatforms, platform);
@@ -4648,6 +4665,33 @@
 		};
 	});
 
+	// A time picked for a draft is part of the draft: it is still there after leaving the page,
+	// and nothing goes out until the author schedules it. A time that has passed is not stored.
+	$effect(() => {
+		void selectedDate;
+		void selectedTime;
+		untrack(() => {
+			if (hasContent && selectedScheduleIsReachable() && getSaveSnapshot() !== lastSavedSnapshot)
+				scheduleAutoSave();
+		});
+	});
+
+	// Choosing "publish now" takes the picked time out of the draft, and going back returns it.
+	let setAside: { date: CalendarDate; time: string } | null = null;
+	function changeDeliveryMode(mode: 'now' | 'schedule' | 'queue') {
+		if (mode === 'schedule') {
+			if (setAside && !selectedDate && !selectedTime) {
+				selectedDate = setAside.date;
+				selectedTime = setAside.time;
+			}
+			setAside = null;
+		} else if (selectedDate && selectedTime) {
+			setAside = { date: selectedDate, time: selectedTime };
+			selectedDate = undefined;
+			selectedTime = null;
+		}
+	}
+
 	async function quickSchedule() {
 		if (!selectedDate || !selectedTime) {
 			if (!(await fillNextSlot(true))) return;
@@ -6218,6 +6262,7 @@
 		<div
 			class="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-4 py-2 text-sm"
 			data-testid="simple-composer-return"
+			data-keyboard-collapse
 		>
 			<span>
 				{simpleUnsupported
@@ -6273,11 +6318,13 @@
 			onClearAccounts={clearAllAccounts}
 			onConnect={() => (connectDialogOpen = true)}
 			trialPlatforms={trialActive
-				? TRIAL_PLATFORMS.map((platform) => ({
-						key: platform,
-						name: getPlatformName(platform),
-						selected: trialPlatforms.includes(platform)
-					}))
+				? trialListReady || trialProvidersQuery.isError
+					? trialList.map((platform) => ({
+							...platform,
+							name: getPlatformName(platform.key),
+							selected: trialPlatforms.includes(platform.key)
+						}))
+					: []
 				: undefined}
 			onToggleTrialPlatform={toggleTrial}
 			titleFields={simpleTitleFields}
@@ -6314,6 +6361,7 @@
 				: ''}
 			{recommendedTimes}
 			onPickTime={pickScheduleTime}
+			onModeChange={changeDeliveryMode}
 			scheduleTarget={selectedScheduleISO ? targetTimeLabel(selectedScheduleISO) : ''}
 			notices={simpleNotices}
 			{saveIndicator}
@@ -6404,6 +6452,7 @@
 		<div
 			class="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3"
 			data-testid="desktop-composer-controls"
+			data-keyboard-collapse
 		>
 			<div class="flex flex-wrap items-center gap-2">
 				{@render socialSetControl()}
@@ -6565,7 +6614,7 @@
 		{@const full = fullEditor}
 		<div class="flex min-h-0 flex-1 overflow-hidden">
 			<!-- Compose Column -->
-			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+			<div class="flex min-h-0 flex-1 flex-col overflow-y-auto" data-keyboard-room>
 				{@render deliveryFeedbackBlocks()}
 				<div class="mx-auto w-full max-w-2xl px-3 py-4 md:px-6 md:py-6">
 					{#if error}

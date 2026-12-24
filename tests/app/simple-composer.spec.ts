@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { components } from "@openpost/api-contract";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import {
+  authenticatePage,
+  createPublication,
+  createWorkspace,
+  markHostedEdition,
+  registerUser,
+} from "./helpers";
 import { execute } from "./database";
 
 type Setting = components["schemas"]["SettingDefinition"];
@@ -544,6 +550,65 @@ test.describe("simple publish page", () => {
   // https://developers.tiktok.com/doc/content-sharing-guidelines
   // The settings, rules and wording below are the server's own; the test only
   // stands in for TikTok's answer about this creator.
+  test("the hosted service starts a trial on what can be connected now", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-hosted-${randomUUID()}@example.com`);
+    await createWorkspace(request, auth.token, "Hosted trial");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await markHostedEdition(page);
+    let open = ["youtube", "discord", "bluesky", "mastodon"];
+    await page.route("**/api/v1/accounts/providers?**", (route) =>
+      route.fulfill({
+        json: [
+          ...["bluesky", "discord", "facebook", "instagram", "linkedin", "mastodon"],
+          ...["pinterest", "telegram", "threads", "tiktok", "x", "youtube"],
+        ].map((platform) => ({
+          platform,
+          auth_mode: "oauth",
+          status: open.includes(platform) ? "available" : "needs_configuration",
+          configured: open.includes(platform),
+          readiness: open.includes(platform)
+            ? { state: "healthy", connectable: true, publishable: true }
+            : { state: "needs_configuration", connectable: false },
+        })),
+      }),
+    );
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    const platforms = page.getByTestId("simple-composer-trial-platforms").getByRole("button");
+    await expect(platforms).toHaveText([
+      "YouTube",
+      "Bluesky",
+      "Discord",
+      "Mastodon",
+      ...["TikTok", "Instagram", "Facebook", "X", "Threads", "LinkedIn"].map(
+        (name) => new RegExp(`^\\s*${name}\\s+· Coming later\\s*$`),
+      ),
+    ]);
+    const marked = page
+      .getByTestId("simple-composer-trial-platforms")
+      .getByRole("button", { pressed: true });
+    await expect(marked).toHaveText(["YouTube"]);
+
+    // One that is not open can still be looked at, and says so while it is marked.
+    await platforms.filter({ hasText: "TikTok" }).click();
+    await expect(marked).toHaveText(["YouTube", /TikTok\s+· Coming later/]);
+
+    // The same window as always says the same about it.
+    await page.getByTestId("simple-composer-primary").click();
+    const connect = page.getByTestId("composer-connect-dialog");
+    await expect(connect.getByText("Coming later").first()).toBeVisible();
+
+    // The day TikTok opens, the list follows by itself.
+    open = [...open, "tiktok"];
+    await page.evaluate(() => localStorage.clear());
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    await expect(marked).toHaveText(["YouTube", "TikTok"]);
+  });
+
   test("a workspace without accounts drafts a post and previews it before connecting", async ({
     page,
     request,
@@ -1694,6 +1759,215 @@ test.describe("simple publish page on a phone", () => {
     await expect(page.getByTestId("simple-composer-status")).toContainText("Ready to post.");
     expect((await actions.boundingBox())!.height).toBe(height);
   });
+
+  test("the publish button shows its whole label in every language", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const auth = await registerUser(request, `simple-label-${randomUUID()}@example.com`);
+    const empty = await createWorkspace(request, auth.token, "No account");
+    const workspace = await createWorkspace(request, auth.token, "One account");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','label-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    const at = new Date(Date.now() + 300 * 24 * 60 * 60 * 1000);
+    at.setUTCHours(23, 45, 0, 0);
+    const post = await createPublication(request, auth.token, workspace.id, "Late in the year.", {
+      social_account_ids: [account],
+      scheduled_at: at.toISOString(),
+    });
+
+    const primary = page.getByTestId("simple-composer-primary");
+    const bar = page.getByTestId("simple-composer-actions");
+    const clipped: string[] = [];
+    const look = async (what: string) => {
+      const heights: number[] = [];
+      for (const width of [375, 390, 414]) {
+        await page.setViewportSize({ width, height: 800 });
+        const seen = await primary.evaluate((button) => {
+          const frame = button.getBoundingClientRect();
+          const range = document.createRange();
+          range.selectNodeContents(button.lastElementChild!);
+          const text = range.getBoundingClientRect();
+          return {
+            label: button.textContent?.trim(),
+            whole:
+              text.left >= frame.left + 4 &&
+              text.right <= frame.right - 4 &&
+              text.top >= frame.top &&
+              text.bottom <= frame.bottom &&
+              frame.left >= 0 &&
+              frame.right <= window.innerWidth,
+          };
+        });
+        if (!seen.label || !seen.whole) clipped.push(`${what} ${width}: ${seen.label}`);
+        heights.push((await bar.boundingBox())!.height);
+      }
+      return heights.join();
+    };
+    const languages = "ar de en es fr it ja ko pl pt pt-BR ru sk tr zh".split(" ");
+    for (const language of languages) {
+      await page
+        .context()
+        .addCookies([
+          { name: "PARAGLIDE_LOCALE", value: language, url: test.info().project.use.baseURL! },
+        ]);
+      await page.goto(`/?workspace_id=${empty.id}`);
+      await expect(primary).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("lang", new RegExp(`^${language}`));
+      await expect(page.getByTestId("simple-composer-trial-platforms")).toBeVisible();
+      await look(`${language} connect`);
+
+      await page.goto(`/?workspace_id=${workspace.id}`);
+      await expect(page.locator(`#simple-composer-account-${account}`)).toBeVisible();
+      await page.goto(`/publications/${post.id}`);
+      const modes = page.getByRole("radio");
+      await expect(modes.nth(1)).toBeChecked();
+      const scheduled = await look(`${language} schedule`);
+      await modes.nth(0).tap();
+      const now = await look(`${language} now`);
+      await modes.nth(2).tap();
+      const queue = await look(`${language} queue`);
+      expect([now, queue], `${language}: the bar keeps its height`).toEqual([scheduled, scheduled]);
+      await modes.nth(1).tap();
+      await expect(primary).toHaveText(/\d/);
+    }
+    // The usual iPhone keeps the buttons on one row, in the languages of the first customers.
+    for (const language of ["en", "zh"]) {
+      await page
+        .context()
+        .addCookies([
+          { name: "PARAGLIDE_LOCALE", value: language, url: test.info().project.use.baseURL! },
+        ]);
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.reload();
+      await expect(primary).toBeVisible();
+      expect((await bar.boundingBox())!.height).toBeLessThan(125);
+    }
+    expect(clipped).toEqual([]);
+  });
+
+  for (const how of ["a recommended time", "a time of their own"]) {
+    test(`a draft remembers ${how} without being scheduled`, async ({ page, request }) => {
+      const auth = await registerUser(request, `simple-time-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, auth.token, "Remembered time");
+      const account = randomUUID();
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','time-${account}','bluesky','${account}','studio','\\x00',true);`,
+      );
+      await answerForBluesky(page, account);
+      await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+      await page.goto("/");
+      await page.getByRole("textbox", { name: "Post text", exact: true }).fill("Remember my time");
+      await expect(page).toHaveURL(/\/publications\//);
+
+      const later = page.getByRole("radio", { name: "Schedule for later" });
+      const now = page.getByRole("radio", { name: "Publish now" });
+      const primary = page.getByTestId("simple-composer-primary");
+      const stored = async () => {
+        const id = new URL(page.url()).pathname.split("/").pop();
+        const response = await request.get(`/api/v1/publications/${id}`, {
+          headers: { Authorization: `Bearer ${auth.token}` },
+        });
+        const post = await response.json();
+        return `${post.status} ${post.scheduled_at ? "with" : "without"} a time`;
+      };
+      await later.tap();
+      const choices = page.getByTestId("simple-composer-recommended").getByRole("button");
+      if (how === "a recommended time") {
+        await expect.poll(() => choices.count()).toBeGreaterThan(1);
+        await choices.first().tap();
+      } else {
+        await page.getByRole("button", { name: "Pick a time", exact: true }).tap();
+        const time = page
+          .getByTestId("schedule-dialog-shell")
+          .getByLabel("Publish time", { exact: true });
+        await expect(time).toHaveValue(/\d/);
+        await time.fill("23:45");
+        await page.keyboard.press("Escape");
+      }
+      await expect.poll(stored, { timeout: 10_000 }).toBe("draft with a time");
+      const label = await primary.innerText();
+
+      await page.reload();
+      await expect(later).toBeChecked();
+      await expect(primary).toHaveText(label);
+
+      // Publishing now after all: the time leaves the draft too.
+      await now.tap();
+      await expect.poll(stored, { timeout: 10_000 }).toBe("draft without a time");
+      await later.tap();
+      await expect(primary).toHaveText(label);
+    });
+  }
+
+  for (const [device, width, height, left] of [
+    ["a phone on its side", 844, 390, 120],
+    ["a tablet", 1024, 768, 380],
+  ] as const) {
+    test(`the line being written stays in view on ${device}`, async ({ page, request }) => {
+      await page.setViewportSize({ width, height });
+      const auth = await registerUser(request, `simple-wide-${randomUUID()}@example.com`);
+      const workspace = await createWorkspace(request, auth.token, "Wide keyboard");
+      const account = randomUUID();
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','wide-${account}','bluesky','${account}','studio','\\x00',true);`,
+      );
+      await answerForBluesky(page, account);
+      await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+      await page.addInitScript(
+        ([w, h]) => {
+          const viewport = Object.assign(new EventTarget(), { width: w, height: h, offsetTop: 0 });
+          Object.defineProperty(window, "visualViewport", { value: viewport });
+          Object.assign(window, {
+            showKeyboard(visible: number) {
+              viewport.height = visible;
+              viewport.dispatchEvent(new Event("resize"));
+            },
+          });
+        },
+        [width, height] as const,
+      );
+      const keyboard = (visible: number) =>
+        page.evaluate(
+          (h) => (window as unknown as { showKeyboard(h: number): void }).showKeyboard(h),
+          visible,
+        );
+      await page.goto("/");
+      const text = page.getByRole("textbox", { name: "Post text", exact: true });
+      const actions = page.getByTestId("simple-composer-actions");
+      await expect(actions).toBeVisible();
+      await text.tap();
+      const before = await page.getByTestId("simple-composer-scroll").boundingBox();
+      await keyboard(left);
+      await expect(actions).toBeHidden();
+
+      // Where the caret's line is, in the part of the screen the keyboard leaves.
+      const line = () =>
+        page.evaluate(() => {
+          const range = window.getSelection()!.getRangeAt(0).cloneRange();
+          range.setStart(range.endContainer, Math.max(0, range.endOffset - 1));
+          const { top, bottom } = range.getBoundingClientRect();
+          return { top, bottom };
+        });
+      for (let n = 1; n <= 9; n += 1) {
+        await page.keyboard.type(`Line ${n}`);
+        await expect
+          .poll(async () => {
+            const { top, bottom } = await line();
+            return top >= 0 && bottom <= left ? "in view" : `${top} to ${bottom}`;
+          })
+          .toBe("in view");
+        if (n < 9) await page.keyboard.press("Enter");
+      }
+
+      await text.blur();
+      await keyboard(height);
+      await expect(actions).toBeVisible();
+      expect(await page.getByTestId("simple-composer-scroll").boundingBox()).toEqual(before);
+    });
+  }
 
   test("one press opens the phone's files, and the page never speaks of dragging", async ({
     page,

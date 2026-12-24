@@ -272,12 +272,21 @@
 
 	/* The publish page keeps its buttons above that navigation: toasts stay clear of both. */
 	html:has([data-publish-bar]) {
-		--toast-bottom-clearance: calc(3.5rem + 7.25rem + env(safe-area-inset-bottom));
+		--toast-bottom-clearance: calc(
+			3.5rem + var(--publish-bar-height, 7.25rem) + env(safe-area-inset-bottom)
+		);
 	}
+}
 
-	/* While the on-screen keyboard is open the field being edited gets the screen
-	   (lib/on-screen-keyboard.ts): the bottom navigation and marked header rows step aside. */
-	html[data-keyboard-open] :is([data-slot='mobile-bottom-nav'], [data-keyboard-collapse]) {
-		display: none;
+/* While the on-screen keyboard is open the field being edited gets the screen
+   (lib/on-screen-keyboard.ts), on a tablet and a phone on its side as well: the bottom
+   navigation and marked rows step aside, and what scrolls can scroll its end above the keys. */
+html[data-keyboard-open] :is([data-slot='mobile-bottom-nav'], [data-keyboard-collapse]) {
+	display: none;
+}
+
+@media (min-width: 48rem) {
+	html[data-keyboard-open] [data-keyboard-room] {
+		padding-bottom: var(--keyboard-height, 0px);
 	}
 }
