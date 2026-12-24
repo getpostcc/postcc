@@ -5,6 +5,7 @@
 	with their open slots, the latest drafts, and, once an account collects them,
 	recent results and comments waiting for an answer. Everything
 	comes from the Workspace's stored state, so tasks tick themselves off.
+	Last, once the first post is on its way, how to install the app.
 -->
 <script lang="ts">
 	import { goto } from '$app/navigation';
@@ -29,19 +30,21 @@
 	import HomeComments from '#lib/components/home/home-comments.svelte';
 	import HomeResults from '#lib/components/home/home-results.svelte';
 	import HomeDrafts from '#lib/components/home/home-drafts.svelte';
+	import HomeFrame from '#lib/components/home/home-frame.svelte';
 	import HomeGoal from '#lib/components/home/home-goal.svelte';
 	import HomeGuide, { type GuideTask } from '#lib/components/home/home-guide.svelte';
+	import HomeInstall from '#lib/components/home/home-install.svelte';
 	import HomeQuestions from '#lib/components/home/home-questions.svelte';
 	import HomeStreak from '#lib/components/home/home-streak.svelte';
 	import HomeWeek from '#lib/components/home/home-week.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
-	import PageContainer from '#lib/components/page-container.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { allowanceLevel, dayPeriod, postsLeft, upcomingDays } from '#lib/home/workbench.ts';
+	import { allowanceLevel, postsLeft, upcomingDays } from '#lib/home/workbench.ts';
 	import { planPageHref } from '#lib/plan-page.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
+	import { isStarterTaskFinished, orderStarterTasks } from '#lib/starter-progress.ts';
 	import { starterTaskTitle } from '#lib/starter-task-title.ts';
 	import { recentPosts } from '#lib/analytics/post-performance.ts';
 	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
@@ -52,10 +55,10 @@
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { workspaceRhythmQuery } from '#lib/query/rhythm.ts';
+	import { createStarterProgress } from '#lib/query/starter-progress.svelte.ts';
 	import {
 		claimStarterRewards,
 		skipStarterTask,
-		starterTasksQuery,
 		type StarterTask
 	} from '#lib/query/starter-tasks.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
@@ -71,27 +74,15 @@
 	const canEdit = $derived(Boolean(workspace?.can_edit));
 	const stage = $derived(gettingStartedStages.stage(workspaceId));
 
-	// The page is opened and left within a day; the greeting follows the clock at entry.
+	// The page is opened and left within a day; its week starts at entry.
 	const now = new Date();
-	const name = $derived(
-		$auth.user?.display_name || $auth.user?.email?.split('@')[0] || m.common_untitled_user()
-	);
-	const greeting = $derived.by(() => {
-		const period = dayPeriod(now);
-		if (period === 'morning') return m.home_greeting_morning({ name });
-		if (period === 'afternoon') return m.home_greeting_afternoon({ name });
-		return m.home_greeting_evening({ name });
-	});
-	const today = $derived(
-		now.toLocaleDateString(getLocaleTag(), { month: 'long', day: 'numeric', weekday: 'long' })
-	);
 
-	// Tasks finish on other pages, so every visit asks again.
-	const tasksQuery = createQuery(() => ({
-		...starterTasksQuery(workspaceId, canEdit && stage !== 'done'),
-		refetchOnMount: 'always' as const
-	}));
-	const starter = $derived(tasksQuery.data);
+	const guideWanted = $derived(canEdit && stage !== 'done');
+	const progress = createStarterProgress(
+		() => workspaceId,
+		() => guideWanted
+	);
+	const starter = $derived(progress.data);
 	// The goal, the pause and skipped tasks are the team's; only its admins change them.
 	const canManage = $derived(workspace?.role === 'admin');
 
@@ -125,37 +116,52 @@
 		return m.home_task_busy_week_why();
 	}
 
+	/** When a reward that cannot be had today comes, in words. */
+	function rewardDay(state: GuideTask['state'], unlockDay: number, day: number): string {
+		const tomorrow = unlockDay - day === 1;
+		if (state === 'waiting') {
+			return tomorrow ? m.home_task_waits_tomorrow() : m.home_task_waits_day({ day: unlockDay });
+		}
+		if (state !== 'locked') return '';
+		return tomorrow ? m.home_task_unlocks_tomorrow() : m.home_task_unlocks_day({ day: unlockDay });
+	}
+
 	const tasks = $derived.by((): GuideTask[] => {
 		if (!starter) return [];
-		return (starter.tasks ?? []).map((task) => ({
+		const { day, draft_id: draftId } = starter;
+		return progress.tasks.map((task) => ({
 			key: task.key,
 			state: task.state,
 			title: starterTaskTitle(task.key),
-			why: taskWhy(task.key, starter.draft_id),
+			why: taskWhy(task.key, draftId),
 			reward: rewardLabel(task.reward),
 			rewarded: task.rewarded,
-			unlocks:
-				task.unlock_day - starter.day === 1
-					? m.home_task_unlocks_tomorrow()
-					: m.home_task_unlocks_day({ day: task.unlock_day }),
+			rewardDay: rewardDay(task.state, task.unlock_day, day),
 			// The weekly goal is a team setting.
 			actionable: task.key !== 'weekly_goal' || canManage
 		}));
 	});
-	// Finished means nothing is left to do or to wait for.
+	const firstPostState = $derived(tasks.find((task) => task.key === 'first_post')?.state);
+	// Complete means nothing is left to do or to wait for: a reward still to come is claimed here.
 	const complete = $derived(
 		tasks.length > 0 && tasks.every((task) => task.state === 'done' || task.state === 'skipped')
 	);
 	const rewardPending = $derived((starter?.tasks ?? []).some((task) => task.reward_pending));
-	const guideWanted = $derived(canEdit && stage !== 'done');
 	const showGuide = $derived(guideWanted && tasks.length > 0 && !complete);
 	// Once the first post is out the team is working: its week leads and the tasks fold below it.
-	const working = $derived(
-		tasks.some((task) => task.key === 'first_post' && task.state === 'done')
+	// On the day itself the tasks stay on top, so that the tick is seen.
+	const working = $derived(firstPostState === 'done');
+	const firstPostOut = $derived(
+		firstPostState !== undefined && isStarterTaskFinished(firstPostState)
 	);
 	// The sign-up questions set up the first post, so they are asked in the first week before it.
 	const askProfile = $derived(
-		canManage && starter !== undefined && !starter.profile.answered && starter.day <= 7 && !working
+		showGuide &&
+			canManage &&
+			starter !== undefined &&
+			!starter.profile.answered &&
+			starter.day <= 7 &&
+			!firstPostOut
 	);
 
 	// A finished Workspace never sees the tasks again on this device.
@@ -179,21 +185,37 @@
 		if (pending.length === 0 || !workspaceId) return;
 		for (const task of pending) claimed.add(task.key);
 		void claimStarterRewards(workspaceId)
-			.then((paid) => {
-				for (const task of paid) {
-					const reward = rewardLabel(task.reward);
-					if (reward) showToast(m.home_task_reward_paid({ reward }), 'success');
-				}
-			})
+			.then(announceRewards)
 			// The reward stays pending and the next visit asks again.
 			.catch(() => undefined);
 	});
 
-	// Left alone, the card is open while the first post is still ahead and something can be done
-	// today; it is folded once the team is working or every remaining task waits for its day.
+	/** One message for everything paid at once: which tasks were finished, and what they gave. */
+	function announceRewards(paid: StarterTask[]) {
+		const totals = new Map<string, number>();
+		for (const { reward } of paid) {
+			if (reward) totals.set(reward.limit_key, (totals.get(reward.limit_key) ?? 0) + reward.amount);
+		}
+		const rewards = [...totals]
+			.map(([limit_key, amount]) => rewardLabel({ limit_key, amount }))
+			.filter(Boolean);
+		if (rewards.length === 0) return;
+		const list = new Intl.ListFormat(getLocaleTag());
+		const titles = orderStarterTasks(paid).map((task) => starterTaskTitle(task.key));
+		showToast(m.home_tasks_paid({ tasks: list.format(titles) }), 'success', {
+			id: 'starter-rewards',
+			description: m.home_tasks_paid_rewards({ rewards: list.format(rewards) }),
+			// A phone keeps the next task's button and the navigation at the bottom.
+			position: 'top-center',
+			duration: 6_000
+		});
+	}
+
+	// Left alone, the card is open while the first post is still ahead; it is folded once the team
+	// is working or nothing is left to do.
 	const guideCollapsed = $derived(
 		gettingStartedStages.collapsed(workspaceId) ??
-			(working || !tasks.some((task) => task.state === 'open'))
+			(working || !tasks.some((task) => task.state === 'open' || task.state === 'locked'))
 	);
 
 	let goalOpen = $state(false);
@@ -293,6 +315,12 @@
 		refetchOnMount: 'always' as const
 	}));
 	const rhythm = $derived(rhythmQuery.data);
+
+	// Installing is offered to people who already publish, never on the way to a first post.
+	const showInstall = $derived(
+		firstPostOut || (rhythm?.published ?? 0) > 0 || (rhythm?.streak_weeks ?? 0) > 0
+	);
+
 	// Without a goal there is nothing to read, so the card is only for whoever can set one.
 	const showGoal = $derived(Boolean(rhythm) && (canManage || (rhythm?.goal ?? 0) > 0));
 
@@ -355,7 +383,7 @@
 	}
 
 	const loading = $derived(
-		Boolean(workspaceId) && (scheduledQuery.isPending || (guideWanted && tasksQuery.isPending))
+		Boolean(workspaceId) && (scheduledQuery.isPending || (guideWanted && progress.loading))
 	);
 
 	// Most visits go on to a post, so the publish page's files come in once this page has settled.
@@ -389,6 +417,7 @@
 		day={starter?.rewards && starter.day <= 7 ? starter.day : undefined}
 		collapsed={guideCollapsed}
 		canSkip={canManage}
+		leading={!askProfile}
 		busy={skipping}
 		ontoggle={() => gettingStartedStages.setCollapsed(workspaceId, !guideCollapsed)}
 		onopen={openTask}
@@ -397,15 +426,15 @@
 	/>
 {/snippet}
 
-<PageContainer title={greeting} description={today} themeIconRole="home" {loading}>
+<HomeFrame {loading}>
 	<div class="mx-auto w-full max-w-5xl space-y-4 md:space-y-5" data-testid="home-workbench">
-		{#if tasksQuery.error && guideWanted}
+		{#if progress.error && guideWanted}
 			<InlineNotice
 				tone="error"
-				message={toUserMessage(tasksQuery.error, m.getting_started_load_failed())}
+				message={toUserMessage(progress.error, m.getting_started_load_failed())}
 			>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => tasksQuery.refetch()}>
+					<Button variant="outline" size="sm" onclick={() => progress.refetch()}>
 						{m.common_retry()}
 					</Button>
 				{/snippet}
@@ -423,7 +452,7 @@
 			<InlineNotice tone="error" message={toUserMessage(loadError, m.activity_failed_posts())} />
 		{/if}
 
-		{#if showGuide && askProfile && starter}
+		{#if askProfile && starter}
 			<HomeQuestions {workspaceId} seatNote={starter.rewards} />
 		{/if}
 		{#if showGuide && !working}{@render guide()}{/if}
@@ -490,5 +519,7 @@
 				{/if}
 			</div>
 		{/if}
+
+		{#if showInstall}<HomeInstall />{/if}
 	</div>
-</PageContainer>
+</HomeFrame>

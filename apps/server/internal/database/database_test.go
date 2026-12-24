@@ -159,3 +159,23 @@ func TestStripJSONNULKeepsEscapedBackslashes(t *testing.T) {
 	plain := []byte(`{"a":1}`)
 	require.Equal(t, plain, database.StripJSONNUL(plain))
 }
+
+// Preparing a statement costs a round trip of its own. Bun's statements carry
+// their values, so a prepared one is never used again.
+func TestQueriesTakeOneRoundTrip(t *testing.T) {
+	db, err := database.OpenLimited(testdb.AdminURL(t), "all", 3)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	conn, err := db.Conn(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = conn.Close() }()
+
+	for _, value := range []string{"one", "two", "three"} {
+		var read string
+		require.NoError(t, conn.NewSelect().ColumnExpr("?", value).Scan(t.Context(), &read))
+		require.Equal(t, value, read)
+	}
+	prepared, err := conn.NewSelect().TableExpr("pg_prepared_statements").Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, prepared)
+}

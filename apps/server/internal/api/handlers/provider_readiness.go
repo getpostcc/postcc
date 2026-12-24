@@ -118,7 +118,7 @@ func (h *ProviderReadinessHandler) buildProviderReadiness(
 		return item
 	}
 	connection := h.readiness.DecideConnection(ctx, provider, "", providerreadiness.ExecutionIntentProduction)
-	configuration := h.readiness.Configuration(provider, "")
+	configuration := h.readiness.Configuration(ctx, provider, "")
 	item := buildProviderReadiness(
 		provider,
 		configuration.Evidence.State == providerreadiness.ConfigurationStateConfigured,

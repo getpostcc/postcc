@@ -15,7 +15,7 @@ import { videoEditorDemo } from "./product-demo-video";
 const viewport = { width: 1280, height: 800 };
 
 // This is an opt-in asset capture, not a provider integration test. Fixtures are
-// shared with the stills; actions, editor rendering and confetti use the real UI.
+// shared with the stills; actions and editor rendering use the real UI.
 test.skip(process.env.OPENPOST_CAPTURE_DEMOS !== "1", "Run bun run capture:product-demos.");
 test.use({
   actionTimeout: 15_000,

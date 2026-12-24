@@ -136,6 +136,33 @@ test.describe("auth onboarding", () => {
     ).toHaveAttribute("href", "https://getpostcc.com/privacy");
   });
 
+  test("the hosted sign-in button keeps its place while the server's answer is on its way", async ({
+    page,
+  }) => {
+    await markHostedEdition(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/auth/config", async (route) => {
+      await held;
+      await route.fulfill({
+        json: {
+          registration_enabled: false,
+          waitlist_enabled: true,
+          password_reset_enabled: true,
+          legal_acceptance_required: true,
+        },
+      });
+    });
+    await page.route("**/api/v1/auth/oidc/providers", (route) => route.fulfill({ json: [] }));
+    await page.goto("/login");
+    await expect(page.getByRole("link", { name: "Forgot your password?" })).toBeVisible();
+    const button = page.getByRole("button", { name: "Sign in", exact: true });
+    const before = await button.boundingBox();
+    release();
+    await expect(page.getByRole("link", { name: "Join the waitlist" })).toBeVisible();
+    expect(await button.boundingBox()).toEqual(before);
+  });
+
   test("a closed instance offers no sign-up, and Chinese opens the Chinese policies", async ({
     baseURL,
     context,
@@ -276,6 +303,10 @@ test.describe("auth onboarding", () => {
         return;
       }
       expect(body.code).toBe("654321");
+      if (confirmationAttempts === 2) {
+        await route.abort("internetdisconnected");
+        return;
+      }
       await route.fulfill({
         json: {
           requires_email_verification: false,
@@ -317,10 +348,15 @@ test.describe("auth onboarding", () => {
     await expect.poll(() => confirmationAttempts).toBe(1);
     await expect(page.getByText("This code is wrong or expired.")).toBeVisible();
 
+    // Without a network nobody has looked at the code, so it is not called wrong.
     await verificationCode.fill("654321");
     await verify.click();
+    await expect(page.getByText("PostCC could not be reached.")).toBeVisible();
+    await expect(page.getByText("This code is wrong or expired.")).toHaveCount(0);
+
+    await verify.click();
     await expect(page).toHaveURL(/\/onboarding/);
-    expect(confirmationAttempts).toBe(2);
+    expect(confirmationAttempts).toBe(3);
   });
 
   test("protected navigation carries its exact destination through login", async ({

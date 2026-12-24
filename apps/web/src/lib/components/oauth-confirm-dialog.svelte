@@ -5,6 +5,7 @@
 	import { providerHasNativeConnection, providerReadiness } from './account-presentation';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ConnectSteps from './connect-steps.svelte';
 	import PlatformIcon from './platform-icon.svelte';
 	import ZernioMark from './zernio-mark.svelte';
 
@@ -135,32 +136,19 @@
 				{/if}
 			</div>
 		{:else}
-			{#if provider}
+			{#if description}
 				<p class="text-sm text-muted-foreground">{description}</p>
 			{/if}
-			<ol class="space-y-3 text-sm">
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>1</span
-					>
-					<span>{m.accounts_oauth_step_redirect()}</span>
-				</li>
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>2</span
-					>
-					<span>{m.accounts_oauth_step_approve()}</span>
-				</li>
-				<li class="flex gap-3">
-					<span
-						class="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary"
-						>3</span
-					>
-					<span>{m.accounts_oauth_step_return()}</span>
-				</li>
-			</ol>
+			<ConnectSteps
+				steps={[
+					{ text: m.accounts_oauth_step_redirect() },
+					{ text: m.accounts_oauth_step_approve() },
+					{ text: m.accounts_oauth_step_return() }
+				]}
+			/>
+			<p class="text-sm text-muted-foreground">
+				{m.accounts_oauth_page_blocked({ platform: title })}
+			</p>
 		{/if}
 		<Dialog.Footer>
 			<Dialog.Close>

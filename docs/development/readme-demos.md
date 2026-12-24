@@ -15,9 +15,9 @@ The fixture data is shared with product stills through
 `tests/app/product-capture-fixtures.ts`.
 
 The accounts, provider capabilities, schedule response, analytics and inbox are
-sample data. Meme rendering, image editing, video editing and the scheduling
-celebration use the application UI. These recordings do not prove provider approval
-or live publishing. No social account credentials are needed.
+sample data. Meme rendering, image editing and video editing use the application UI.
+These recordings do not prove provider approval or live publishing. No social account
+credentials are needed.
 
 ## Outputs and limits
 

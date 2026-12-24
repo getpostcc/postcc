@@ -10,7 +10,6 @@
 	import FeedbackDialog from './feedback-dialog.svelte';
 	import PersonalPreferencesDialog from './personal-preferences-dialog.svelte';
 	import IdeateHost from './post-builder/ideate-host.svelte';
-	import InstallInvitation from './install-invitation.svelte';
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { trackOnScreenKeyboard } from '#lib/on-screen-keyboard.ts';
@@ -67,6 +66,5 @@
 		<FeedbackDialog />
 		<PersonalPreferencesDialog />
 		{#if !confined}<IdeateHost />{/if}
-		<InstallInvitation />
 	</Sidebar.Inset>
 </Sidebar.Provider>

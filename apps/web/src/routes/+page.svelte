@@ -5,6 +5,8 @@
 	import { page } from '$app/state';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import ComposerFrame from '#lib/components/composer-frame.svelte';
+	import HomeFrame from '#lib/components/home/home-frame.svelte';
+	import PageLoading from '#lib/components/page-loading.svelte';
 	import PartFailedNotice from '#lib/components/part-failed-notice.svelte';
 	import { loadComposer } from '#lib/composer/load-composer.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -21,12 +23,13 @@
 		if (to?.url.pathname !== '/') sidebarPreferences.leaveComposer();
 	});
 
+	// Where opening the app leads when it is not the composer.
+	const entry = $derived(appEntryPath(workspaceCtx.currentWorkspace, interfaceMode.mode));
+
 	$effect(() => {
 		const workspace = workspaceCtx.currentWorkspace;
 		if (!openComposer || (workspace && !workspace.can_edit))
-			void goto(resolveAppPath(appEntryPath(workspace, interfaceMode.mode)), {
-				replaceState: true
-			});
+			void goto(resolveAppPath(entry), { replaceState: true });
 	});
 </script>
 
@@ -53,5 +56,10 @@
 		{:catch}
 			<PartFailedNotice />
 		{/await}
+	{:else if !openComposer && entry === '/home'}
+		<!-- The page this leads to is still being fetched. -->
+		<HomeFrame />
+	{:else}
+		<div class="p-4 md:p-8"><PageLoading label={m.common_loading()} /></div>
 	{/if}
 </div>

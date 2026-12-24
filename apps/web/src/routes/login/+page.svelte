@@ -60,6 +60,10 @@
 		typeof document !== 'undefined' &&
 		document.querySelector('meta[name="openpost-edition"]')?.getAttribute('content') === 'cloud';
 
+	// The hosted service always sends reset emails. Offering the link before the server has said so
+	// keeps the sign-in button from moving when the answer arrives.
+	const passwordResetOffered = $derived(authConfiguration?.password_reset_enabled ?? hostedEdition);
+
 	const needsMfa = $derived(mfaToken.length > 0);
 	const visibleProviders = $derived(oidcProviders);
 
@@ -471,7 +475,7 @@
 				autocomplete="current-password"
 			/>
 
-			{#if authConfiguration?.password_reset_enabled}
+			{#if passwordResetOffered}
 				<div class="-mt-2 text-end">
 					<a
 						href={resolveAppPath('/forgot-password')}

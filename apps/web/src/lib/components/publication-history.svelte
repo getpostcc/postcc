@@ -14,6 +14,7 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { changedDomainNames } from '#lib/draft-conflict.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
+	import { publicationHistorySummary } from '#lib/publication-history-summary.ts';
 	import { serverText } from '#lib/server-text.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -247,7 +248,7 @@
 							{/if}
 						</span>
 						<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<p class="text-sm font-medium">{serverText(event.summary)}</p>
+							<p class="text-sm font-medium">{publicationHistorySummary(event.summary)}</p>
 							{#if event.destination}
 								<span class="inline-flex items-center gap-1 text-xs text-muted-foreground">
 									<SocialAccountAvatar

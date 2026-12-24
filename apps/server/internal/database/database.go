@@ -87,6 +87,10 @@ func parseConnConfig(dsn string) (*pgx.ConnConfig, error) {
 		return nil, errInvalidDatabaseURL
 	}
 	config.RuntimeParams["timezone"] = "UTC"
+	// Bun writes the values into the statement, so nearly every statement text
+	// is new. Preparing each one, as pgx does unless told otherwise, costs a
+	// second round trip and never pays off.
+	config.DefaultQueryExecMode = pgx.QueryExecModeExec
 	return config, nil
 }
 

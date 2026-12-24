@@ -15,7 +15,6 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
-	import type { HTMLAttributes } from 'svelte/elements';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -53,9 +52,12 @@
 		media: Snippet;
 		mediaCount: number;
 		addMediaBlockedReason: string;
-		/** Drop handlers for files dragged onto the media section. */
-		mediaDrop: Pick<HTMLAttributes<HTMLElement>, 'ondragover' | 'ondragleave' | 'ondrop'>;
-		onAddMedia: () => void;
+		/** What the upload under way, or one that failed, says; empty without any. */
+		uploadNote: string;
+		/** Files chosen on this device or dropped onto the media section. They upload in place. */
+		onAddFiles: (files: File[]) => void;
+		/** Opens the media library, which also holds stock pictures and the editors. */
+		onOpenLibrary: () => void;
 
 		accounts: SocialAccount[];
 		selectedAccounts: SocialAccount[];
@@ -99,6 +101,7 @@
 		/** False while editing a post that is already scheduled; it keeps its own actions. */
 		draft: boolean;
 		editActions: Snippet;
+		/** The buttons wait: the post is on its way out or a time is being found. */
 		busy: boolean;
 		/** The post is on its way out: its fields are locked. A background save leaves them open. */
 		submitting: boolean;
@@ -145,6 +148,11 @@
 		issues: PlacedSimpleIssue[];
 		/** There is content and at least one account to check it against. */
 		started: boolean;
+		/**
+		 * Goes to the text field. Set while there is media and nothing is written: the field may be
+		 * out of sight, and no text can be added once the post is out.
+		 */
+		onWriteText?: () => void;
 		/** Whether the post has a video, a picture or text yet. */
 		hasContent: boolean;
 		/** The checks have an answer for what is on the page now. */
@@ -162,8 +170,9 @@
 		media,
 		mediaCount,
 		addMediaBlockedReason,
-		mediaDrop,
-		onAddMedia,
+		uploadNote,
+		onAddFiles,
+		onOpenLibrary,
 		accounts,
 		selectedAccounts,
 		accountsLoading,
@@ -221,6 +230,7 @@
 		onPreview,
 		issues,
 		started,
+		onWriteText,
 		hasContent,
 		checked,
 		onIssue,
@@ -231,6 +241,26 @@
 	// publish button and for what is selected.
 	// The preview sits beside the form when there is room for a second column.
 	const sideColumn = new MediaQuery(previewColumnQuery);
+
+	// Only a mouse can drag files onto the page, so only then does the page speak of it.
+	const finePointer = new MediaQuery('(pointer: fine)', true);
+	let fileInput = $state<HTMLInputElement | null>(null);
+
+	// One press opens the device's own chooser; the page asks nothing in between.
+	function chooseFiles() {
+		fileInput?.click();
+	}
+
+	function addChosenFiles() {
+		onAddFiles(Array.from(fileInput?.files ?? []));
+		// The same file can be chosen again after it was taken off the post.
+		if (fileInput) fileInput.value = '';
+	}
+
+	function addDroppedFiles(event: DragEvent) {
+		event.preventDefault();
+		if (!addMediaBlockedReason) onAddFiles(Array.from(event.dataTransfer?.files ?? []));
+	}
 
 	const selectedIds = $derived(new Set(selectedAccounts.map((account) => account.id)));
 	// An account the plan paused cannot be posted to, so "Select all" leaves it out.
@@ -299,6 +329,17 @@
 			.map(({ issue }) => issue);
 	}
 
+	/** A file one account cannot take: the post can still go to the others. */
+	function canLeaveOut(issue: ComposerIssue): boolean {
+		return Boolean(
+			issue.severity === 'error' &&
+			issue.mediaId &&
+			issue.accountId &&
+			selectedAccounts.length > 1 &&
+			selectedAccounts.some((account) => account.id === issue.accountId)
+		);
+	}
+
 	function tabName(accountId: string): string {
 		const count = errorCount(accountId);
 		const label = tabLabels.get(accountId) ?? '';
@@ -342,6 +383,7 @@
 	const connectFirst = $derived(Boolean(trialPlatforms) && canConnect);
 	// Before a post can be checked, say only what it still lacks.
 	const startHint = $derived.by(() => {
+		if (!hasContent && uploadNote) return uploadNote;
 		if (!hasContent) {
 			return selectedAccounts.length > 0
 				? m.simple_compose_checklist_add_content()
@@ -410,6 +452,22 @@
 	<h2 {id} class="text-base font-semibold">{title}</h2>
 {/snippet}
 
+{#snippet fromLibrary()}
+	<Button
+		type="button"
+		variant="ghost"
+		size="sm"
+		class="min-h-11 text-muted-foreground md:min-h-9"
+		disabled={Boolean(addMediaBlockedReason)}
+		title={addMediaBlockedReason || undefined}
+		onclick={onOpenLibrary}
+		data-testid="simple-composer-open-library"
+	>
+		<ThemeIcon role="media" class="size-4" />
+		{m.simple_compose_media_library()}
+	</Button>
+{/snippet}
+
 <!-- What is wrong with a field, right under it. On All a problem names its account. -->
 {#snippet problems(list: ComposerIssue[], named: boolean)}
 	{#if list.length > 0}
@@ -422,6 +480,17 @@
 					]}
 				>
 					{named && issue.targetLabel ? `${issue.targetLabel} · ${issue.message}` : issue.message}
+					{#if canLeaveOut(issue)}
+						<!-- One account that cannot take the file must not hold up the others. -->
+						<button
+							type="button"
+							class="block min-h-11 text-start font-medium text-foreground underline underline-offset-4 md:min-h-8"
+							onclick={() => issue.accountId && onToggleAccount(issue.accountId)}
+							data-testid="simple-composer-leave-out"
+						>
+							{m.simple_compose_leave_out_account({ account: issue.targetLabel ?? '' })}
+						</button>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -431,22 +500,38 @@
 {#snippet status()}
 	{#if !started}
 		<p class="text-sm text-muted-foreground">{startHint}</p>
+	{:else if blockedReason}
+		<!-- What stops this way of posting is said once, below. -->
 	{:else if errors.length > 0}
-		{#if !blockedReason}
-			<p class="text-sm text-muted-foreground">
-				{errors.length === 1
-					? m.compose_social_set_issue_one()
-					: m.compose_social_set_issue_other({ count: errors.length })}
-			</p>
-		{/if}
+		<p class="text-sm text-muted-foreground">
+			{errors.length === 1
+				? m.compose_social_set_issue_one()
+				: m.compose_social_set_issue_other({ count: errors.length })}
+		</p>
 	{:else if !checked}
 		<p class="text-sm text-muted-foreground">{m.common_loading()}</p>
-	{:else if !blockedReason}
+	{:else if onWriteText}
+		<p class="text-sm text-muted-foreground">{m.simple_compose_checklist_without_text()}</p>
+		{@render statusLink(m.simple_compose_write_text(), onWriteText, 'simple-composer-write-text')}
+	{:else}
 		<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
 			<ThemeIcon role="check" class="size-4 shrink-0" />
 			{m.simple_compose_checklist_ready()}
 		</p>
 	{/if}
+{/snippet}
+
+<!-- Leads from the line at the foot to the field it speaks of. -->
+{#snippet statusLink(label: string, onclick: () => void, testId: string)}
+	<Button
+		type="button"
+		variant="link"
+		class="h-auto min-h-11 px-0 text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground md:min-h-9"
+		{onclick}
+		data-testid={testId}
+	>
+		{label}
+	</Button>
 {/snippet}
 
 <!-- The phone page scrolls as a whole, so the form gets its own height there to keep the publish bar in view. -->
@@ -645,37 +730,56 @@
 							tabindex="-1"
 							class="py-7"
 							aria-labelledby="simple-composer-media-title"
-							{...mediaDrop}
+							ondragover={(event) => event.preventDefault()}
+							ondrop={addDroppedFiles}
 						>
 							<div class="flex flex-wrap items-center justify-between gap-2">
 								{@render heading(m.simple_compose_media_title(), 'simple-composer-media-title')}
 								{#if mediaCount > 0}
-									<Button
-										type="button"
-										variant="ghost"
-										size="sm"
-										class="min-h-11 text-muted-foreground md:min-h-9"
-										disabled={Boolean(addMediaBlockedReason)}
-										title={addMediaBlockedReason || undefined}
-										onclick={onAddMedia}
-									>
-										<ThemeIcon role="add" class="size-4" />
-										{m.media_picker_add_media()}
-									</Button>
+									<div class="-me-2 flex flex-wrap items-center">
+										<Button
+											type="button"
+											variant="ghost"
+											size="sm"
+											class="min-h-11 text-muted-foreground md:min-h-9"
+											disabled={Boolean(addMediaBlockedReason)}
+											title={addMediaBlockedReason || undefined}
+											onclick={chooseFiles}
+										>
+											<ThemeIcon role="add" class="size-4" />
+											{m.media_picker_add_media()}
+										</Button>
+										{@render fromLibrary()}
+									</div>
 								{/if}
 							</div>
+							<Input
+								bind:ref={fileInput}
+								type="file"
+								multiple
+								accept="image/*,video/*"
+								class="hidden"
+								aria-label={m.simple_compose_media_empty()}
+								onchange={addChosenFiles}
+								data-testid="simple-composer-file-input"
+							/>
 							{#if mediaCount === 0}
 								<button
 									type="button"
 									class="mt-3 flex min-h-28 w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed border-foreground/25 px-4 py-5 text-center transition-colors hover:border-foreground/50 disabled:cursor-not-allowed disabled:opacity-60"
 									disabled={Boolean(addMediaBlockedReason)}
-									onclick={onAddMedia}
+									onclick={chooseFiles}
 									data-testid="simple-composer-add-media"
 								>
 									<ThemeIcon role="upload" class="size-6 text-muted-foreground" />
 									<span class="text-sm font-medium">{m.simple_compose_media_empty()}</span>
-									<span class="text-xs text-muted-foreground">{m.simple_compose_media_hint()}</span>
+									<span class="text-xs text-muted-foreground"
+										>{finePointer.current
+											? m.simple_compose_media_hint()
+											: m.simple_compose_media_hint_touch()}</span
+									>
 								</button>
+								<div class="-ms-3 mt-1">{@render fromLibrary()}</div>
 							{/if}
 							<div class={mediaCount > 0 ? 'mt-3 max-w-xl' : ''}>
 								{@render media()}
@@ -1120,15 +1224,11 @@
 						{blockedReason}
 					</p>
 					{#if started && errors.length > 0}
-						<Button
-							type="button"
-							variant="link"
-							class="h-auto min-h-11 px-0 text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-foreground md:min-h-9"
-							onclick={() => onIssue(errors[0].issue)}
-							data-testid="simple-composer-issues"
-						>
-							{m.simple_compose_go_to_issue()}
-						</Button>
+						{@render statusLink(
+							m.simple_compose_go_to_issue(),
+							() => onIssue(errors[0].issue),
+							'simple-composer-issues'
+						)}
 					{/if}
 				</div>
 				{@render saveIndicator()}

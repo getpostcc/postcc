@@ -126,7 +126,7 @@ test("a release that removed a dialog's files does not cost the post being writt
   await page.route("**/*.js", (route) => route.fulfill({ status: 404, body: "" }));
   let reloads = 0;
   page.on("load", () => (reloads += 1));
-  await page.getByTestId("simple-composer-add-media").click();
+  await page.getByTestId("simple-composer-open-library").click();
   await expect(page.getByText("This part of the page could not load.")).toBeVisible();
   // Nothing reloads under the writer's hands, also after the moment it takes elsewhere.
   await page.waitForTimeout(1_000);
@@ -137,7 +137,7 @@ test("a release that removed a dialog's files does not cost the post being writt
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await expect(page).toHaveURL(/\/publications\/[^/]+$/);
   await expect(editor.first()).toContainText("Half a thought");
-  await page.getByTestId("simple-composer-add-media").click();
+  await page.getByTestId("simple-composer-open-library").click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
 

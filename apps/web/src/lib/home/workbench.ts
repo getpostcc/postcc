@@ -3,15 +3,6 @@
 import { deliveryRecoveryAction, type DeliveryPresentation } from '#lib/delivery-presentation.ts';
 import { getPlatformName } from '#lib/utils.ts';
 
-export type DayPeriod = 'morning' | 'afternoon' | 'evening';
-
-export function dayPeriod(now: Date): DayPeriod {
-	const hour = now.getHours();
-	if (hour >= 5 && hour < 12) return 'morning';
-	if (hour >= 12 && hour < 18) return 'afternoon';
-	return 'evening';
-}
-
 /** The calendar day of a moment where the viewer is, as the composer's `date` parameter reads it. */
 export function localDateKey(date: Date): string {
 	const month = String(date.getMonth() + 1).padStart(2, '0');

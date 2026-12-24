@@ -141,29 +141,35 @@ export function providerDescription(provider: ProviderEntry): string {
 }
 
 /**
- * What a connection needs, in one line, so nobody starts a sign-in they cannot
- * finish. Empty when the connection asks for nothing unusual.
+ * How a platform is connected and what that needs, in one line. Each says its own
+ * way: some open their sign-in page, others are filled in here.
  */
 export function providerConnectHint(provider: ProviderEntry): string {
 	switch (provider.platform) {
 		case 'youtube':
-			return m.accounts_hint_youtube();
+			return m.accounts_connects_youtube();
 		case 'instagram':
-			return m.accounts_hint_instagram();
+			return m.accounts_connects_instagram();
 		case 'facebook':
-			return m.accounts_hint_facebook();
+			return m.accounts_connects_facebook();
 		case 'bluesky':
-			return m.accounts_hint_bluesky();
+			return m.accounts_connects_bluesky();
 		case 'telegram':
 			return m.accounts_hint_telegram();
 		case 'discord':
-			return m.accounts_hint_discord();
+			return provider.configured_connection_modes?.includes('bot')
+				? m.accounts_connects_discord()
+				: m.accounts_connects_discord_webhook();
 		case 'mastodon':
 		case 'pixelfed':
-			return provider.instance_url ? '' : m.accounts_hint_instance();
+			return m.accounts_connects_instance();
+		case 'peertube':
+		case 'lemmy':
+		case 'piefed':
+			return m.accounts_connects_server_login();
 		default:
 			return provider.auth_mode === 'oauth'
-				? m.accounts_hint_sign_in({ platform: providerTitle(provider) })
+				? m.accounts_connects_sign_in({ platform: providerTitle(provider) })
 				: '';
 	}
 }

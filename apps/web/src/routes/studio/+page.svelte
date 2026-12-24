@@ -123,21 +123,21 @@
 			icon: 'layout',
 			title: m.common_templates()
 		},
-		// A voice profile is what the AI writes in.
+		// A voice profile is what the AI writes in, and the prompts are what to ask it.
 		...(aiWriting.available
-			? [
+			? ([
 					{
 						href: '/voice-profiles',
 						icon: 'user',
 						title: m.ideate_voice_profiles()
-					} satisfies StudioTool
-				]
+					},
+					{
+						href: '/prompts',
+						icon: 'idea',
+						title: m.sidebar_prompts()
+					}
+				] satisfies StudioTool[])
 			: []),
-		{
-			href: '/prompts',
-			icon: 'idea',
-			title: m.sidebar_prompts()
-		},
 		{
 			href: '/settings?tab=brand',
 			icon: 'appearance',

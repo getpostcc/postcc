@@ -354,9 +354,71 @@ it('keeps Bluesky on its native app password flow', async () => {
 		available: false
 	});
 	await expect.element(viaZernio()).not.toBeInTheDocument();
-	await expect.element(page.getByRole('dialog', { name: 'Connect Bluesky' })).toBeVisible();
+	const dialog = page.getByRole('dialog', { name: 'Connect Bluesky' });
+	await expect.element(dialog).toBeVisible();
 	await expect.element(page.getByLabelText(/App password/i)).toBeVisible();
+	// Making the password starts with a press here, not with a search through Bluesky's settings.
+	const open = dialog.getByRole('link', { name: 'Open the app password page' });
+	await expect.element(open).toHaveAttribute('href', 'https://bsky.app/settings/app-passwords');
+	await expect.element(open).toHaveAttribute('target', '_blank');
+	// The prominent button is the one to press next: that page first, Connect once both are typed.
+	const connect = dialog.getByRole('button', { name: 'Connect', exact: true });
+	await expect.element(open).toHaveAttribute('data-action-intent', 'primary');
+	await expect.element(connect).toHaveAttribute('data-action-intent', 'ordinary');
+	await dialog.getByLabelText(/Handle/i).fill('someone.bsky.social');
+	await dialog.getByLabelText(/App password/i).fill('aaaa-bbbb-cccc-dddd');
+	await expect.element(open).toHaveAttribute('data-action-intent', 'ordinary');
+	await expect.element(connect).toHaveAttribute('data-action-intent', 'primary');
 });
+
+it('stops a Bluesky sign-in password before it is sent and says what is needed', async () => {
+	const { workspace } = await openNetwork({
+		platform: 'bluesky',
+		authMode: 'app_password',
+		native: true,
+		available: false
+	});
+	const post = vi.spyOn(client, 'POST').mockResolvedValue({
+		data: { id: 'saved' },
+		response: new Response()
+	});
+	const dialog = page.getByRole('dialog', { name: 'Connect Bluesky' });
+	const connect = dialog.getByRole('button', { name: 'Connect', exact: true });
+	await dialog.getByLabelText(/Handle/i).fill('@someone.bsky.social');
+	await dialog.getByLabelText(/App password/i).fill('MyLoginPassword1');
+	await connect.click();
+	await expect
+		.element(dialog)
+		.toHaveTextContent('This looks like a sign-in password. PostCC needs an app password');
+	expect(post).not.toHaveBeenCalled();
+	// The message speaks of the button above, so that is the prominent one now.
+	const open = dialog.getByRole('link', { name: 'Open the app password page' });
+	await expect.element(open).toHaveAttribute('data-action-intent', 'primary');
+	await expect.element(connect).toHaveAttribute('data-action-intent', 'ordinary');
+
+	await dialog.getByLabelText(/App password/i).fill(' aaaa-bbbb-cccc-dddd ');
+	await connect.click();
+	expect(post).toHaveBeenCalledWith('/accounts/bluesky/login', {
+		body: {
+			workspace_id: workspace.id,
+			handle: 'someone.bsky.social',
+			app_password: 'aaaa-bbbb-cccc-dddd'
+		}
+	});
+});
+
+it.each([
+	['mastodon', 'Connect Mastodon'],
+	['pixelfed', 'Connect Pixelfed']
+])(
+	'asks for the %s server first and says that its sign-in page follows',
+	async (platform, name) => {
+		await openNetwork({ platform, authMode: 'instance_oauth', native: true, available: false });
+		const dialog = page.getByRole('dialog', { name });
+		await expect.element(dialog.getByLabelText('Server address')).toBeVisible();
+		await expect.element(dialog).toHaveTextContent('Connect opens its sign-in page');
+	}
+);
 
 it('offers the Discord bot before the webhook when the instance has one', async () => {
 	const { workspace, onContinue } = await openNetwork({
@@ -391,7 +453,7 @@ it('says whether Bluesky refused the sign-in or did not answer', async () => {
 			response: new Response(null, { status })
 		});
 	await dialog.getByLabelText(/Handle/i).fill('someone.bsky.social');
-	await dialog.getByLabelText(/App password/i).fill('wrong');
+	await dialog.getByLabelText(/App password/i).fill('aaaa-bbbb-cccc-dddd');
 
 	answer(400, 'Bluesky did not accept this handle and app password.');
 	await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -945,7 +1007,7 @@ it.each([true, false])(
 		);
 		await expect
 			.element(common.getByTestId('provider-card-tiktok'))
-			.toHaveTextContent('Sign in with the TikTok account you post from.');
+			.toHaveTextContent("Opens TikTok's sign-in page. Sign in with the account you post from.");
 		const unavailable = page.getByTestId('unavailable-provider-list');
 		if (instanceAdmin) {
 			await expect
@@ -1032,7 +1094,9 @@ it('tells a hosted member which platforms are in review and which are not open',
 		});
 		await expect
 			.element(page.getByTestId('provider-list').getByTestId('provider-card-youtube'))
-			.toHaveTextContent('Needs a Google account that has a YouTube channel.');
+			.toHaveTextContent(
+				"Opens Google's sign-in page. Use the Google account that has your YouTube channel."
+			);
 		// Google's warning page is announced before anybody presses Connect.
 		await expect
 			.element(page.getByTestId('google-review-note'))

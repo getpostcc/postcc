@@ -220,7 +220,6 @@
 		parseComposerSettingValue
 	} from './compose/publication-codec';
 	import { soundPreferences } from '#lib/stores/sound-preferences.svelte.ts';
-	import { celebrateSchedule } from '#lib/celebrate-schedule.ts';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
@@ -728,7 +727,7 @@
 	let mediaPickerOpen = $state(false);
 	let mediaPickerPostIndex = $state(0);
 	let mediaPickerInitialFiles = $state.raw<File[]>([]);
-	let mediaPickerInitialMode = $state<'upload' | 'meme'>('upload');
+	let mediaPickerInitialMode = $state<'upload' | 'library' | 'meme'>('upload');
 	let validationIssues = $state<ValidationIssue[]>([]);
 	let settingsDialogOpen = $state(false);
 	let initialSetting = $state('');
@@ -866,6 +865,7 @@
 	const activePost = $derived(posts[activePostIndex] ?? posts[0]);
 	const isThread = $derived(posts.length > 1);
 	const hasContent = $derived(hasAnyContent(posts));
+	const hasText = $derived(posts.some((post) => post.content.trim()));
 	const hasPendingPasteMediaUploads = $derived(
 		hasUnsettledPasteMediaUploads(composerMedia.pasteMediaUploads)
 	);
@@ -1109,8 +1109,13 @@
 	const immediate = $derived(deliveryState('publish_immediate'));
 	const scheduled = $derived(deliveryState('publish_scheduled'));
 	const canQuickSchedule = $derived(scheduled.enabled && selectedWorkspaceSettingsReady);
+	/** Files still on their way, or what went wrong with one: the post waits for them. */
+	const uploadNote = $derived(
+		hasPendingPasteMediaUploads ? composerMedia.pasteMediaUploadIssue() || m.common_uploading() : ''
+	);
 	const publishDisabledReason = $derived.by(() => {
 		if (selectedAccounts.length === 0) return m.compose_publish_needs_destination();
+		if (uploadNote) return uploadNote;
 		if (!capabilityResolver.capabilityReadinessKnown) return m.common_loading();
 		if (immediate.reasons.length === 1) return immediate.reasons[0];
 		if (immediate.reasons.length > 1)
@@ -1120,19 +1125,26 @@
 	const scheduleDisabledReason = $derived(
 		selectedAccounts.length === 0
 			? m.compose_schedule_needs_destination()
-			: scheduled.enabled
-				? m.common_loading()
-				: scheduled.reasons.length === 1
-					? scheduled.reasons[0]
-					: scheduled.reasons.length > 1
-						? m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length })
-						: m.compose_publishing_issues()
+			: uploadNote ||
+					(scheduled.enabled
+						? m.common_loading()
+						: scheduled.reasons.length === 1
+							? scheduled.reasons[0]
+							: scheduled.reasons.length > 1
+								? m.compose_fix_issues_to_schedule({ count: scheduled.reasons.length })
+								: m.compose_publishing_issues())
 	);
 
+	// Saving a scheduled post stores it and then confirms its time. Until both went through it can
+	// be pressed again; a post that is stored as it stands has nothing to save.
+	let editsState = $state<'unchanged' | 'unfinished' | 'saved'>('unchanged');
 	const canSaveEditedPost = $derived(
 		hasContent &&
 			selectedAccountIds.length > 0 &&
-			(!(selectedDate && selectedTime) || scheduled.enabled)
+			(!(selectedDate && selectedTime) || scheduled.enabled) &&
+			(composerWorkspaceStateDirty ||
+				editsState === 'unfinished' ||
+				initialPublication?.status !== 'scheduled')
 	);
 
 	const activeVariantAccount = $derived(
@@ -2468,12 +2480,12 @@
 		capabilityResolver.scheduleCapabilityResolve();
 	}
 
-	function openMediaPicker(postIndex: number) {
+	function openMediaPicker(postIndex: number, source: 'upload' | 'library' = 'upload') {
 		const post = posts[postIndex];
 		const target = post ? composerMedia.pasteMediaTargetForPost(post) : null;
 		if (target && composerMedia.pasteMediaUploadsForTarget(target).length > 0) return;
 		mediaPickerInitialFiles = [];
-		mediaPickerInitialMode = 'upload';
+		mediaPickerInitialMode = source;
 		ai.clearPickerMeme();
 		mediaPickerPostIndex = postIndex;
 		mediaPickerOpen = true;
@@ -2662,6 +2674,7 @@
 		revision = publication.revision;
 		reviewState = publication.review_state ?? '';
 		lastInitializedPublicationId = publication.id;
+		editsState = 'unchanged';
 		selectedWorkspaceId = publication.workspace_id;
 		savedRenditions = publication.renditions;
 		selectedAccountIds = (publication.renditions ?? []).map(
@@ -3448,6 +3461,10 @@
 		}, 2000);
 	}
 
+	// The save that is still running. Publishing waits for it, so the simple page can keep its
+	// publish button as it is while a draft stores itself.
+	let runningSave: Promise<unknown> = Promise.resolve();
+
 	function saveDraft(
 		options: {
 			saveAsCopy?: boolean;
@@ -3455,7 +3472,9 @@
 			allowEmpty?: boolean;
 		} = {}
 	): Promise<string | null> {
-		return saveDraftNow(options);
+		const save = saveDraftNow(options);
+		runningSave = save;
+		return save;
 	}
 
 	function saveMutationViewIsCurrent(
@@ -3897,6 +3916,7 @@
 			return false;
 		}
 		isSaving = true;
+		editsState = 'unfinished';
 		try {
 			const targetPublicationID = await saveDraft({ scheduledAt: scheduledAt ?? null });
 			if (!targetPublicationID) {
@@ -3925,9 +3945,10 @@
 			}
 
 			lastSavedSnapshot = getSaveSnapshot();
-			success = m.compose_changes_saved();
+			editsState = 'saved';
+			// The short page says it on the button itself; a message would cover that button on a phone.
+			if (!simpleActive) success = m.compose_changes_saved();
 			soundPreferences.play('success');
-			if (scheduledAt) void celebrateSchedule();
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,
@@ -3937,7 +3958,8 @@
 				{ immediate: true }
 			);
 
-			if (navigateOnSuccess && onSuccess) {
+			// The short page stays open, so the reader sees that the changes are stored.
+			if (navigateOnSuccess && onSuccess && !simpleActive) {
 				scheduleUiTimeout(() => onSuccess(), 500);
 			}
 			return true;
@@ -3994,6 +4016,7 @@
 		isSubmitting = true;
 
 		try {
+			await runningSave;
 			if (isThread) {
 				const validPosts = posts.filter(
 					(post) => post.content.trim().length > 0 || post.mediaIds.length > 0
@@ -4083,7 +4106,6 @@
 				success = publishNow ? m.compose_publishing_now() : m.compose_scheduled_success();
 			}
 			soundPreferences.play('success');
-			void celebrateSchedule();
 			ui.invalidatePublications(
 				{
 					workspaceId: selectedWorkspaceId,
@@ -5451,8 +5473,18 @@
 		focusIssueTarget(target);
 	}
 
+	/** Goes to the text all accounts share, from whichever tab is open. */
+	async function focusSharedText() {
+		if (activeVariantAccountId) {
+			activateVariantTab(null);
+			await tick();
+		}
+		focusIssueTarget(document.getElementById('post-textarea-0'));
+	}
+
 	async function saveSimpleDraft() {
 		if (!hasContent) return;
+		await runningSave;
 		if (await flushPendingTextDraft()) success = m.common_draft_saved();
 	}
 
@@ -5838,6 +5870,7 @@
 				: {
 						kind: 'edit',
 						saving: isSaving,
+						saved: editsState === 'saved' && !composerWorkspaceStateDirty,
 						enabled: canSaveEditedPost,
 						onSave: () => saveEditedPost(),
 						onMoveToDrafts: lastSavedScheduleAt ? moveToDrafts : undefined
@@ -6124,12 +6157,9 @@
 					: posts[0] && getEditorMediaIdsForPost(posts[0]).length >= composerMediaLimit
 						? m.tip_media_limit_reached({ count: composerMediaLimit })
 						: ''}
-			mediaDrop={{
-				ondragover: composerMedia.handleDragOver,
-				ondragleave: composerMedia.handleDragLeave,
-				ondrop: (event) => composerMedia.handleDrop(event, 0)
-			}}
-			onAddMedia={() => openMediaPicker(0)}
+			{uploadNote}
+			onAddFiles={(files) => composerMedia.addFiles(files, 0)}
+			onOpenLibrary={() => openMediaPicker(0, 'library')}
 			{accounts}
 			{selectedAccounts}
 			accountsLoading={accountControlLoading}
@@ -6169,7 +6199,7 @@
 			onMoreSettings={(account) => capabilityResolver.openDestinationSettings(account)}
 			draft={autoSavesDraft}
 			editActions={simpleEditActions}
-			busy={isSubmitting || isSaving || suggestingSlot}
+			busy={isSubmitting || suggestingSlot}
 			submitting={isSubmitting}
 			canPublishNow={immediate.enabled}
 			publishBlockedReason={publishDisabledReason}
@@ -6201,6 +6231,9 @@
 			issues={simplePlacedIssues}
 			started={hasContent && selectedAccounts.length > 0}
 			{hasContent}
+			onWriteText={hasContent && !hasText && simpleOwnTextAccountIds.size === 0
+				? () => void focusSharedText()
+				: undefined}
 			checked={capabilityResolver.capabilityReadinessCurrent}
 			onIssue={(issue) => void focusSimpleIssue(issue)}
 			onOpenFullEditor={(account) => void openFullEditor(account)}
@@ -7494,8 +7527,8 @@
 
 <DestructiveConfirmDialog
 	bind:open={showDeleteConfirm}
-	title={m.common_delete_this_draft()}
-	description={m.compose_delete_draft_body()}
+	title={autoSavesDraft ? m.common_delete_this_draft() : m.day_posts_delete_confirm()}
+	description={autoSavesDraft ? m.compose_delete_draft_body() : m.day_posts_delete_body()}
 	onConfirm={deleteDraft}
 />
 

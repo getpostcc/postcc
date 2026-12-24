@@ -449,7 +449,9 @@ test.describe("post list and details", () => {
         '{"error_code":"meta:media_download_failed:1:2207052","media_failure":{"operation":"create_container","item":7,"trace_id":"fb-7"}}');
     `);
     await page.goto(`/publications/${post.id}`);
-    const failure = page.getByRole("listitem").filter({ hasText: "Provider delivery failed" });
+    const failure = page
+      .getByRole("listitem")
+      .filter({ hasText: "Sending to the platform failed" });
     await expect(failure).toContainText("2207052");
     await failure.getByText("Delivery details", { exact: true }).click();
     await expect(failure.getByText(/media_item=7.*fb-7/)).toBeVisible();

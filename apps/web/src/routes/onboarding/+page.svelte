@@ -4,8 +4,9 @@
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { get } from 'svelte/store';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { goto, preloadCode } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { appEntryPath } from '#lib/app-navigation.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { client } from '#lib/api/client.ts';
@@ -20,6 +21,8 @@
 	import { authQueryAPI } from '#lib/query/auth.ts';
 	import { executeQueryCachePlan } from '#lib/query/cache-plan.ts';
 	import { queryClient } from '#lib/query/client.ts';
+	import { interfaceMode } from '#lib/stores/interface-mode.svelte.ts';
+	import { sidebarPreferences } from '#lib/stores/sidebar-preferences.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -266,6 +269,18 @@
 		}
 	}
 
+	/** Straight to the page the app starts on: going through `/` adds a step with nothing to show. */
+	function startPath() {
+		return sidebarPreferences.shouldOpenComposer(false)
+			? '/'
+			: appEntryPath(workspaceCtx.currentWorkspace, interfaceMode.mode);
+	}
+
+	// The next page's files come in while the name is being typed.
+	$effect(() => {
+		if (!pageLoading && startPath() === '/home') void preloadCode('/home').catch(() => undefined);
+	});
+
 	async function confirmWelcome(event: SubmitEvent) {
 		event.preventDefault();
 		if (isSubmitting || (purchaseChoiceRequired && !purchaseChoice) || !workspaceName.trim())
@@ -299,7 +314,7 @@
 				if (!isCurrentSubmission()) return;
 				await applyWorkspaceTimezone(isCurrentSubmission);
 				if (!isCurrentSubmission()) return;
-				await goto(resolveAppPath('/'));
+				await goto(resolveAppPath(startPath()));
 				return;
 			}
 			if (!purchaseChoice) return;
@@ -353,6 +368,7 @@
 		: purchaseChoiceRequired
 			? m.onboarding_heading()
 			: m.onboarding_selfhost_heading()}
+	description={managedAccount ? undefined : m.onboarding_workspace_why()}
 	loading={pageLoading}
 	loadingLabel={m.common_loading()}
 >

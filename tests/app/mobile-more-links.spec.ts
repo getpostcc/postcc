@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
+import { execute } from "./database";
 
 test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
 
@@ -92,19 +93,27 @@ test("the short navigation keeps Media on the phone bar and Help under More", as
   await expect(menu.getByRole("menuitem", { name: "Media", exact: true })).toHaveCount(0);
 });
 
-test.describe("install invitation", () => {
-  async function signIn(page: Page, request: Parameters<typeof registerUser>[0]) {
+test.describe("installing the app", () => {
+  /** Signs in to a workspace whose first post is still to come, or is out. */
+  async function signIn(
+    page: Page,
+    request: Parameters<typeof registerUser>[0],
+    { published }: { published: boolean },
+  ) {
     const { token } = await registerUser(request, `mobile-install-${randomUUID()}@example.com`);
     const workspace = await createWorkspace(request, token, "Phone studio");
+    if (published) {
+      const post = await createPublication(request, token, workspace.id, "Already out");
+      execute(
+        `UPDATE publications SET status = 'scheduled', scheduled_at = now() + interval '1 day' WHERE id = '${post.id}'`,
+      );
+    }
     await authenticatePage(page, token, { interfaceMode: "simple" });
     return `/home?workspace=${workspace.id}`;
   }
 
-  test("offers to install once after sign-in where the browser can", async ({ page, request }) => {
-    const home = await signIn(page, request);
-    await page.goto(home);
-    await expect(page.getByTestId("home-guide")).toBeVisible();
-    // The browser offers installation once the app is running.
+  /** What a browser that can install apps sends once the app is running. */
+  async function offerInstall(page: Page) {
     await page.evaluate(() => {
       const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
         prompt: async () => {
@@ -114,19 +123,54 @@ test.describe("install invitation", () => {
       });
       window.dispatchEvent(event);
     });
-    const invitation = page.getByText("Install PostCC?", { exact: true });
-    await expect(invitation).toBeVisible();
-    await expect(page.getByText("Open it from your home screen like an app.")).toBeVisible();
-    await page.getByRole("button", { name: "Install app", exact: true }).click();
+  }
+
+  test("is not mentioned on the way to the first post", async ({ page, request }) => {
+    const home = await signIn(page, request, { published: false });
+    for (const path of [home, "/accounts", "/"]) {
+      await page.goto(path);
+      await expect(page.getByRole("navigation", { name: "Primary navigation" })).toBeVisible();
+      await offerInstall(page);
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByText("Install PostCC?", { exact: true })).toHaveCount(0);
+    }
+  });
+
+  test("is offered at the end of Home once a post is on its way, over nothing", async ({
+    page,
+    request,
+  }) => {
+    await page.goto(await signIn(page, request, { published: true }));
+    await expect(page.getByTestId("home-upcoming")).toBeVisible();
+    await offerInstall(page);
+    const card = page.getByTestId("home-install");
+    await expect(card.getByText("Install PostCC?", { exact: true })).toBeVisible();
+    await expect(card.getByText("Open it from your home screen like an app.")).toBeVisible();
+    // It is the last thing in the page and never floats above it.
+    const place = await card.evaluate((element) => {
+      const last = [...element.parentElement!.children].filter(
+        (sibling) => sibling.getBoundingClientRect().height > 0,
+      );
+      let floating = false;
+      for (let node: Element | null = element; node; node = node.parentElement)
+        if (["fixed", "sticky"].includes(getComputedStyle(node).position)) floating = true;
+      return { last: last.at(-1) === element, floating };
+    });
+    expect(place).toEqual({ last: true, floating: false });
+
+    await card.getByRole("button", { name: "Install app", exact: true }).click();
     await expect
       .poll(() =>
         page.evaluate(() => (window as Window & { installPrompted?: boolean }).installPrompted),
       )
       .toBe(true);
-
+    await expect(card).toHaveCount(0);
+    // Answered once: the next visit does not ask again.
     await page.reload();
-    await page.waitForTimeout(3_500);
-    await expect(invitation).toHaveCount(0);
+    await expect(page.getByTestId("home-upcoming")).toBeVisible();
+    await offerInstall(page);
+    await page.waitForLoadState("networkidle");
+    await expect(card).toHaveCount(0);
   });
 
   test.describe("iPhone", () => {
@@ -136,9 +180,14 @@ test.describe("install invitation", () => {
     });
 
     test("explains Add to Home Screen, which has no install prompt", async ({ page, request }) => {
-      await page.goto(await signIn(page, request));
-      await expect(page.getByText("Add PostCC to your home screen", { exact: true })).toBeVisible();
-      await expect(page.getByText("Tap Share, then Add to Home Screen.")).toBeVisible();
+      await page.goto(await signIn(page, request, { published: true }));
+      const card = page.getByTestId("home-install");
+      await expect(card.getByText("Add PostCC to your home screen", { exact: true })).toBeVisible();
+      await expect(card.getByText("Tap Share, then Add to Home Screen.")).toBeVisible();
+      await card.getByRole("button", { name: "Dismiss", exact: true }).click();
+      await page.reload();
+      await expect(page.getByTestId("home-upcoming")).toBeVisible();
+      await expect(card).toHaveCount(0);
     });
   });
 });

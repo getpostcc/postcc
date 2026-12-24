@@ -3,13 +3,14 @@ import { browser } from '$app/env';
 const CELEBRATION_DURATION_MS = 1600;
 let clearCelebrationTimer: ReturnType<typeof setTimeout> | undefined;
 
-export async function celebrateSchedule() {
+/** Confetti for a post that is out. */
+export async function celebratePublished() {
 	if (!browser || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
-	document.documentElement.dataset.celebratingSchedule = 'true';
+	document.documentElement.dataset.celebrating = 'true';
 	if (clearCelebrationTimer) clearTimeout(clearCelebrationTimer);
 	clearCelebrationTimer = setTimeout(() => {
-		delete document.documentElement.dataset.celebratingSchedule;
+		delete document.documentElement.dataset.celebrating;
 		clearCelebrationTimer = undefined;
 	}, CELEBRATION_DURATION_MS);
 

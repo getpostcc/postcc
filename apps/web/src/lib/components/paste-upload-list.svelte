@@ -6,6 +6,7 @@
 		ComposerSessionMediaQueue,
 		type PasteMediaUploadItem
 	} from '#lib/composer/media-queue.ts';
+	import { isVideoMediaFile } from '#lib/media-input.ts';
 	import type { MediaUploadResult } from '#lib/media-upload-client.ts';
 
 	interface Props {
@@ -30,11 +31,22 @@
 		aria-label={upload.file.name}
 		aria-busy={upload.status === 'queued' || upload.status === 'uploading'}
 	>
-		<img
-			src={upload.previewURL}
-			alt=""
-			class="{mediaCount === 1 ? 'aspect-video' : 'aspect-square'} w-full object-cover"
-		/>
+		{#if isVideoMediaFile(upload.file)}
+			<video
+				src={upload.previewURL}
+				class={[mediaCount === 1 ? 'aspect-video' : 'aspect-square', 'w-full object-cover']}
+				muted
+				playsinline
+				preload="metadata"
+				aria-hidden="true"
+			></video>
+		{:else}
+			<img
+				src={upload.previewURL}
+				alt=""
+				class={[mediaCount === 1 ? 'aspect-video' : 'aspect-square', 'w-full object-cover']}
+			/>
+		{/if}
 		<div
 			class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-3 text-center text-white"
 		>

@@ -238,7 +238,9 @@ func validateDynamicVideoConstraints(rendition models.Rendition, segment Renditi
 	if limit, ok := dynamicInt64(constraints["max_video_size_bytes"]); ok && limit > 0 {
 		for _, media := range segment.Media {
 			if strings.HasPrefix(strings.ToLower(media.MimeType), "video/") && media.Size > limit {
-				appendIssue("dynamic_video_size", "Video file is too large for this account.")
+				message, parameters := capabilities.MediaTooLarge(rendition.Platform, media.MimeType, media.Size, limit)
+				appendIssue("dynamic_video_size", message)
+				maps.Copy(issues[len(issues)-1].Parameters, parameters)
 				break
 			}
 		}

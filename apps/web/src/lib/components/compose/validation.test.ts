@@ -53,3 +53,57 @@ describe('capability issues', () => {
 		expect(capabilityIssues({ ...tiktok, issues: null })).toEqual([]);
 	});
 });
+
+describe('a file too large for an account', () => {
+	const discord = { provider: 'discord', profile: 'short_video', output_profile: 'discord.video' };
+	const tooLarge = (
+		parameters: NonNullable<ValidationIssue['parameters']>,
+		code = 'media_size'
+	): ValidationIssue => ({
+		severity: 'error',
+		code,
+		message: 'Video is too large',
+		fallback_message: 'Video is too large',
+		parameters,
+		media_id: 'media-1'
+	});
+	const told = (issue: ValidationIssue) =>
+		capabilityIssues({ ...discord, issues: [issue] })[0].message;
+	const video = {
+		size_bytes: 45_000_000,
+		max_size_bytes: 10 * 1024 * 1024,
+		media_kind: 'video',
+		link_instead: true
+	};
+
+	it('names both sizes and a way out', () => {
+		expect(told(tooLarge(video))).toBe(
+			'The video is 45 MB; this account takes at most 10.4 MB. Choose a smaller file, or remove the video and put a YouTube link in the text.'
+		);
+		expect(told(tooLarge(video, 'dynamic_video_size'))).toContain('45 MB');
+	});
+
+	it('offers no link where a post has to be a video', () => {
+		expect(told(tooLarge({ ...video, link_instead: undefined }))).toBe(
+			'The video is 45 MB; this account takes at most 10.4 MB. Choose a smaller file.'
+		);
+	});
+
+	it("writes the numbers the reader's way", async () => {
+		setLocale('de', { reload: false });
+		expect(told(tooLarge(video))).toContain('höchstens 10,4 MB');
+		setLocale('zh', { reload: false });
+		expect(told(tooLarge(video))).toBe(
+			'视频有 45 MB，这个账号最多收 10.4 MB。请换一个小一点的文件，或者去掉这个视频，在文字里放 YouTube 链接。'
+		);
+	});
+
+	it('never shows a file just over the limit as equal to it', () => {
+		const message = told(tooLarge({ ...video, size_bytes: 100_000_001, max_size_bytes: 1e8 }));
+		expect(message).toContain('100.1 MB; this account takes at most 100 MB');
+	});
+
+	it('keeps the server text when it gives no sizes', () => {
+		expect(told(tooLarge({}))).toBe('Video is too large');
+	});
+});

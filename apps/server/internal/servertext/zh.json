@@ -813,6 +813,18 @@
 			"Instagram 的替代文字最多 {1} 个字符。"
 		],
 		[
+			"^Video is ([\\d.]+ [MG]B); this account takes at most ([\\d.]+ [MG]B)\\. Choose a smaller file, or remove the video and put a YouTube link in the text\\.$",
+			"视频有 {1}，这个账号最多收 {2}。请换一个小一点的文件，或者去掉这个视频，在文字里放 YouTube 链接。"
+		],
+		[
+			"^Video is ([\\d.]+ [MG]B); this account takes at most ([\\d.]+ [MG]B)\\. Choose a smaller file\\.$",
+			"视频有 {1}，这个账号最多收 {2}。请换一个小一点的文件。"
+		],
+		[
+			"^Image is ([\\d.]+ [MG]B); this account takes at most ([\\d.]+ [MG]B)\\. Choose a smaller file\\.$",
+			"图片有 {1}，这个账号最多收 {2}。请换一个小一点的文件。"
+		],
+		[
 			"^Image is ([\\d.]+) MB; the maximum is ([\\d.]+) MB\\. Resize or replace this image\\.$",
 			"图片有 {1} MB，上限是 {2} MB。请缩小或换一张图片。"
 		],

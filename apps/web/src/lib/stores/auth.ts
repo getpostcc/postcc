@@ -22,7 +22,7 @@ import { getPasskeyAssertion } from '#lib/auth/webauthn.ts';
 import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { purgeCloudVideoProjectDeviceData } from '#lib/video-editor/cloud/device-data.ts';
-import { ApiProblem, apiProblem, toUserMessage } from '#lib/errors.ts';
+import { ApiProblem, apiProblem, isConnectionFailure, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 interface AuthState {
@@ -441,7 +441,13 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					error:
 						e instanceof ApiProblem && e.status === 400
 							? m.auth_verify_email_invalid()
-							: authFailureMessage(e, m.auth_verify_email_invalid(), m.auth_verify_email_invalid())
+							: isConnectionFailure(e)
+								? m.auth_unreachable()
+								: authFailureMessage(
+										e,
+										m.auth_verify_email_unchecked(),
+										m.auth_verify_email_invalid()
+									)
 				};
 			} finally {
 				releaseAction();
@@ -462,7 +468,9 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 					error:
 						e instanceof ApiProblem && e.status === 429
 							? m.auth_verify_email_resend_wait()
-							: authFailureMessage(e, m.auth_verify_email_delivery_failed())
+							: isConnectionFailure(e)
+								? m.auth_unreachable()
+								: authFailureMessage(e, m.auth_verify_email_delivery_failed())
 				};
 			}
 		},

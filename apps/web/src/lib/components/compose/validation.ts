@@ -71,9 +71,12 @@ export function uniqueIssueMessages(messages: Array<string | null | undefined>):
 	return Array.from(new Set(normalized));
 }
 
-const imageSizeParameters = z.object({
+const mediaSizeParameters = z.object({
 	size_bytes: z.number().finite().nonnegative(),
-	max_size_bytes: z.number().finite().positive()
+	max_size_bytes: z.number().finite().positive(),
+	media_kind: z.enum(['image', 'video']).default('image'),
+	/** The platform also takes a post without media, so a link can stand in for the video. */
+	link_instead: z.boolean().default(false)
 });
 
 // The server writes validation messages in English. The ones nearly every first
@@ -96,17 +99,37 @@ function issueMessage(issue: Pick<ValidationIssue, 'code' | 'message' | 'paramet
 			? requiredMediaMessages.get(issue.message)
 			: requiredFieldMessages.get(issue.code);
 	if (required) return required();
-	if (issue.code !== 'media_size') return serverText(issue.message);
-	const parameters = imageSizeParameters.safeParse(issue.parameters);
-	if (!parameters.success) return serverText(issue.message);
+	return mediaSizeMessage(issue) ?? serverText(issue.message);
+}
+
+const mediaSizeCodes = new Set(['media_size', 'dynamic_video_size']);
+
+function mediaSizeMessage(issue: Pick<ValidationIssue, 'code' | 'parameters'>): string | undefined {
+	if (!mediaSizeCodes.has(issue.code)) return undefined;
+	const parameters = mediaSizeParameters.safeParse(issue.parameters);
+	if (!parameters.success) return undefined;
+	const { size_bytes, max_size_bytes, media_kind, link_instead } = parameters.data;
+	const video = media_kind === 'video';
 	const options = {
 		base: 'si',
 		locale: getLocaleTag(),
-		maximumFractionDigits: 2
+		maximumFractionDigits: video ? 1 : 2
 	} satisfies Parameters<typeof formatBytes>[1];
-	const size = formatBytes(parameters.data.size_bytes, options);
-	const limit = formatBytes(parameters.data.max_size_bytes, options);
-	return size && limit ? m.compose_image_size_limit({ size, limit }) : issue.message;
+	// The size is rounded up and the limit down: a file just over the limit must
+	// not read as equal to it.
+	const size = formatBytes(video ? toTenth(size_bytes, Math.ceil) : size_bytes, options);
+	const limit = formatBytes(video ? toTenth(max_size_bytes, Math.floor) : max_size_bytes, options);
+	if (!size || !limit) return undefined;
+	if (!video) return m.compose_image_size_limit({ size, limit });
+	return link_instead
+		? m.compose_video_size_limit_link({ size, limit })
+		: m.compose_video_size_limit({ size, limit });
+}
+
+/** Rounds bytes to a tenth of the unit they are shown in. */
+function toTenth(bytes: number, round: (value: number) => number): number {
+	const step = bytes < 1000 ? 1 : 1000 ** Math.min(4, Math.floor(Math.log10(bytes) / 3)) / 10;
+	return round(bytes / step) * step;
 }
 
 // Apply this where server issues enter the composer, so every list shows the same wording.

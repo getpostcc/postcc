@@ -193,6 +193,7 @@
   "Now": ["preview_now", "instance_overview_now"],
   "Plan": ["common_plan", "posting_plan_label", "scratchpad_plan_day"],
   "Playful": ["meme_generator_tone_playful", "theme_value_playful"],
+  "Post created": ["publication_history_created", "workflows_post_created"],
   "Posts": ["common_posts", "nav_posts"],
   "Preview": ["compose_preview", "stock_media_preview"],
   "Published": [

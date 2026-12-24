@@ -1415,11 +1415,13 @@ func validateAccountConstraintSegment(resolved ResolvedCapability, segment Resol
 			if strings.HasPrefix(strings.ToLower(media.MimeType), "video/") &&
 				media.Size > maxVideoSizeBytes &&
 				!hasMediaValidationIssue(segmentIssues, media.ID, "media_size") {
+				message, parameters := MediaTooLarge(resolved.Provider, media.MimeType, media.Size, maxVideoSizeBytes)
 				segmentIssues = append(segmentIssues, ValidationIssue{
 					Severity:        "error",
 					Code:            "media_size",
-					Message:         "Video file is too large for this account",
-					FallbackMessage: "Video file is too large for this account",
+					Message:         message,
+					FallbackMessage: message,
+					Parameters:      parameters,
 					Provider:        resolved.Provider,
 					Profile:         resolved.Profile,
 					OutputProfile:   resolved.OutputProfile,
@@ -2764,7 +2766,8 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_mime", Message: fmt.Sprintf("%s is not accepted for %s", item.MimeType, capability.Label), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	if capability.Media.MaxSizeBytes > 0 && item.Size > capability.Media.MaxSizeBytes {
-		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_size", Message: "Media file is too large", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		message, parameters := MediaTooLarge(capability.Provider, item.MimeType, item.Size, capability.Media.MaxSizeBytes)
+		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_size", Message: message, Parameters: parameters, Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
 	}
 	isBlueskyGIF := capability.Provider == ProviderBluesky && strings.EqualFold(strings.TrimSpace(item.MimeType), "image/gif")
 	if strings.HasPrefix(item.MimeType, "image/") && !isBlueskyGIF && capability.Media.MaxImageSizeBytes > 0 && item.Size > capability.Media.MaxImageSizeBytes {

@@ -546,6 +546,9 @@ func main() {
 	if err := validateProviderCertificationWaiver(cfg); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
+	if err := validateLimitedProviders(cfg); err != nil {
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
 	providerEnvironment := providerreadiness.ProviderEnvironmentDevelopment
 	defaultProviderControl := providerreadiness.RuntimeControlStateEnabled
 	managedProviderProduction := cfg.Edition == config.EditionCloud
@@ -573,6 +576,8 @@ func main() {
 			EnforceCertification:         enforceProviderCertification,
 			CertificationWaivedProviders: cfg.ProviderCertificationWaived,
 			SandboxProviders:             platform.SandboxProviders(cfg.ProviderApps),
+			LimitedProviders:             cfg.LimitedProviders,
+			MayConnectLimited:            mayConnectLimitedProviders(db, cfg.LimitedProviderAccounts),
 			CurrentRevision:              runningBuildRevision(),
 			DisabledProviders:            cfg.DisabledProviders,
 			DynamicRegistrationProviders: []string{capabilities.ProviderMastodon, capabilities.ProviderPixelfed},
@@ -1350,6 +1355,9 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if err := validateProviderCertificationWaiver(cfg); err != nil {
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+	if err := validateLimitedProviders(cfg); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{

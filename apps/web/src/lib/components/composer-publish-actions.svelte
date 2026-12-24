@@ -12,6 +12,8 @@
 			| {
 					kind: 'edit';
 					saving: boolean;
+					/** The changes made here are stored; the button returns with the next one. */
+					saved: boolean;
 					enabled: boolean;
 					onSave: () => Promise<boolean>;
 					onMoveToDrafts?: () => Promise<void>;
@@ -80,19 +82,33 @@
 			<ThemeIcon role="calendar" class="size-3.5" />
 			<span class="truncate">{scheduleLabel || m.compose_schedule()}</span>
 		</Button>
-		<Button
-			size="sm"
-			class="h-11 shrink-0 gap-1.5 px-3 md:h-8"
-			onclick={primary.onSave}
-			disabled={busy || !primary.enabled}
-			data-testid="composer-save-changes"
-		>
-			{#if primary.saving}<ProtectedIcon
-					icon="loading"
-					class="size-3.5 animate-spin motion-reduce:animate-none"
-				/>{/if}
-			<span>{primary.saving ? m.common_saving() : m.common_save_changes()}</span>
-		</Button>
+		{@const stored = primary.saved && !primary.saving}
+		<span class="contents" role="status">
+			{#if stored}
+				<span
+					class="inline-flex h-11 shrink-0 items-center gap-1.5 px-3 text-sm font-medium md:h-8"
+					data-testid="composer-changes-saved"
+				>
+					<ProtectedIcon icon="success" class="size-4 text-emerald-700 dark:text-emerald-300" />
+					{m.compose_edits_saved()}
+				</span>
+			{/if}
+		</span>
+		{#if !stored}
+			<Button
+				size="sm"
+				class="h-11 shrink-0 gap-1.5 px-3 md:h-8"
+				onclick={primary.onSave}
+				disabled={busy || !primary.enabled}
+				data-testid="composer-save-changes"
+			>
+				{#if primary.saving}<ProtectedIcon
+						icon="loading"
+						class="size-3.5 animate-spin motion-reduce:animate-none"
+					/>{/if}
+				<span>{primary.saving ? m.common_saving() : m.common_save_changes()}</span>
+			</Button>
+		{/if}
 	{:else if blockedReasons.length}
 		{@const { label, onBlocked } = primary}
 		<Tooltip.Root>

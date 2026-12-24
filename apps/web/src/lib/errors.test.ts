@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenPostQueryError } from '@openpost/query-catalog';
-import { apiProblem, isAbortError, toUserMessage, UserFacingError } from './errors';
+import {
+	apiProblem,
+	isAbortError,
+	isConnectionFailure,
+	toUserMessage,
+	UserFacingError
+} from './errors';
 import { setLocale } from '#lib/paraglide/runtime.js';
 import { loadServerText } from './server-text.svelte.ts';
 
@@ -161,5 +167,21 @@ describe('isAbortError', () => {
 		expect(isAbortError(cancelledImport)).toBe(true);
 		expect(isAbortError(new Error('AbortError'))).toBe(false);
 		expect(isAbortError('AbortError')).toBe(false);
+	});
+});
+
+describe('isConnectionFailure', () => {
+	it('tells a request that never arrived from an answer the server gave', () => {
+		const lost = new TypeError('Failed to fetch');
+		expect(isConnectionFailure(lost)).toBe(true);
+		expect(isConnectionFailure(new Error('wrapper', { cause: lost }))).toBe(true);
+		expect(isConnectionFailure(new DOMException('slow', 'TimeoutError'))).toBe(true);
+		for (const status of [400, 401, 429, 503]) {
+			const answered = apiProblem({
+				error: { status, detail: 'no' },
+				response: new Response(null, { status })
+			});
+			expect(isConnectionFailure(answered)).toBe(false);
+		}
 	});
 });

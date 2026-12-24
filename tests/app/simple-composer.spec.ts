@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import type { components } from "@openpost/api-contract";
-import { expect, test, type Page } from "@playwright/test";
-import { authenticatePage, createWorkspace, registerUser } from "./helpers";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { authenticatePage, createPublication, createWorkspace, registerUser } from "./helpers";
 import { execute } from "./database";
 
 type Setting = components["schemas"]["SettingDefinition"];
@@ -40,6 +41,44 @@ async function answerForYouTube(page: Page, youtube: string) {
             scheduled_readiness: { state: "healthy", publishable: true },
           },
         ],
+      },
+    }),
+  );
+}
+
+/** Counts how often confetti is thrown, from the next page load on. */
+async function countConfetti(page: Page) {
+  await page.addInitScript(() => {
+    const counter = window as Window & { confettiThrown?: number };
+    counter.confettiThrown = 0;
+    new MutationObserver(() => {
+      if (document.documentElement.dataset.celebrating) counter.confettiThrown! += 1;
+    }).observe(document, { subtree: true, attributeFilter: ["data-celebrating"] });
+  });
+  return () => page.evaluate(() => (window as Window & { confettiThrown?: number }).confettiThrown);
+}
+
+/** What the server says about Bluesky accounts that can post at once and later. */
+async function answerForBluesky(page: Page, ...accounts: string[]) {
+  await page.route("**/api/v1/capabilities/resolve", (route) =>
+    route.fulfill({
+      json: {
+        accounts: accounts.map((account_id) => ({
+          account_id,
+          provider: "bluesky",
+          profile: "short_text",
+          output_profile: "bluesky.post",
+          segment_strategy: "native",
+          compatible: true,
+          text_limit: 300,
+          media: { min_count: 0, max_count: 4, allowed_mimes: [] },
+          settings: [],
+          setting_groups: [],
+          issues: [],
+          active_constraints: {},
+          immediate_readiness: { state: "healthy", publishable: true },
+          scheduled_readiness: { state: "healthy", publishable: true },
+        })),
       },
     }),
   );
@@ -174,7 +213,9 @@ test.describe("simple publish page", () => {
     await expect(primary).toBeDisabled();
     await expect(page.getByTestId("simple-composer-blocked")).toBeEmpty();
     // The accounts are chosen already, so it asks only for what is missing.
-    await expect(page.getByTestId("simple-composer-status")).toHaveText("Add a video or text.");
+    await expect(page.getByTestId("simple-composer-status")).toHaveText(
+      "Add a photo, video or text.",
+    );
 
     await page.locator("#simple-composer-title").fill("Launch trailer");
     await page.getByRole("textbox", { name: "Post text", exact: true }).fill("Out now.");
@@ -330,6 +371,76 @@ test.describe("simple publish page", () => {
         return draft.renditions?.[0]?.settings?.title;
       })
       .toBe("The Last Ferry");
+  });
+
+  test("a video one account cannot take names the sizes, and the rest can go without it", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-size-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Two sizes");
+    const [youtube, discord] = [randomUUID(), randomUUID()];
+    for (const [id, platform] of [
+      [youtube, "youtube"],
+      [discord, "discord"],
+    ])
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','simple-${id}','${platform}','${id}','studio','\\x00',true);`,
+      );
+    // The server itself judges Discord. YouTube is not set up on it, so it answers as if it were.
+    await page.route("**/api/v1/capabilities/resolve", async (route) => {
+      const response = await route.fetch();
+      const answer = await response.json();
+      for (const account of answer.accounts)
+        if (account.account_id === youtube)
+          Object.assign(account, {
+            issues: [],
+            unavailable_reason: "",
+            immediate_readiness: { state: "healthy", publishable: true },
+            scheduled_readiness: { state: "healthy", publishable: true },
+          });
+      await route.fulfill({ response, json: answer });
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    const chips = [youtube, discord].map((id) => page.locator(`#simple-composer-account-${id}`));
+    for (const chip of chips) {
+      await expect(chip).toBeVisible();
+      if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+    }
+    // A real video, made as large as a phone's with empty room at its end.
+    const video = await readFile(
+      new URL("./fixtures/product-screenshots/study-sos-demo.mp4", import.meta.url),
+    );
+    const room = Buffer.alloc(11_000_000 - video.length);
+    room.writeUInt32BE(room.length);
+    room.write("free", 4, "latin1");
+    await page
+      .locator('input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: "phone.mp4",
+        mimeType: "video/mp4",
+        buffer: Buffer.concat([video, room]),
+      });
+
+    // Said beside the video, before anyone presses Publish.
+    const problem = page
+      .getByTestId("simple-composer-problems")
+      .filter({ hasText: "The video is 11 MB; this account takes at most 10.4 MB." });
+    await expect(problem).toContainText("Discord");
+    await expect(problem).toContainText("put a YouTube link in the text");
+    const primary = page.getByTestId("simple-composer-primary");
+    await expect(primary).toBeDisabled();
+
+    await problem.getByRole("button", { name: /^Leave out .*Discord/ }).click();
+    await expect(problem).toHaveCount(0);
+    await expect(chips[0]!).toHaveAttribute("aria-pressed", "true");
+    await expect(chips[1]!).toHaveAttribute("aria-pressed", "false");
+    await expect(primary).toBeEnabled();
+    // One account left: nothing to leave out any more.
+    await expect(page.getByTestId("simple-composer-leave-out")).toHaveCount(0);
   });
 
   test("translates the text and the title together and can undo it", async ({ page, request }) => {
@@ -1133,6 +1244,232 @@ test.describe("simple publish page", () => {
     await expect(page.getByTestId("simple-composer-primary")).toHaveText(/Schedule for \S/);
   });
 
+  test("a scheduled post says that a new time or text is stored, and is called a post", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-reschedule-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Simple changes");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','change-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const post = await createPublication(request, auth.token, workspace.id, "We open tomorrow.", {
+      social_account_ids: [account],
+    });
+    execute(
+      `UPDATE publications SET status='scheduled', scheduled_at=now() + interval '2 days' WHERE id='${post.id}'; UPDATE renditions SET status='scheduled' WHERE publication_id='${post.id}';`,
+    );
+    await answerForBluesky(page, account);
+    // The fake account cannot pass the server's authorization check; the change is saved before it.
+    await page.route("**/api/v1/publications/*/validate", (route) =>
+      route.fulfill({ json: { valid: true, issues: [] } }),
+    );
+    let refuse = false;
+    await page.route("**/api/v1/publications/*/schedule", (route) =>
+      refuse
+        ? route.fulfill({
+            status: 503,
+            contentType: "application/problem+json",
+            json: { title: "Unavailable", status: 503, detail: "try again" },
+          })
+        : route.fulfill({
+            json: { message: "Scheduled!", publication_id: post.id, renditions: [] },
+          }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    const confetti = await countConfetti(page);
+    await page.goto(`/publications/${post.id}?workspace_id=${workspace.id}`);
+    const save = page.getByTestId("composer-save-changes");
+    const stored = page.getByTestId("composer-changes-saved");
+    // Stored as it stands, there is nothing to save; the tab names what is open.
+    await expect(save).toBeDisabled();
+    await expect(page).toHaveTitle(/^Edit post - /);
+
+    const at = async () =>
+      (await (await request.get(`/api/v1/publications/${post.id}`, { headers })).json())
+        .scheduled_at;
+    const before = await at();
+    await page.getByTestId("composer-edit-schedule").click();
+    const dialog = page.getByTestId("schedule-dialog-shell");
+    await dialog.getByRole("button", { name: "In 3 hours", exact: true }).click();
+    await dialog.getByRole("button", { name: "Reschedule", exact: true }).click();
+    await expect(stored).toHaveText("Edits saved");
+    await expect(save).toHaveCount(0);
+    expect(await at()).not.toBe(before);
+    // The page stays open and nothing covers the buttons at its foot.
+    await expect(page).toHaveURL(new RegExp(`/publications/${post.id}`));
+    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+
+    // The button comes back with the next change. It stays for another try while the time could
+    // not be confirmed, and leaves again once everything is stored.
+    await page.getByRole("textbox", { name: "Post text", exact: true }).fill("We open on Monday.");
+    await expect(stored).toHaveCount(0);
+    refuse = true;
+    await save.click();
+    await expect(page.getByTestId("simple-composer-sheet").getByRole("alert")).toBeVisible();
+    await expect(stored).toHaveCount(0);
+    refuse = false;
+    await save.click();
+    await expect(stored).toBeVisible();
+    // It goes out another day, so there is nothing to celebrate yet.
+    expect(await confetti()).toBe(0);
+
+    // Deleting it asks about a post, not about a draft.
+    await page.getByTestId("composer-edit-menu").click();
+    await page.getByTestId("composer-delete").click();
+    await expect(page.getByRole("dialog", { name: "Delete this post?" })).toBeVisible();
+  });
+
+  test("Publish now stays as it is while the draft is stored, and waits for that save", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-steady-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Simple steady");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','steady-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    const calls: string[] = [];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/publications", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      calls.push("create");
+      await held;
+      await route.continue();
+    });
+    await page.route("**/api/v1/publications/*/validate", (route) =>
+      route.fulfill({ json: { valid: true, issues: [] } }),
+    );
+    await page.route("**/api/v1/publications/*/publish-now", (route) => {
+      calls.push("publish");
+      const id = route.request().url().split("/").at(-2);
+      return route.fulfill({
+        json: {
+          publication_id: id,
+          status: "scheduled",
+          revision: 2,
+          renditions: [
+            {
+              id: execute(`SELECT id FROM renditions WHERE publication_id='${id}';`).trim(),
+              platform: "bluesky",
+              social_account_id: account,
+              status: "scheduled",
+              target_key: "bluesky",
+            },
+          ],
+        },
+      });
+    });
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    const chip = page.locator(`#simple-composer-account-${account}`);
+    if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+    await page.getByRole("textbox", { name: "Post text", exact: true }).fill("Tram 28.");
+
+    // The page stores the draft by itself. That takes a moment, and nothing at the foot changes.
+    await expect.poll(() => calls).toEqual(["create"]);
+    const publish = page.getByTestId("simple-composer-primary");
+    await expect(page.getByTestId("simple-composer-status")).toHaveText("Ready to post.");
+    await expect(publish).toBeEnabled();
+    await expect(publish).toHaveText("Publish now");
+
+    // Pressed right then, the post waits for that save and goes out once.
+    await publish.click();
+    await expect(publish).toBeDisabled();
+    release();
+    await expect(page.getByTestId("composer-delivery-feedback")).toContainText("Sending now.");
+    expect(calls).toEqual(["create", "publish"]);
+  });
+
+  test("confetti waits until a first account has the post, and none means none", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(60_000);
+    const auth = await registerUser(request, `simple-confetti-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Simple confetti");
+    const accounts = [randomUUID(), randomUUID(), randomUUID()];
+    for (const id of accounts)
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','confetti-${id}','bluesky','${id}','studio-${id.slice(0, 6)}','\\x00',true);`,
+      );
+    await answerForBluesky(page, ...accounts);
+    // The fake accounts cannot pass the server's authorization check.
+    await page.route("**/api/v1/publications/*/validate", (route) =>
+      route.fulfill({ json: { valid: true, issues: [] } }),
+    );
+    let sent = "";
+    const accept = (route: Route) => {
+      sent = route.request().url().split("/").at(-2) ?? "";
+      const renditions = JSON.parse(
+        execute(
+          `UPDATE renditions SET status='publishing' WHERE publication_id='${sent}'; SELECT json_agg(json_build_object('id',id,'platform',platform,'social_account_id',social_account_id,'status','scheduled','target_key',target_key)) FROM renditions WHERE publication_id='${sent}';`,
+        ),
+      );
+      return route.fulfill({
+        json: { publication_id: sent, status: "scheduled", revision: 2, renditions },
+      });
+    };
+    await page.route("**/api/v1/publications/*/publish-now", accept);
+    await page.route("**/api/v1/publications/*/schedule", accept);
+    const result = (account: string, status: "published" | "failed") =>
+      execute(
+        `UPDATE renditions SET status='${status}' WHERE publication_id='${sent}' AND social_account_id='${account}';`,
+      );
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    const confetti = await countConfetti(page);
+    await page.goto("/");
+    const results = page.getByTestId("composer-delivery-feedback");
+    const primary = page.getByTestId("simple-composer-primary");
+    const write = async (text: string) => {
+      for (const id of accounts) {
+        const chip = page.locator(`#simple-composer-account-${id}`);
+        if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.click();
+      }
+      await page.getByRole("textbox", { name: "Post text", exact: true }).fill(text);
+    };
+    const another = results.getByRole("button", { name: "Create another", exact: true });
+
+    await write("Nobody takes this one.");
+    await primary.click();
+    await expect(results).toContainText("Sending now.");
+    for (const id of accounts) result(id, "failed");
+    await expect(results).toContainText("3 failed");
+    expect(await confetti()).toBe(0);
+
+    await another.click();
+    await write("Two of three take this one.");
+    await primary.click();
+    await expect(results).toContainText("Sending now.");
+    result(accounts[0], "failed");
+    await expect(results).toContainText("1 failed");
+    expect(await confetti()).toBe(0);
+    result(accounts[1], "published");
+    await expect(results).toContainText("1 succeeded");
+    await expect.poll(confetti).toBe(1);
+    // It marks the post, not each account.
+    result(accounts[2], "published");
+    await expect(results).toContainText("2 succeeded");
+    expect(await confetti()).toBe(1);
+
+    // A post that is planned for later is not out yet.
+    await another.click();
+    await write("This one can wait.");
+    await page.getByRole("radio", { name: /Schedule for later/ }).click();
+    await primary.click();
+    const dialog = page.getByTestId("schedule-dialog-shell");
+    await dialog.getByRole("button", { name: "In 3 hours", exact: true }).click();
+    await dialog.getByRole("button", { name: "Schedule", exact: true }).click();
+    await expect(results).toContainText("Scheduled for");
+    expect(await confetti()).toBe(1);
+  });
+
   test("shows each account's result in place of the form once a post is sent", async ({
     page,
     request,
@@ -1219,5 +1556,77 @@ test.describe("simple publish page", () => {
     await results.getByRole("button", { name: "Create another", exact: true }).click();
     await expect(page.getByTestId("simple-composer-sheet")).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Post text", exact: true })).toHaveText("");
+  });
+});
+
+test.describe("simple publish page on a phone", () => {
+  test.use({
+    serviceWorkers: "block",
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test("one press opens the phone's files, and the page never speaks of dragging", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-files-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Simple files");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','files-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    await page.goto("/");
+    const chip = page.locator(`#simple-composer-account-${account}`);
+    if ((await chip.getAttribute("aria-pressed")) !== "true") await chip.tap();
+    const add = page.getByTestId("simple-composer-add-media");
+    await expect(add).toContainText("Photos and videos both work. You can pick several at once.");
+    await expect(page.getByTestId("simple-composer")).not.toContainText(/drag|drop/i);
+    const chooser = page.waitForEvent("filechooser");
+    await add.tap();
+    const files = await chooser;
+    expect(files.isMultiple()).toBe(true);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // A large file takes a while. The line at the foot says so, also once there is text to post.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api/v1/media/upload-session", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await files.setFiles("tests/app/fixtures/product-demos/estrela-28.jpg");
+    const status = page.getByTestId("simple-composer-status");
+    await expect(status).toHaveText("Uploading…");
+    const text = page.getByRole("textbox", { name: "Post text", exact: true });
+    await text.fill("Tram 28.");
+    await expect(page.getByTestId("simple-composer-primary")).toBeDisabled();
+    await expect(status).toHaveText("Uploading…");
+    release();
+    await expect(status).toHaveText("Ready to post.");
+    // The text field can be out of sight on a phone, so the line says when it was left empty and
+    // leads there. The post can go out as it is.
+    await text.fill("");
+    await expect(status).toContainText("No text yet. You can post without it.");
+    await expect(page.getByTestId("simple-composer-primary")).toBeEnabled();
+    await page.getByRole("heading", { name: "New post", exact: true }).scrollIntoViewIfNeeded();
+    await status.getByRole("button", { name: "Write text", exact: true }).tap();
+    await expect(text).toBeFocused();
+    await expect(text).toBeInViewport();
+    await text.fill("Tram 28.");
+    await expect(status).toHaveText("Ready to post.");
+    await expect(page.getByTestId("composer-media-actions")).toBeVisible();
+    // The label beside the pencil stays on one line.
+    const label = page.getByTestId("composer-media-actions").getByText("Edit", { exact: true });
+    expect((await label.boundingBox())!.height).toBeLessThan(30);
+
+    // Files that are already in PostCC have a way of their own.
+    await page.getByTestId("simple-composer-open-library").tap();
+    const library = page.getByRole("dialog");
+    await expect(library).toBeVisible();
+    await expect(library).not.toContainText(/drag|drop|megapixel|GiB/i);
   });
 });

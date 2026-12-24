@@ -1,6 +1,7 @@
 package providerreadiness
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -195,4 +196,45 @@ func TestSandboxPinterestNeedsNoCertificationOutsideHostedProduction(t *testing.
 	require.True(t, open.Connectable, "blockers: %#v", open.Blockers)
 	require.False(t, connect(ServiceOptions{}).Connectable, "the live platform still needs Standard access")
 	require.False(t, connect(ServiceOptions{SandboxProviders: sandboxed, ManagedProduction: true}).Connectable)
+}
+
+func TestLimitedProviderLooksUnconfiguredToEveryoneButTheChosen(t *testing.T) {
+	t.Parallel()
+	type chosen struct{}
+	apps := []platform.AppConfig{
+		{Provider: capabilities.ProviderTikTok, ClientID: "id", ClientSecret: "secret"},
+		{Provider: capabilities.ProviderPinterest, ClientID: "id", ClientSecret: "secret", Sandbox: true},
+		{Provider: capabilities.ProviderYouTube, ClientID: "id", ClientSecret: "secret"},
+	}
+	limited := []string{capabilities.ProviderTikTok, capabilities.ProviderPinterest}
+	service := func(apps []platform.AppConfig, mayConnect func(context.Context) bool) *Service {
+		catalog, err := NewConfigurationCatalog(RuntimeApps(apps, ConfigurationSourceEnvironment, ProviderEnvironmentProduction))
+		require.NoError(t, err)
+		return NewService(&fakeLedger{control: RuntimeControl{State: RuntimeControlStateEnabled}}, ServiceOptions{
+			Configurations: catalog, DefaultControl: RuntimeControlStateEnabled, ManagedProduction: true,
+			SandboxProviders: platform.SandboxProviders(apps),
+			LimitedProviders: limited, MayConnectLimited: mayConnect,
+		})
+	}
+	open := service(apps, func(ctx context.Context) bool { return ctx.Value(chosen{}) != nil })
+	reviewer := context.WithValue(t.Context(), chosen{}, true)
+	without := service(nil, nil)
+
+	for _, provider := range limited {
+		allowed := open.DecideConnection(reviewer, provider, "", ExecutionIntentProduction)
+		require.True(t, allowed.Connectable, "%s blockers: %#v", provider, allowed.Blockers)
+		require.Equal(t, ConfigurationStateConfigured, open.Configuration(reviewer, provider, "").Evidence.State)
+
+		refused := open.DecideConnection(t.Context(), provider, "", ExecutionIntentProduction)
+		require.False(t, refused.Connectable, provider)
+		unconfigured := without.DecideConnection(t.Context(), provider, "", ExecutionIntentProduction)
+		require.Equal(t, unconfigured.State, refused.State, provider)
+		require.Equal(t, unconfigured.Facts, refused.Facts, provider)
+		require.Equal(t, unconfigured.Blockers[0], refused.Blockers[0], provider)
+		require.Equal(t, without.Configuration(t.Context(), provider, ""), open.Configuration(t.Context(), provider, ""), provider)
+
+		require.False(t, service(apps, nil).DecideConnection(reviewer, provider, "", ExecutionIntentProduction).Connectable,
+			"nobody is chosen until someone is named")
+	}
+	require.True(t, open.DecideConnection(t.Context(), capabilities.ProviderYouTube, "", ExecutionIntentProduction).Connectable)
 }

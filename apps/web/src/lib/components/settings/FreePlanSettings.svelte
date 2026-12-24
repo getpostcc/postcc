@@ -17,11 +17,12 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AllowanceItem, WorkspaceAllowance } from '#lib/query/allowance.ts';
 	import { billingQueryAPI } from '#lib/query/billing.ts';
-	import { starterTasksQuery } from '#lib/query/starter-tasks.ts';
+	import { createStarterProgress } from '#lib/query/starter-progress.svelte.ts';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { planUsageAmount, planUsageRow, type PlanUsageRow } from '#lib/settings/plan-usage.ts';
 	import PaidPlansLater from './PaidPlansLater.svelte';
 	import PlanUpgrade from './PlanUpgrade.svelte';
+	import { isStarterTaskFinished } from '#lib/starter-progress.ts';
 	import { starterTaskTitle } from '#lib/starter-task-title.ts';
 
 	let { allowance, workspaceId }: { allowance: WorkspaceAllowance; workspaceId: string } = $props();
@@ -54,6 +55,12 @@
 		allowance.items
 			.filter((item) => item.key !== 'ai_actions_monthly' || aiWriting.available)
 			.map(planUsageRow)
+			// Posts are not counted while they are unlimited; a zero would read as none sent.
+			.map((row) =>
+				row.item.unlimited && row.item.key === 'publications_monthly'
+					? { ...row, text: m.plan_usage_unlimited() }
+					: row
+			)
 	);
 	const gauges = $derived(gaugeKeys.flatMap((key) => rows.filter((row) => row.item.key === key)));
 	const bars = $derived(rows.filter((row) => !gaugeKeys.includes(row.item.key)));
@@ -66,13 +73,11 @@
 	}));
 
 	// The tasks raise limits only while rewards apply.
-	const tasksQuery = createQuery(() => starterTasksQuery(workspaceId, true));
+	const progress = createStarterProgress(() => workspaceId);
 	const tasks = $derived(
-		tasksQuery.data?.rewards
-			? (tasksQuery.data.tasks ?? []).filter((task) => task.state !== 'skipped')
-			: []
+		progress.data?.rewards ? progress.tasks.filter((task) => task.state !== 'skipped') : []
 	);
-	const tasksDone = $derived(tasks.filter((task) => task.state === 'done').length);
+	const tasksDone = $derived(tasks.filter((task) => isStarterTaskFinished(task.state)).length);
 
 	// The ring's circumference for a radius of 42 in a 100-unit box.
 	const ring = 2 * Math.PI * 42;
@@ -167,7 +172,6 @@
 			>
 		</div>
 		<span id={`plan-usage-${row.item.key}`} class="text-sm">{row.label}</span>
-		<!-- Posts are not counted while they are unlimited, so there is no number to show. -->
 		{#if row.item.unlimited && row.item.key !== 'publications_monthly'}
 			<span class="-mt-1 text-xs text-muted-foreground">{m.plan_usage_unlimited()}</span>
 		{/if}
@@ -185,6 +189,8 @@
 						queued: row.item.queued
 					})}
 				</li>
+			{:else if row.item.key === 'publications_monthly' && allowance.trial}
+				<li>{row.label} · {m.plan_trial_posts_uncounted()}</li>
 			{/if}
 			{#if row.item.granted > 0 && !allowance.trial}
 				<li>
@@ -246,8 +252,9 @@
 		</div>
 		<ul class="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="plan-tasks">
 			{#each tasks as task (task.key)}
+				{@const done = isStarterTaskFinished(task.state)}
 				<li class="flex items-center gap-2.5 text-sm" data-state={task.state}>
-					{#if task.state === 'done'}
+					{#if done}
 						<span
 							class="flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-background"
 						>
@@ -257,7 +264,7 @@
 					{:else}
 						<span class="size-5 shrink-0 rounded-full border-2" aria-hidden="true"></span>
 					{/if}
-					<span class={task.state === 'done' ? 'text-muted-foreground' : ''}>
+					<span class={done ? 'text-muted-foreground' : ''}>
 						{starterTaskTitle(task.key)}
 					</span>
 				</li>

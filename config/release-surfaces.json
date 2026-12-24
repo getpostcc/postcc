@@ -32,6 +32,7 @@
       "description": "Product, operator, contributor, policy, and generated documentation",
       "prefixes": [
         "apps/docs/",
+        "apps/developer-docs/",
         "tests/docs/",
         "docs/",
         "licenses/",

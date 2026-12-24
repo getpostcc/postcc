@@ -79,7 +79,7 @@ export interface ComposerHost {
 	mediaPickerOpen: boolean;
 	mediaPickerPostIndex: number;
 	mediaPickerInitialFiles: File[];
-	mediaPickerInitialMode: 'upload' | 'meme';
+	mediaPickerInitialMode: 'upload' | 'library' | 'meme';
 	readonly clearPickerMeme: () => void;
 	readonly settingsAccount: SocialAccount | null;
 	settingsAccountId: string;

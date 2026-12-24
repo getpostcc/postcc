@@ -3,6 +3,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { m } from '#lib/paraglide/messages.js';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { celebratePublished } from '#lib/celebrate-published.ts';
 	import { deliveryOutcomeSummary } from '#lib/delivery-outcome.ts';
 	import InlineNotice from './inline-notice.svelte';
 	import DestinationNoticeList from './destination-notice-list.svelte';
@@ -55,6 +56,15 @@
 						? m.composer_delivery_one_failed()
 						: m.composer_delivery_one_unsure()
 	);
+
+	// Confetti marks the moment the post is out on a first account, once for each post. One that is
+	// planned for later has nothing to celebrate yet.
+	let celebrated = false;
+	$effect(() => {
+		if (celebrated || scheduledFor || summary.succeeded === 0) return;
+		celebrated = true;
+		void celebratePublished();
+	});
 
 	// The button that was pressed is gone or far below: take the reader to the results.
 	function focusResults(heading: HTMLElement) {

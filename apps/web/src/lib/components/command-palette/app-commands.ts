@@ -183,23 +183,23 @@ export function createAppCommandProvider(context: AppCommandContext): CommandPro
 				run: open('/templates')
 			},
 			...(context.aiWriting()
-				? [
+				? ([
 						{
 							id: 'nav:voice-profiles',
 							label: m.ideate_voice_profiles(),
 							icon: 'edit',
 							context: studioLabel,
 							run: open('/voice-profiles')
-						} satisfies CommandPaletteItem
-					]
+						},
+						{
+							id: 'nav:prompts',
+							label: m.sidebar_prompts(),
+							icon: 'sparkles',
+							context: studioLabel,
+							run: open('/prompts')
+						}
+					] satisfies CommandPaletteItem[])
 				: []),
-			{
-				id: 'nav:prompts',
-				label: m.sidebar_prompts(),
-				icon: 'sparkles',
-				context: studioLabel,
-				run: open('/prompts')
-			},
 			{
 				id: 'nav:media',
 				label: m.common_media(),

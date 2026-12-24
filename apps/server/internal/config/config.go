@@ -214,6 +214,10 @@ type Config struct {
 	// ProviderCertificationWaived names the providers whose mandatory
 	// certification the operator replaced with its own live posting test.
 	ProviderCertificationWaived []string
+	// LimitedProviders can be connected only by LimitedProviderAccounts, the
+	// verified email addresses of members such as a platform's reviewers.
+	LimitedProviders        []string
+	LimitedProviderAccounts []string
 
 	StorageDriver     string
 	MediaPath         string
@@ -456,6 +460,8 @@ func Load() *Config {
 		DisabledProviders:             parseStringList(getEnvDefault("OPENPOST_DISABLED_PROVIDERS", "")),
 		ProviderCertificationEnforced: getEnvBoolWithAliases(false, "OPENPOST_PROVIDER_CERTIFICATION_ENFORCED"),
 		ProviderCertificationWaived:   parseStringList(strings.ToLower(getEnvDefault("OPENPOST_PROVIDER_CERTIFICATION_WAIVED", ""))),
+		LimitedProviders:              parseStringList(strings.ToLower(getEnvDefault("OPENPOST_LIMITED_PROVIDERS", ""))),
+		LimitedProviderAccounts:       parseStringList(strings.ToLower(getEnvDefault("OPENPOST_LIMITED_PROVIDER_ACCOUNTS", ""))),
 
 		StorageDriver:     getEnvEnum("OPENPOST_STORAGE_DRIVER", StorageDriverLocal, StorageDriverLocal, StorageDriverS3),
 		MediaPath:         getEnvDefault("OPENPOST_MEDIA_PATH", "./media"),

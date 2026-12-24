@@ -10,6 +10,8 @@
 		placeholder?: string;
 		autocomplete?: HTMLInputAttributes['autocomplete'];
 		help?: string;
+		/** What is wrong with a filled-in value, or an empty string. */
+		check?: (value: string) => string;
 	}
 </script>
 
@@ -65,8 +67,12 @@
 		if (!open) touched = false;
 	});
 
-	function missing(field: CredentialField) {
-		return field.value.trim() ? '' : m.accounts_field_required();
+	// The prominent button is the one to press next. That is Connect once every field is right;
+	// before that it may be a button of the steps above the fields.
+	const ready = $derived(fields.every((field) => !problem(field)));
+
+	function problem(field: CredentialField) {
+		return field.value.trim() ? (field.check?.(field.value) ?? '') : m.accounts_field_required();
 	}
 </script>
 
@@ -83,7 +89,7 @@
 			onsubmit={(event) => {
 				event.preventDefault();
 				touched = true;
-				if (fields.some((field) => missing(field))) return;
+				if (fields.some((field) => problem(field))) return;
 				onSubmit();
 			}}
 		>
@@ -93,7 +99,7 @@
 					id={field.id}
 					label={field.label}
 					description={field.help}
-					error={missing(field)}
+					error={problem(field)}
 					{touched}
 				>
 					{#snippet children({ id, describedBy, invalid })}
@@ -139,7 +145,7 @@
 					{/snippet}
 				</Dialog.Close>
 				{@render actions?.()}
-				<Button type="submit" disabled={loading}>
+				<Button type="submit" variant={ready ? 'default' : 'outline'} disabled={loading}>
 					{loading ? loadingLabel : m.common_connect()}
 				</Button>
 			</Dialog.Footer>

@@ -532,7 +532,7 @@
       "owner": "OpenPost telemetry preference control",
       "identifier_kind": "exact",
       "identifier": "openpost_analytics",
-      "purpose": "Keeps the visitor\u2019s persistent, cookieless, or fully off browser-analytics choice and prevents repeated prompts.",
+      "purpose": "Keeps the visitor’s persistent, cookieless, or fully off browser-analytics choice and prevents repeated prompts.",
       "scope": "Hosted OpenPost sibling subdomains through Domain=.openpo.st; host-only on self-hosted domains; Path=/; SameSite=Lax; Secure on HTTPS.",
       "duration": "One year after the latest choice, or until the visitor changes the choice or clears site data.",
       "necessity": "functional",
@@ -746,6 +746,30 @@
       "duration": "Removed after a successful exchange, when another Fediverse connection mode replaces it, or when account/site data is cleared.",
       "necessity": "strictly_necessary",
       "source_refs": ["apps/web/src/lib/account-management-route.ts"]
+    },
+    {
+      "id": "local-oauth-fediverse-state",
+      "technology": "localStorage",
+      "owner": "OpenPost Fediverse connection flow",
+      "identifier_kind": "exact",
+      "identifier": "oauth_fediverse_state",
+      "purpose": "Matches a Mastodon or Pixelfed authorization return to the connection attempt that started it. Contains no access token.",
+      "scope": "Application origin.",
+      "duration": "Removed after a successful exchange or account-data cleanup; otherwise retained until replaced or site data is cleared.",
+      "necessity": "strictly_necessary",
+      "source_refs": ["apps/web/src/lib/account-management-route.ts"]
+    },
+    {
+      "id": "local-language-reported",
+      "technology": "localStorage",
+      "owner": "PostCC language report",
+      "identifier_kind": "exact",
+      "identifier": "postcc_language_reported",
+      "purpose": "Records which interface language was last sent to the signed-in account, so an unchanged language is not sent again on every visit. Holds the user ID and a language code.",
+      "scope": "Application origin.",
+      "duration": "Until replaced by another user or language, or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/lib/language-report.ts"]
     },
     {
       "id": "local-first-account-celebration",
@@ -1028,6 +1052,18 @@
         "apps/web/src/hooks.client.ts",
         "apps/marketing/src/lib/stale-module-recovery.ts"
       ]
+    },
+    {
+      "id": "session-entry-retried",
+      "technology": "sessionStorage",
+      "owner": "PostCC application shell",
+      "identifier_kind": "exact",
+      "identifier": "postcc-entry-retried",
+      "purpose": "Marks that the page was reloaded once because one of its first scripts did not arrive, so it is not reloaded again.",
+      "scope": "Application origin and current browser tab session.",
+      "duration": "Removed once the first scripts arrive; otherwise removed when the tab session ends or site data is cleared.",
+      "necessity": "functional",
+      "source_refs": ["apps/web/src/app.html", "apps/web/src/hooks.client.ts"]
     },
     {
       "id": "session-feedback-diagnostics",

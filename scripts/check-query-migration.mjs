@@ -30,6 +30,12 @@ const imperativeReadAllowlist = [
     reason: "one-shot deletion-impact preview for the account delete confirmation",
   },
   {
+    file: "apps/web/src/lib/components/account-exit-links.svelte",
+    endpoint: "/auth/account/deletion-impact",
+    count: 1,
+    reason: "one-shot deletion-impact preview for someone who has no workspace",
+  },
+  {
     file: "apps/web/src/lib/components/account-management.svelte",
     endpoint: "/accounts/{platform}/auth-url",
     count: 4,

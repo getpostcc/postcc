@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-	dayPeriod,
 	failureReason,
 	failureRecovery,
 	localDateKey,
@@ -14,17 +13,6 @@ import {
 
 // Local times, so the expectations hold in whatever zone the suite runs.
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
-
-describe('dayPeriod', () => {
-	it('greets by the viewer’s clock', () => {
-		expect(dayPeriod(at(17, 4, 59))).toBe('evening');
-		expect(dayPeriod(at(17, 5))).toBe('morning');
-		expect(dayPeriod(at(17, 11, 59))).toBe('morning');
-		expect(dayPeriod(at(17, 12))).toBe('afternoon');
-		expect(dayPeriod(at(17, 17, 59))).toBe('afternoon');
-		expect(dayPeriod(at(17, 18))).toBe('evening');
-	});
-});
 
 describe('localDateKey', () => {
 	it('pads month and day', () => {

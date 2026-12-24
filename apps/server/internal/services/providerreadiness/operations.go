@@ -2,6 +2,7 @@ package providerreadiness
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openpost/backend/internal/capabilities"
@@ -45,6 +46,18 @@ func RequiresMandatoryCertification(provider string) bool {
 // their platform grants, which an operator setting cannot stand in for.
 func CertificationWaivable(provider string) bool {
 	return strings.ToLower(strings.TrimSpace(provider)) == capabilities.ProviderTelegram
+}
+
+// ValidateLimitedProviders rejects a name that is no provider, so that a
+// mistyped entry stops start-up instead of leaving the provider open to all.
+func ValidateLimitedProviders(providers []string) error {
+	known := capabilities.All()
+	for _, provider := range providers {
+		if !slices.ContainsFunc(known, func(capability capabilities.Capability) bool { return capability.Provider == provider }) {
+			return fmt.Errorf("unknown provider %q", provider)
+		}
+	}
+	return nil
 }
 
 // ValidateCertificationWaiver rejects a waiver that names a provider an

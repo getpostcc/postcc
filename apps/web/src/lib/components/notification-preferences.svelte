@@ -23,7 +23,7 @@
 	import {
 		notificationTopicEmailFrequencies,
 		notificationTopicGroups,
-		notificationTopicInMode,
+		notificationTopicOffered,
 		notificationTopicLabel,
 		type NotificationTopicDefinition
 	} from '#lib/notification-topics.ts';
@@ -71,7 +71,10 @@
 	const eventGroups = $derived(
 		notificationTopicGroups(
 			topicDefinitions.filter((definition) =>
-				notificationTopicInMode(definition.id, interfaceMode.mode)
+				notificationTopicOffered(definition.id, {
+					mode: interfaceMode.mode,
+					payments: Boolean(workspaceCtx.currentWorkspace?.paid_plans_enabled)
+				})
 			)
 		)
 	);

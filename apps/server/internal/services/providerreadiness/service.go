@@ -30,7 +30,14 @@ type ServiceOptions struct {
 	// nothing about the live platform, so no certification stands in the way,
 	// except on a hosted production service, whose customers expect real posts.
 	SandboxProviders []string
-	CurrentRevision  string
+	// LimitedProviders names the providers only chosen members may connect,
+	// such as the reviewers of a platform that has not approved the app yet.
+	// To everyone else they look as if no app was configured.
+	LimitedProviders []string
+	// MayConnectLimited reports whether the member behind ctx is one of the
+	// chosen. Without it nobody may connect a limited provider.
+	MayConnectLimited func(ctx context.Context) bool
+	CurrentRevision   string
 }
 
 type Service struct {
@@ -46,6 +53,8 @@ type Service struct {
 	managedProduction    bool
 	enforceCertification bool
 	waivedCertification  map[string]struct{}
+	limitedProviders     map[string]struct{}
+	mayConnectLimited    func(ctx context.Context) bool
 	currentRevision      string
 	deployment           DeploymentEnvironment
 	providerEnv          ProviderEnvironment
@@ -80,11 +89,17 @@ func NewService(ledger Ledger, options ServiceOptions) *Service {
 			waived[strings.ToLower(strings.TrimSpace(provider))] = struct{}{}
 		}
 	}
+	limited := make(map[string]struct{}, len(options.LimitedProviders))
+	for _, provider := range options.LimitedProviders {
+		limited[strings.ToLower(strings.TrimSpace(provider))] = struct{}{}
+	}
 	// A sandboxed app needs no certification of its own; a hosted production
 	// service keeps the gate, so the sandbox is never open to its customers.
-	if !options.ManagedProduction {
-		for _, provider := range options.SandboxProviders {
-			waived[strings.ToLower(strings.TrimSpace(provider))] = struct{}{}
+	// A limited provider is not: only the chosen members get that far.
+	for _, provider := range options.SandboxProviders {
+		provider = strings.ToLower(strings.TrimSpace(provider))
+		if _, chosenOnly := limited[provider]; chosenOnly || !options.ManagedProduction {
+			waived[provider] = struct{}{}
 		}
 	}
 	defaultControl := options.DefaultControl
@@ -109,6 +124,8 @@ func NewService(ledger Ledger, options ServiceOptions) *Service {
 		managedProduction:    options.ManagedProduction,
 		enforceCertification: options.EnforceCertification,
 		waivedCertification:  waived,
+		limitedProviders:     limited,
+		mayConnectLimited:    options.MayConnectLimited,
 		currentRevision:      strings.TrimSpace(options.CurrentRevision),
 		deployment:           deployment,
 		providerEnv:          providerEnv,
@@ -235,6 +252,9 @@ func (s *Service) CurrentRevision() string {
 
 func (s *Service) DecideConnection(ctx context.Context, provider, instanceURL string, intent ExecutionIntent) Decision {
 	configuration := s.resolveConnectionConfiguration(provider, instanceURL)
+	if !s.OpenTo(ctx, provider) {
+		configuration = s.unconfigured(provider)
+	}
 	mandatoryCertification := s.requiresMandatoryCertification(provider)
 	contract, _ := ConnectionContract(provider, (s != nil && s.enforceCertification) || mandatoryCertification)
 	if mandatoryCertification && (s == nil || !s.managedProduction) {
@@ -404,8 +424,32 @@ func (s *Service) ProviderEnvironment() ProviderEnvironment {
 	return s.providerEnv
 }
 
-func (s *Service) Configuration(provider, instanceURL string) RuntimeConfiguration {
+// Configuration returns the app the member behind ctx may connect with.
+func (s *Service) Configuration(ctx context.Context, provider, instanceURL string) RuntimeConfiguration {
+	if !s.OpenTo(ctx, provider) {
+		return s.unconfigured(provider)
+	}
 	return s.resolveConfiguration(provider, instanceURL)
+}
+
+// OpenTo reports whether the member behind ctx may connect provider at all.
+// It is about connecting only: what is connected already keeps working.
+func (s *Service) OpenTo(ctx context.Context, provider string) bool {
+	if s == nil {
+		return true
+	}
+	if _, limited := s.limitedProviders[strings.ToLower(strings.TrimSpace(provider))]; !limited {
+		return true
+	}
+	return s.mayConnectLimited != nil && s.mayConnectLimited(ctx)
+}
+
+func (s *Service) unconfigured(provider string) RuntimeConfiguration {
+	return RuntimeConfiguration{
+		Provider:            strings.ToLower(strings.TrimSpace(provider)),
+		ProviderEnvironment: s.providerEnv,
+		Evidence:            ConfigurationEvidence{State: ConfigurationStateMissing},
+	}
 }
 
 func (s *Service) resolveConfiguration(provider, instanceURL string) RuntimeConfiguration {

@@ -1,4 +1,5 @@
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import { captureTelemetryEvent } from '@openpost/telemetry';
 import {
 	type PasteMediaUploadItem,
 	ComposerSessionMediaQueue,
@@ -30,7 +31,13 @@ import { captureQueryMutationSession } from '#lib/query/authorization-boundary.t
 import { type SocialAccount } from '#lib/api/client.ts';
 import { fittedImageSettings } from './image-settings';
 import { destinationAccountLabel } from '../account-presentation';
-import { mediaFileSignature } from '#lib/media-input.ts';
+import {
+	MEDIA_IMAGE_MAX_BYTES,
+	MEDIA_VIDEO_MAX_BYTES,
+	mediaFileSignature,
+	selectMediaInputFiles,
+	type MediaInputSelection
+} from '#lib/media-input.ts';
 import { uniqueIssueMessages } from './validation';
 import { parseComposerSettingOptionalString } from './modes';
 import type { ComposerHost } from './composer-host';
@@ -475,6 +482,9 @@ export class ComposerMedia {
 			this.mediaAltTexts = new SvelteMap(this.mediaAltTexts).set(result.id, result.alt_text);
 		}
 		this.pasteMediaAnnouncement = `${upload.file.name}: ${m.media_upload_complete()}`;
+		captureTelemetryEvent('media uploaded', { count: 1, source: 'upload' });
+		// The preview needs the size and, for a video, its poster.
+		void this.hydrateMediaMetadata(upload.target.workspaceId, [result.id], true);
 
 		const post = this.host.posts.find((candidate) => candidate.key === upload.target.postKey);
 		const postContext = upload.target.variantAccountId
@@ -958,25 +968,55 @@ export class ComposerMedia {
 
 	handlePaste = (e: ClipboardEvent, postIndex: number = this.host.activePostIndex) => {
 		const items = e.clipboardData?.items;
-		const post = this.host.posts[postIndex];
-		if (!items || !post || !this.host.selectedWorkspaceId || this.host.isSubmitting) {
-			return;
-		}
+		if (!items) return;
+		const accepted = this.uploadInPlace(postIndex, (capacity, attached) => {
+			const selection = selectPastedImageFiles(Array.from(items), capacity, attached);
+			return selection.hasImageFiles ? selection : null;
+		});
+		if (accepted) e.preventDefault();
+	};
 
+	/** Files chosen on this device upload beside what the post already has, without a dialog. */
+	addFiles = (files: File[], postIndex: number = this.host.activePostIndex) => {
+		if (files.length === 0) return;
+		this.uploadInPlace(postIndex, (capacity, attached) =>
+			selectMediaInputFiles(
+				files,
+				{
+					accept: ['image/*', 'video/*'],
+					maxBytes: MEDIA_IMAGE_MAX_BYTES,
+					maxVideoBytes: MEDIA_VIDEO_MAX_BYTES,
+					maxFiles: attached.length + capacity
+				},
+				attached
+			)
+		);
+	};
+
+	/**
+	 * Queues the files a selection takes and says under the post why it left others out.
+	 * Returns whether any file was taken.
+	 */
+	private uploadInPlace = (
+		postIndex: number,
+		select: (capacity: number, attached: string[]) => MediaInputSelection | null
+	): boolean => {
+		const post = this.host.posts[postIndex];
+		if (!post || !this.host.selectedWorkspaceId || this.host.isSubmitting) return false;
 		const target = this.pasteMediaTargetForPost(post);
-		if (!target) return;
+		if (!target) return false;
 		const targetUploads = this.pasteMediaUploadsForTarget(target);
 		const capacity = availablePasteMediaSlots(
 			this.mediaIdsForPasteTarget(target).length,
 			targetUploads.length,
 			this.host.composerMediaLimit
 		);
-		const selection = selectPastedImageFiles(
-			Array.from(items),
+		const selection = select(
 			capacity,
 			targetUploads.map((upload) => mediaFileSignature(upload.file))
 		);
-		if (selection.hasImageFiles && selection.rejected.length > 0) {
+		if (!selection) return false;
+		if (selection.rejected.length > 0) {
 			this.pasteMediaFeedback = {
 				targetKey: pasteMediaTargetKey(target),
 				messages: uniqueIssueMessages(
@@ -985,15 +1025,11 @@ export class ComposerMedia {
 					)
 				)
 			};
-		} else if (
-			selection.hasImageFiles &&
-			this.pasteMediaFeedback?.targetKey === pasteMediaTargetKey(target)
-		) {
+		} else if (this.pasteMediaFeedback?.targetKey === pasteMediaTargetKey(target)) {
 			this.pasteMediaFeedback = null;
 		}
-		if (selection.accepted.length === 0) return;
+		if (selection.accepted.length === 0) return false;
 
-		e.preventDefault();
 		this.host.error = '';
 		this.pasteMediaAnnouncement = '';
 		if (target.variantAccountId) {
@@ -1002,6 +1038,7 @@ export class ComposerMedia {
 			]);
 		}
 		this.pasteMediaUploadQueue.enqueue(selection.accepted, target);
+		return true;
 	};
 
 	handleDragOver = (e: DragEvent) => {

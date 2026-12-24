@@ -6,14 +6,14 @@ PostCC is a modified version of [OpenPost](https://github.com/getopenpost/openpo
 
 ## Run it with Docker
 
-You need [Bun](https://bun.sh) (the version in `package.json`) and Docker with BuildKit.
+You need [Bun](https://bun.sh) (the version in `package.json`) and Docker with BuildKit. On Windows, run the commands in Git Bash.
 
 ```sh
 bun install
 bun run build -- frontend
 docker build --file deploy/docker/Dockerfile \
   --build-context frontend_artifact=apps/server/cmd/openpost/public \
-  --build-arg COMMIT=e8200b414282d3e1220090eda964d9bc1b31fb43 --tag postcc .
+  --build-arg COMMIT=61f653ee4b97d8fe2c3c3ca4c7e5c1cd6f930e5d --tag postcc .
 
 printf 'OPENPOST_JWT_SECRET=%s\nOPENPOST_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run --env-file .env -p 8080:8080 -v postcc_data:/data postcc
@@ -25,7 +25,7 @@ The image uses the database bundled with it. The name `OpenPost` remains in vari
 
 ## Version
 
-This copy is commit `e8200b414282` (2026-12-24) of PostCC. The "Source code" link in the running app points to the copy that matches it. History is not included.
+This copy is commit `61f653ee4b97` (2026-12-24) of PostCC. The "Source code" link in the running app points to the copy that matches it. History is not included.
 
 ## Support
 
@@ -41,11 +41,11 @@ PostCC 是 [OpenPost](https://github.com/getopenpost/openpost) 的修改版，�
 
 ## 用 Docker 跑起来
 
-需要 [Bun](https://bun.sh)（版本见 `package.json`）和带 BuildKit 的 Docker。命令和上面英文部分一样：装依赖、编网页、编镜像、生成两个密钥、启动。然后打开 <http://localhost:8080> 注册第一个账号。`.env` 要留好，里面的密钥用来解开保存的账号令牌。其他设置见 [`.env.example`](./.env.example)。
+需要 [Bun](https://bun.sh)（版本见 `package.json`）和带 BuildKit 的 Docker。命令和上面英文部分一样：装依赖、编网页、编镜像、生成两个密钥、启动。Windows 上请在 Git Bash 里跑。然后打开 <http://localhost:8080> 注册第一个账号。`.env` 要留好，里面的密钥用来解开保存的账号令牌。其他设置见 [`.env.example`](./.env.example)。
 
 ## 版本
 
-这一份对应 PostCC 的提交 `e8200b414282`（2026-12-24）。运行中的应用里「源码」链接指向和它一致的那一份。不带提交历史。
+这一份对应 PostCC 的提交 `61f653ee4b97`（2026-12-24）。运行中的应用里「源码」链接指向和它一致的那一份。不带提交历史。
 
 ## 支持
 

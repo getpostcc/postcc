@@ -140,6 +140,13 @@ for (const on of [true, false]) {
       }
     }
 
+    // A notice about payments can only come where something can be paid.
+    await page.goto("/settings?tab=notifications");
+    await expect(page.getByText("Security action", { exact: true }).first()).toBeVisible();
+    const billingNotice = page.getByText("Critical billing action", { exact: true });
+    if (on) await expect(billingNotice.first()).toBeVisible();
+    else await expect(billingNotice).toHaveCount(0);
+
     await page.goto("/checkout?plan=team&period=monthly");
     const closed = page.getByTestId("checkout-billing-unavailable");
     if (on) {
@@ -172,7 +179,7 @@ for (const on of [true, false]) {
     );
   });
 
-  test(`AI ${state}: Create, Studio, Templates, Automations and the editors`, async ({
+  test(`AI ${state}: Create, Studio, Prompts, Templates, Automations and the editors`, async ({
     page,
     request,
   }) => {
@@ -187,6 +194,16 @@ for (const on of [true, false]) {
     await page.goto("/studio");
     await expect(page.getByRole("main").getByRole("link", { name: "Templates" })).toBeVisible();
     await expect(voices).toHaveCount(on ? 1 : 0);
+    await expect(page.getByRole("main").getByRole("link", { name: "Prompts" })).toHaveCount(
+      on ? 1 : 0,
+    );
+
+    await page.goto("/prompts");
+    await expect(page.getByRole("heading", { level: 1, name: "Prompts" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Add prompt", exact: true })).toHaveCount(
+      on ? 1 : 0,
+    );
+    await expect(page.getByText("Writing help isn’t available right now")).toHaveCount(on ? 0 : 1);
 
     await page.goto("/templates?kind=memes");
     await page.getByRole("tab", { name: "Meme", exact: true }).click();

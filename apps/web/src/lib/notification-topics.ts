@@ -75,7 +75,12 @@ type KnownNotificationTopic = keyof typeof notificationPresentation;
 // it does not offer notifications about them; the full mode lists every topic.
 const fullModeOnlyTopics: readonly string[] = ['post_review', 'workflow_approval', 'new_message'];
 
-export function notificationTopicInMode(type: string, mode: 'simple' | 'full'): boolean {
+/** Whether a topic can happen here: billing needs a server that takes payment. */
+export function notificationTopicOffered(
+	type: string,
+	{ mode, payments }: { mode: 'simple' | 'full'; payments: boolean }
+): boolean {
+	if (type === 'critical_billing' && !payments) return false;
 	return mode === 'full' || !fullModeOnlyTopics.includes(type);
 }
 
@@ -84,7 +89,7 @@ export function notificationTopicGroups(definitions: NotificationTopicDefinition
 	for (const definition of definitions) {
 		groups.set(definition.group, [...(groups.get(definition.group) ?? []), definition]);
 	}
-	return [...groups].map(([id, topics]) => ({ id, label: groupLabel(id), topics }));
+	return [...groups].map(([id, topics]) => ({ id, label: groupLabel(id, topics), topics }));
 }
 
 export function notificationTopicEmailFrequencies(
@@ -96,11 +101,15 @@ export function notificationTopicEmailFrequencies(
 	);
 }
 
-function groupLabel(group: string): string {
+function groupLabel(group: string, topics: NotificationTopicDefinition[]): string {
 	if (group === 'publishing') return m.notifications_group_publishing();
 	if (group === 'conversations') return m.notifications_group_conversations();
 	if (group === 'workspace') return m.settings_workspace();
-	if (group === 'account') return m.notifications_group_account();
+	if (group === 'account') {
+		return topics.some((topic) => topic.id === 'critical_billing')
+			? m.notifications_group_account()
+			: m.common_account();
+	}
 	return m.notifications_type_unknown();
 }
 

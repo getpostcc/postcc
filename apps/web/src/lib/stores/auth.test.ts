@@ -117,6 +117,23 @@ describe('auth recovery-code verification', () => {
 		expect(current).toMatchObject({ isAuthenticated: false, user: null });
 	});
 
+	it('says that PostCC could not be reached instead of calling the email code wrong', async () => {
+		apiMocks.post.mockRejectedValue(new TypeError('Failed to fetch'));
+		const unreachable = { success: false, error: m.auth_unreachable() };
+		expect(await auth.verifyEmail('person@example.com', '123456')).toEqual(unreachable);
+		expect(await auth.resendEmailVerification('person@example.com')).toEqual(unreachable);
+
+		// Only the server's own answer says that a code is wrong.
+		apiMocks.post.mockResolvedValue({
+			error: { status: 400, detail: 'invalid or expired verification code' },
+			response: new Response(null, { status: 400 })
+		});
+		expect(await auth.verifyEmail('person@example.com', '123456')).toEqual({
+			success: false,
+			error: m.auth_verify_email_invalid()
+		});
+	});
+
 	it("tells a person in the app's own words why their address cannot sign up", async () => {
 		const refusals = [
 			{ status: 400, detail: 'temporary email addresses cannot sign up' },

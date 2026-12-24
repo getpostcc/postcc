@@ -162,6 +162,12 @@ function errorReason(error: unknown): ErrorReason | undefined {
 	return undefined;
 }
 
+/** Whether the request never reached the server, so nothing was judged or done there. */
+export function isConnectionFailure(error: unknown): boolean {
+	const reason = errorReason(error);
+	return reason === 'network' || reason === 'timeout';
+}
+
 function reasonMessage(reason: ErrorReason): string {
 	switch (reason) {
 		case 'network':

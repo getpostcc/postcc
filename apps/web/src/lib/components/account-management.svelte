@@ -25,6 +25,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AccountLimitNotice from '#lib/components/account-limit-notice.svelte';
 	import CredentialConnectDialog from '#lib/components/credential-connect-dialog.svelte';
+	import ConnectSteps from '#lib/components/connect-steps.svelte';
 	import OAuthConfirmDialog from '#lib/components/oauth-confirm-dialog.svelte';
 	import AccountSlackDialog from './account-slack-dialog.svelte';
 	import FediverseConnectDialog from '#lib/components/fediverse-connect-dialog.svelte';
@@ -43,6 +44,11 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { goto } from '$app/navigation';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import {
+		BLUESKY_APP_PASSWORDS_URL,
+		blueskyIdentifier,
+		isBlueskyAppPassword
+	} from '#lib/bluesky-login.ts';
 	import { accountConnectionHref } from '#lib/account-management-route.ts';
 	import {
 		accountContextLabel,
@@ -199,6 +205,9 @@
 	}
 	let compatModalOpen = $state(false);
 	let compatModalProvider = $state<'mastodon' | 'pixelfed'>('mastodon');
+	const compatExampleServer = $derived(
+		compatModalProvider === 'pixelfed' ? 'pixelfed.social' : 'mastodon.social'
+	);
 	let customCompatInstance = $state('');
 	let customCompatLoading = $state(false);
 	let compatError = $state('');
@@ -1255,7 +1264,7 @@
 			} = await client.POST('/accounts/bluesky/login', {
 				body: {
 					workspace_id: workspaceID,
-					handle: blueskyHandle.trim(),
+					handle: blueskyIdentifier(blueskyHandle),
 					app_password: blueskyAppPassword.trim()
 				}
 			});
@@ -1577,12 +1586,11 @@
 	function connectProvider(provider: ProviderEntry) {
 		if (!providerCanConnect(provider)) return;
 		clearConnectionFailure();
+		// A server's address comes first, in a dialog that also says what follows.
+		const asksForServer = provider.platform === 'mastodon' || provider.platform === 'pixelfed';
 		if (
 			!isConnectorProvider(provider) &&
-			(usesRedirectOAuth(provider) ||
-				provider.zernio_available ||
-				provider.platform === 'mastodon' ||
-				provider.platform === 'pixelfed')
+			(provider.zernio_available || (usesRedirectOAuth(provider) && !asksForServer))
 		) {
 			oauthConfirmProvider = provider;
 			oauthConfirmOpen = true;
@@ -2038,7 +2046,7 @@
 		{:else if providersReady && providerEntries.length > 0 && simpleMode}
 			{#if commonProviders.length > 0 || moreProviders.length > 0}
 				<p class="mb-3 text-sm text-muted-foreground">
-					{m.accounts_connect_opens_platform()}
+					{m.accounts_connect_choose()}
 					{#if hosted}
 						<a
 							class="font-medium text-foreground underline-offset-4 hover:underline"
@@ -2352,14 +2360,13 @@
 	title={compatModalProvider === 'pixelfed'
 		? m.accounts_connect_pixelfed()
 		: m.accounts_connect_mastodon()}
+	description={m.accounts_instance_next()}
 	fields={[
 		{
 			id: `${compatModalProvider}-server`,
-			label:
-				compatModalProvider === 'pixelfed'
-					? m.accounts_mastodon_server_address()
-					: m.accounts_mastodon_server_address(),
-			placeholder: compatModalProvider === 'pixelfed' ? 'pixelfed.social' : 'mastodon.social',
+			label: m.accounts_mastodon_server_address(),
+			placeholder: compatExampleServer,
+			help: m.accounts_instance_help({ example: compatExampleServer }),
 			autocomplete: 'url',
 			get value() {
 				return customCompatInstance;
@@ -2402,13 +2409,14 @@
 <CredentialConnectDialog
 	bind:open={blueskyModalOpen}
 	title={m.accounts_connect_bluesky()}
-	description={m.accounts_bluesky_description()}
+	description={m.accounts_bluesky_intro()}
 	fields={[
 		{
 			id: 'bluesky-handle',
 			label: m.accounts_handle(),
 			placeholder: 'user.bsky.social',
 			autocomplete: 'username',
+			help: m.accounts_bluesky_handle_help(),
 			get value() {
 				return blueskyHandle;
 			},
@@ -2421,6 +2429,11 @@
 			label: m.accounts_app_password(),
 			kind: 'password',
 			placeholder: 'xxxx-xxxx-xxxx-xxxx',
+			// A sign-in password stops here: it never leaves this page.
+			check: (value) =>
+				isBlueskyAppPassword(value)
+					? ''
+					: m.accounts_bluesky_not_app_password({ example: 'abcd-1234-efgh-5678' }),
 			get value() {
 				return blueskyAppPassword;
 			},
@@ -2433,7 +2446,30 @@
 	error={blueskyError}
 	onSubmit={submitBlueskyLogin}
 	onErrorDismiss={() => (blueskyError = '')}
-/>
+>
+	{#snippet intro()}
+		<ConnectSteps
+			steps={[
+				{ text: m.accounts_bluesky_step_open(), action: openBlueskyPage },
+				{ text: m.accounts_bluesky_step_copy() },
+				{ text: m.accounts_bluesky_step_paste() }
+			]}
+		/>
+	{/snippet}
+</CredentialConnectDialog>
+
+{#snippet openBlueskyPage()}
+	<Button
+		variant={isBlueskyAppPassword(blueskyAppPassword) ? 'outline' : 'default'}
+		class="min-h-11 sm:min-h-9"
+		href={BLUESKY_APP_PASSWORDS_URL}
+		target="_blank"
+		rel="noopener noreferrer"
+	>
+		{m.accounts_bluesky_open_page()}
+		<ThemeIcon role="external-link" class="size-4" />
+	</Button>
+{/snippet}
 
 <CredentialConnectDialog
 	bind:open={devnullModalOpen}

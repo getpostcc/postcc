@@ -1,6 +1,7 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
 	import { untrack } from 'svelte';
+	import { MediaQuery } from 'svelte/reactivity';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { Button } from '@openpost/ui/components/button';
 	import { Input } from '@openpost/ui/components/input';
@@ -106,7 +107,18 @@
 	const stockAccept = $derived(
 		acceptsKind('image') && acceptsKind('video') ? 'both' : acceptsKind('video') ? 'video' : 'photo'
 	);
-	const uploadLimits = $derived(uploadLimitMessage());
+	const uploadAccepts = $derived(uploadAcceptsMessage());
+	// A finger cannot drag files here, so a phone is only asked to choose them.
+	const finePointer = new MediaQuery('(pointer: fine)', true);
+	const uploadTitle = $derived(
+		finePointer.current
+			? maxFiles === 1
+				? m.media_upload_drop_title_one()
+				: m.media_upload_drop_title()
+			: maxFiles === 1
+				? m.media_upload_pick_title_one()
+				: m.media_upload_pick_title()
+	);
 
 	function initialize(): () => void {
 		untrack(() => {
@@ -128,19 +140,20 @@
 		);
 	}
 
-	function uploadLimitMessage(): string {
+	/** What fits here, in plain words. A file that is too large says so when it is chosen. */
+	function uploadAcceptsMessage(): string {
 		const images = acceptsKind('image');
 		const videos = acceptsKind('video');
 		const audio = acceptsKind('audio');
 		const input = { maximum: maxFiles };
-		if (images && videos && audio) return m.media_upload_limits_all(input);
-		if (images && videos) return m.media_upload_limits_images_videos(input);
-		if (images && audio) return m.media_upload_limits_images_audio(input);
-		if (videos && audio) return m.media_upload_limits_videos_audio(input);
-		if (images) return m.media_upload_limits_images(input);
-		if (videos) return m.media_upload_limits_videos(input);
-		if (audio) return m.media_upload_limits_audio(input);
-		return m.media_upload_limits_files(input);
+		if (images && videos && audio) return m.media_upload_accepts_all(input);
+		if (images && videos) return m.media_upload_accepts_images_videos(input);
+		if (images && audio) return m.media_upload_accepts_images_audio(input);
+		if (videos && audio) return m.media_upload_accepts_videos_audio(input);
+		if (images) return m.media_upload_accepts_images(input);
+		if (videos) return m.media_upload_accepts_videos(input);
+		if (audio) return m.media_upload_accepts_audio(input);
+		return m.media_upload_accepts_files(input);
 	}
 
 	function handlePaste(event: ClipboardEvent): void {
@@ -522,12 +535,8 @@
 				>
 					<ThemeIcon role="upload" class="size-6 text-primary" />
 				</span>
-				<span class="text-base font-semibold"
-					>{maxFiles === 1 ? m.media_upload_drop_title_one() : m.media_upload_drop_title()}</span
-				>
-				<span class="mt-4 rounded-full bg-muted/60 px-3 py-1 text-xs text-muted-foreground">
-					{uploadLimits}
-				</span>
+				<span class="text-base font-semibold">{uploadTitle}</span>
+				<span class="mt-2 text-sm text-muted-foreground">{uploadAccepts}</span>
 			{/if}
 		</button>
 		<Input

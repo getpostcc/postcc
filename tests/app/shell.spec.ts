@@ -13,7 +13,7 @@ import { expectNoSeriousAccessibilityViolations } from "./accessibility";
 import { execute } from "./database";
 
 test.describe("home", () => {
-  test("the starter tasks follow the workspace from its first draft to a weekly goal", async ({
+  test("the starter tasks follow the workspace from its first account to a weekly goal", async ({
     page,
     request,
   }) => {
@@ -24,7 +24,21 @@ test.describe("home", () => {
     const guide = page.getByTestId("home-guide");
     const step = (key: string) => guide.locator(`[data-step="${key}"]`);
     await expect(guide.getByText("0 of 7 done", { exact: true })).toBeVisible();
-    await expect(guide.getByText("Next: Make your first draft", { exact: true })).toBeVisible();
+    // The tasks stand in the order a first post is made: an account, a draft, then the post.
+    await expect(guide.getByText("Next: Connect an account", { exact: true })).toBeVisible();
+    expect(
+      await guide
+        .locator("[data-step]")
+        .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-step"))),
+    ).toEqual([
+      "first_account",
+      "first_draft",
+      "first_post",
+      "weekly_goal",
+      "second_language",
+      "second_platform",
+      "three_in_week",
+    ]);
     // Without a plan that counts posts every task is open at once and none has a reward.
     await expect(guide.locator('[data-state="open"]')).toHaveCount(7);
     await expect(guide.locator("[data-reward]")).toHaveCount(0);
@@ -153,6 +167,11 @@ test.describe("home", () => {
     const guide = page.getByTestId("home-guide");
     await expect(guide.getByText("0 of 7 done", { exact: true })).toBeVisible();
     await expect(guide.locator('[data-step="invite_colleague"]')).toHaveCount(0);
+    // One prominent button at a time: while the questions are asked, that is theirs.
+    const connect = guide
+      .locator('[data-step="first_account"]')
+      .getByRole("button", { name: "Go", exact: true });
+    await expect(connect).toHaveAttribute("data-action-intent", "ordinary");
 
     await questions.getByRole("radio", { name: "Long videos", exact: true }).click();
     await questions.getByRole("radio", { name: "A team", exact: true }).click();
@@ -160,6 +179,7 @@ test.describe("home", () => {
     // Answered once for the whole team: the card leaves and stays away.
     await expect(questions).toHaveCount(0);
     await expect(guide.getByText("0 of 8 done", { exact: true })).toBeVisible();
+    await expect(connect).toHaveAttribute("data-action-intent", "primary");
     const invite = guide.locator('[data-step="invite_colleague"]');
     await expect(invite).toHaveAttribute("data-state", "open");
     await page.reload();
@@ -253,14 +273,16 @@ test.describe("home", () => {
     await page.goto("/home");
     const guide = page.getByTestId("home-guide");
     const step = (key: string) => guide.locator(`[data-step="${key}"]`);
-    // The finished task is paid without a click, once.
-    await expect(page.getByText("Task done: Monthly posts +5", { exact: true })).toBeVisible();
+    // The finished task is paid without a click, once, and the message says which one it was.
+    const message = page.locator("[data-sonner-toast]");
+    await expect(message).toContainText("Done: Make your first draft");
+    await expect(message).toContainText("Reward added: Monthly posts +5");
     await expect(step("first_draft").locator('[data-reward="paid"]')).toHaveText(
       /Monthly posts \+5/,
     );
     expect(claims).toBe(1);
     await expect(guide.getByText("Day 2 · 1 of 7 done", { exact: true })).toBeVisible();
-    // Open tasks say what they give; locked ones say when they open and cannot be started.
+    // Open tasks say what they give; the later ones say from which day on, and wait for their turn.
     await expect(step("first_account").locator('[data-reward="offered"]')).toHaveText(
       "Monthly posts +5",
     );
@@ -276,6 +298,131 @@ test.describe("home", () => {
     await expect(step("weekly_goal").getByRole("button")).toHaveCount(0);
     // Rewards are the point here, so the card can fold but not be dismissed.
     await expect(guide.getByRole("button", { name: "Skip the guide", exact: true })).toHaveCount(0);
+  });
+
+  test("a first post sent before its reward day is ticked at once and the next step moves on", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `home-first-day-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "First day workspace");
+    const account = randomUUID();
+    execute(`INSERT INTO social_accounts
+      (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+      VALUES ('${account}','${workspace.id}','first-day','bluesky','did:plc:day','day.test','',true)`);
+    const post = await createPublication(request, auth.token, workspace.id, "Out on day one");
+    // While the post is on its way nothing is counted yet; the page must still not call it undone.
+    execute(`UPDATE publications SET status = 'publishing' WHERE id = '${post.id}'`);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    // The test server has no free plan. On its first day such a plan answers "locked" for every
+    // later task, the finished ones included, and pays two rewards together.
+    const task = (key: string, state: string, unlockDay: number, more = {}) => ({
+      key,
+      state,
+      unlock_day: unlockDay,
+      reward: { limit_key: "publications_monthly", amount: 5 },
+      rewarded: false,
+      reward_pending: false,
+      ...more,
+    });
+    const answer = (more: object) => ({
+      profile: { answered: true, content_kind: "", team_use: "" },
+      rewards: true,
+      day: 1,
+      draft_id: "",
+      paid: [],
+      tasks: [
+        task("first_draft", "done", 1, more),
+        task("first_account", "done", 1, more),
+        task("first_post", "locked", 2),
+        task("weekly_goal", "locked", 3),
+        task("second_platform", "locked", 5),
+        task("three_in_week", "locked", 6),
+      ],
+    });
+    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks`, (route) =>
+      route.fulfill({ json: answer({ reward_pending: true }) }),
+    );
+    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks/rewards`, (route) =>
+      route.fulfill({
+        json: { ...answer({ rewarded: true }), paid: ["first_draft", "first_account"] },
+      }),
+    );
+
+    await page.goto("/home");
+    const guide = page.getByTestId("home-guide");
+    const step = (key: string) => guide.locator(`[data-step="${key}"]`);
+    await expect(step("first_post")).toHaveAttribute("data-state", "waiting");
+    await expect(
+      step("first_post").getByText("Done. The reward comes tomorrow.", { exact: true }),
+    ).toBeVisible();
+    await expect(guide.getByText("Day 1 · 3 of 6 done", { exact: true })).toBeVisible();
+    await expect(guide.getByText("Next: Set a weekly goal", { exact: true })).toBeVisible();
+    // Two rewards arrive in one message that names both tasks and adds the rewards up.
+    const message = page.locator("[data-sonner-toast]");
+    await expect(message).toHaveCount(1);
+    await expect(message).toContainText("Done: Connect an account and Make your first draft");
+    await expect(message).toContainText("Reward added: Monthly posts +10");
+    // The next task can be started today, although its reward comes later. The ones after it wait.
+    await expect(guide.getByRole("button", { name: "Go", exact: true })).toHaveCount(1);
+    await expect(step("weekly_goal").getByText("Reward from day 3", { exact: true })).toBeVisible();
+    await step("weekly_goal").getByRole("button", { name: "Go", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(step("weekly_goal")).toHaveAttribute("data-state", "waiting");
+    await expect(
+      step("weekly_goal").getByText("Done. The reward comes on day 3.", { exact: true }),
+    ).toBeVisible();
+    await expect(guide.getByText("Next: Connect a second platform", { exact: true })).toBeVisible();
+  });
+
+  test("naming the first workspace says what it is for and leads straight to Home", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `home-first-name-${randomUUID()}@example.com`);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    // The hosted service starts on Home; this server would open the publish page.
+    await page.addInitScript(() => localStorage.setItem("openpost-landing", "posts"));
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/onboarding/);
+    await expect(
+      page.getByText(
+        "Name it after your brand or team. Your accounts and posts are kept here, and you can change the name later.",
+      ),
+    ).toBeVisible();
+    await page.getByLabel("Workspace name", { exact: true }).fill("Corner bakery");
+    const visited: string[] = [];
+    page.on("framenavigated", () => visited.push(new URL(page.url()).pathname));
+    await page.locator("form button[type=submit]").click();
+    await expect(page.getByTestId("home-guide")).toBeVisible();
+    // No stop in between, which would show nothing.
+    expect(visited).toEqual(["/home"]);
+  });
+
+  test("Home shows its shape at once while the first answers are on their way", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `home-frame-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Slow answers workspace");
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/home");
+    // The greeting and the outline of the cards stand there instead of an empty page.
+    const frame = page.getByTestId("home-frame");
+    await expect(frame).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      /Good (morning|afternoon|evening), /,
+    );
+    await expect(page.getByTestId("home-guide")).toHaveCount(0);
+    release();
+    await expect(page.getByTestId("home-guide")).toBeVisible();
+    await expect(frame).toHaveCount(0);
   });
 
   test("skipping the guide shows what needs attention and stays skipped", async ({
@@ -524,6 +671,10 @@ test.describe("home", () => {
     await page.reload();
     await expect(page.getByTestId("sidebar-allowance")).toHaveText("Team trial · until Jan 4");
     await expect(page.locator('[data-limit="publications_monthly"]')).toContainText("No limit");
+    // Posts sent now leave the count at zero, so the page says why.
+    await expect(page.getByTestId("plan-usage-notes")).toContainText(
+      "Posts sent during the trial are not counted. Counting starts from zero when it ends.",
+    );
 
     // Where the server can take payment, the paid plans can be chosen here.
     const upgrade = page.getByTestId("plan-upgrade");

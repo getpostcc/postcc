@@ -549,8 +549,9 @@
 </Dialog.Root>
 
 <style>
-	.date-picker :global([role='gridcell']),
-	.date-picker :global([role='columnheader']) {
+	/* A weekday name is as wide as the days below it, or it would drift off its own column. */
+	.date-picker :global([data-calendar-head-cell]),
+	.date-picker :global([role='gridcell']) {
 		width: calc(100% / 7);
 	}
 	.date-picker :global([role='gridcell']),
