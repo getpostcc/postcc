@@ -79,6 +79,8 @@ type EnvironmentProviderConfig struct {
 	Scopes            []string
 	JITEnabled        bool
 	BootstrapSubjects []string
+	// Apple signs the client secret when the provider is Apple (PostCC).
+	Apple *AppleKey
 }
 
 type Config struct {
@@ -124,6 +126,7 @@ type ProviderRuntime struct {
 	OAuth2             oauth2.Config
 	HTTPClient         *http.Client
 	EndSessionEndpoint string
+	RevocationEndpoint string
 }
 
 type BeginInput struct {
@@ -136,6 +139,9 @@ type BeginInput struct {
 	ReturnPath     string
 	BrowserBinding string
 	Native         bool
+	// AppChallenge is the S256 challenge of the value a phone app keeps to
+	// itself. Native requests need it to exchange the code they get back.
+	AppChallenge string
 }
 
 type BeginResult struct {
@@ -154,6 +160,10 @@ type VerifiedIdentity struct {
 	ACR           string
 	AMR           []string
 	UpstreamSID   string
+	// RefreshToken and ClientID come with a sign-in at Apple, to tell Apple
+	// when the person leaves.
+	RefreshToken string
+	ClientID     string
 }
 
 type Completion struct {
@@ -167,6 +177,7 @@ type Completion struct {
 
 type providerMetadata struct {
 	EndSessionEndpoint string `json:"end_session_endpoint"`
+	RevocationEndpoint string `json:"revocation_endpoint"`
 }
 
 var hostedIssuerPolicy = netguard.URLPolicy{
@@ -349,17 +360,35 @@ func (s *Service) Begin(ctx context.Context, input BeginInput) (*BeginResult, er
 	if _, err := s.db.NewInsert().Model(request).Exec(ctx); err != nil {
 		return nil, err
 	}
-	_, _ = s.db.NewDelete().
-		Model((*models.OIDCAuthRequest)(nil)).
-		Where("expires_at < ?", request.CreatedAt).
-		Exec(ctx)
 
-	options := []oauth2.AuthCodeOption{
-		oidc.Nonce(nonce),
-		oauth2.S256ChallengeOption(verifier),
+	return &BeginResult{
+		AuthorizationURL: runtime.OAuth2.AuthCodeURL(state, s.authorizationOptions(*provider, intent, nonce, verifier)...),
+		BrowserBinding:   binding,
+		ExpiresAt:        request.ExpiresAt,
+	}, nil
+}
+
+// PruneExpired deletes sign-ins that were started and not finished in time, with
+// what they held about the person (PostCC).
+func PruneExpired(ctx context.Context, db bun.IDB, now time.Time) error {
+	for _, model := range []any{(*models.OIDCAuthRequest)(nil), (*models.OIDCNativeHandoff)(nil)} {
+		if _, err := db.NewDelete().Model(model).Where("expires_at < ?", now).Exec(ctx); err != nil {
+			return err
+		}
 	}
-	if provider.Source == "first_party" && intent != models.OIDCIntentReauth {
-		options = append(options, oauth2.SetAuthURLParam("prompt", "select_account"))
+	return nil
+}
+
+func (s *Service) authorizationOptions(provider models.IdentityProvider, intent, nonce, verifier string) []oauth2.AuthCodeOption {
+	options := []oauth2.AuthCodeOption{oidc.Nonce(nonce)}
+	if s.appleKey(provider.ID) != nil {
+		// Apple lists every parameter it takes: PKCE and prompt are not among
+		// them, and a request for the name or email must ask for a form.
+		return append(options, oauth2.SetAuthURLParam("response_mode", "form_post"))
+	}
+	options = append(options, oauth2.S256ChallengeOption(verifier))
+	if provider.Source == "first_party" {
+		return append(options, oauth2.SetAuthURLParam("prompt", "select_account"))
 	}
 	if intent == models.OIDCIntentReauth {
 		options = append(options,
@@ -367,11 +396,7 @@ func (s *Service) Begin(ctx context.Context, input BeginInput) (*BeginResult, er
 			oauth2.SetAuthURLParam("max_age", "0"),
 		)
 	}
-	return &BeginResult{
-		AuthorizationURL: runtime.OAuth2.AuthCodeURL(state, options...),
-		BrowserBinding:   binding,
-		ExpiresAt:        request.ExpiresAt,
-	}, nil
+	return options
 }
 
 func validateBeginInput(input BeginInput) (string, error) {
@@ -386,6 +411,9 @@ func validateBeginInput(input BeginInput) (string, error) {
 	if intent == models.OIDCIntentReauth && strings.TrimSpace(input.ReauthAction) == "" {
 		return "", ErrInvalidAuthRequest
 	}
+	if input.Native && !appChallengePattern.MatchString(input.AppChallenge) {
+		return "", ErrInvalidAuthRequest
+	}
 	return intent, nil
 }
 
@@ -397,6 +425,9 @@ func (s *Service) newAuthRequest(
 	state, err := randomToken(32)
 	if err != nil {
 		return nil, "", "", "", "", err
+	}
+	if input.Native {
+		state = nativeStatePrefix + state
 	}
 	nonce, err := randomToken(32)
 	if err != nil {
@@ -432,12 +463,16 @@ func (s *Service) newAuthRequest(
 		ReauthAction:       strings.TrimSpace(input.ReauthAction),
 		ReturnPath:         SafeReturnPath(input.ReturnPath),
 		Native:             input.Native,
+		AppChallenge:       input.AppChallenge,
 		ExpiresAt:          now.Add(AuthRequestTTL),
 		CreatedAt:          now,
 	}
 	return request, state, nonce, verifier, binding, nil
 }
 
+// Complete checks a provider's answer and carries out what the request was for.
+// A link or a confirmation that a phone app asked for is only checked here: the
+// app carries it out with FinishNativeHandoff.
 func (s *Service) Complete(ctx context.Context, providerID, state, code, browserBinding string) (*Completion, error) {
 	request, err := s.consumeAuthRequest(ctx, providerID, state, browserBinding)
 	if err != nil {
@@ -457,13 +492,28 @@ func (s *Service) Complete(ctx context.Context, providerID, state, code, browser
 		return nil, err
 	}
 
-	user, newUser, err := s.resolveIdentity(ctx, *provider, *request, verified)
+	if finishesInApp(request) {
+		return &Completion{Request: *request, Provider: *provider, Identity: verified}, nil
+	}
+	return s.carryOut(ctx, *provider, *request, verified)
+}
+
+func (s *Service) carryOut(
+	ctx context.Context,
+	provider models.IdentityProvider,
+	request models.OIDCAuthRequest,
+	verified VerifiedIdentity,
+) (*Completion, error) {
+	user, newUser, err := s.resolveIdentity(ctx, provider, request, verified)
 	if err != nil {
 		return nil, err
 	}
+	if err := s.keepAppleAuthorization(ctx, provider.ID, verified); err != nil {
+		return nil, err
+	}
 	completion := &Completion{
-		Request:  *request,
-		Provider: *provider,
+		Request:  request,
+		Provider: provider,
 		User:     user,
 		Identity: verified,
 		NewUser:  newUser,
@@ -495,8 +545,12 @@ func (s *Service) verifyAuthorizationCode(
 	if err != nil || verifier == "" {
 		return VerifiedIdentity{}, ErrInvalidAuthRequest
 	}
+	var options []oauth2.AuthCodeOption
+	if s.appleKey(provider.ID) == nil {
+		options = append(options, oauth2.VerifierOption(verifier))
+	}
 	exchangeCtx := oidc.ClientContext(ctx, runtime.HTTPClient)
-	token, err := runtime.OAuth2.Exchange(exchangeCtx, strings.TrimSpace(code), oauth2.VerifierOption(verifier))
+	token, err := runtime.OAuth2.Exchange(exchangeCtx, strings.TrimSpace(code), options...)
 	if err != nil {
 		return VerifiedIdentity{}, fmt.Errorf("oidc code exchange failed: %w", err)
 	}
@@ -515,7 +569,17 @@ func (s *Service) verifyAuthorizationCode(
 	if err != nil {
 		return VerifiedIdentity{}, err
 	}
-	if request.Intent == models.OIDCIntentReauth && verified.AuthTime.IsZero() {
+	if s.appleKey(provider.ID) != nil {
+		if verified.Name, err = s.providedName(ctx, request, verified); err != nil {
+			return VerifiedIdentity{}, err
+		}
+		verified.RefreshToken, verified.ClientID = token.RefreshToken, runtime.OAuth2.ClientID
+	}
+	// PostCC: Google takes no request to ask for the password again and does not
+	// say when that last happened. Going back to Google and picking the linked
+	// account there is the confirmation. A company's own provider still has to
+	// tell when the person signed in.
+	if request.Intent == models.OIDCIntentReauth && provider.Source != "first_party" && verified.AuthTime.IsZero() {
 		return VerifiedIdentity{}, errors.New("oidc reauthentication response is missing auth_time")
 	}
 	return verified, nil
@@ -533,7 +597,7 @@ func (s *Service) consumeAuthRequest(ctx context.Context, providerID, state, bro
 	if !request.ExpiresAt.After(now) || !request.ConsumedAt.IsZero() {
 		return nil, ErrInvalidAuthRequest
 	}
-	if subtle.ConstantTimeCompare(
+	if !finishesInApp(&request) && subtle.ConstantTimeCompare(
 		[]byte(request.BrowserBindingHash),
 		[]byte(hashSecret(strings.TrimSpace(browserBinding))),
 	) != 1 {
@@ -609,10 +673,22 @@ func (s *Service) normalizedIdentity(
 	if identity.Subject == "" {
 		return VerifiedIdentity{}, errors.New("oidc subject is missing")
 	}
-	if provider.RequireVerifiedEmail && (identity.Email == "" || !identity.EmailVerified) {
-		return VerifiedIdentity{}, ErrVerifiedEmailRequired
+	// PostCC: Apple leaves the address out for somebody it gave it to before.
+	// Whoever is known here signs in without it; resolveUnlinkedIdentity asks
+	// for it where it is needed.
+	if s.appleKey(provider.ID) == nil {
+		if err := requireVerifiedEmail(provider, identity); err != nil {
+			return VerifiedIdentity{}, err
+		}
 	}
 	return identity, nil
+}
+
+func requireVerifiedEmail(provider models.IdentityProvider, identity VerifiedIdentity) error {
+	if provider.RequireVerifiedEmail && (identity.Email == "" || !identity.EmailVerified) {
+		return ErrVerifiedEmailRequired
+	}
+	return nil
 }
 
 func (s *Service) resolveIdentity(
@@ -633,10 +709,16 @@ func (s *Service) resolveIdentity(
 		if request.Intent == models.OIDCIntentReauth && linked.UserID != request.UserID {
 			return nil, false, ErrIdentityCollision
 		}
+		// What the provider did not say this time, or did not vouch for, stays
+		// as it is.
+		email := verified.Email
+		if requireVerifiedEmail(provider, verified) != nil {
+			email = ""
+		}
 		if _, err := s.db.NewUpdate().
 			Model((*models.UserIdentity)(nil)).
-			Set("linked_email = ?", verified.Email).
-			Set("linked_name = ?", strings.TrimSpace(verified.Name)).
+			Set("linked_email = COALESCE(NULLIF(?, ''), linked_email)", email).
+			Set("linked_name = COALESCE(NULLIF(?, ''), linked_name)", strings.TrimSpace(verified.Name)).
 			Set("last_login_at = ?", s.now()).
 			Where("id = ?", linked.ID).
 			Exec(ctx); err != nil {
@@ -658,6 +740,11 @@ func (s *Service) resolveUnlinkedIdentity(
 	request models.OIDCAuthRequest,
 	verified VerifiedIdentity,
 ) (*models.User, bool, error) {
+	if request.Intent != models.OIDCIntentReauth {
+		if err := requireVerifiedEmail(provider, verified); err != nil {
+			return nil, false, err
+		}
+	}
 	switch request.Intent {
 	case models.OIDCIntentLink:
 		if request.UserID == "" {
@@ -1181,6 +1268,10 @@ func (s *Service) runtime(ctx context.Context, provider models.IdentityProvider)
 			Scopes:       normalizeScopes(strings.Fields(provider.Scopes)),
 		},
 		EndSessionEndpoint: strings.TrimSpace(metadata.EndSessionEndpoint),
+		RevocationEndpoint: strings.TrimSpace(metadata.RevocationEndpoint),
+	}
+	if s.appleKey(provider.ID) != nil {
+		runtime.OAuth2.Endpoint.AuthStyle = oauth2.AuthStyleInParams
 	}
 	s.mu.Lock()
 	s.runtimes[provider.ID] = cachedRuntime{value: runtime, loadedAt: s.now()}
@@ -1194,6 +1285,9 @@ func (s *Service) providerSecret(provider models.IdentityProvider) (string, erro
 	}
 	if provider.Source == "first_party" {
 		for _, configured := range s.config.FirstParty {
+			if configured.ID == provider.ID && configured.Apple != nil {
+				return configured.Apple.clientSecret(configured.ClientID, s.now())
+			}
 			if configured.ID == provider.ID {
 				return configured.ClientSecret, nil
 			}
@@ -1320,9 +1414,12 @@ func claimStrings(claims map[string]json.RawMessage, name string) []string {
 	return []string{}
 }
 
+// claimBool also takes "true" as text, which Apple may send.
 func claimBool(claims map[string]json.RawMessage, name string) bool {
 	var value bool
-	_ = json.Unmarshal(claims[name], &value)
+	if json.Unmarshal(claims[name], &value) != nil {
+		return claimString(claims, name) == "true"
+	}
 	return value
 }
 

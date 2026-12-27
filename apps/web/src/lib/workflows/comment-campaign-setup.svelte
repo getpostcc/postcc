@@ -16,6 +16,7 @@
 		template,
 		accounts,
 		workspaceID,
+		outreach = true,
 		busy = false,
 		onsubmit,
 		onclose
@@ -23,6 +24,8 @@
 		template: { id: string; name: string; description: string; definition: Definition };
 		accounts: SocialAccount[];
 		workspaceID: string;
+		/** Whether replies may go out without a person looking at them. */
+		outreach?: boolean;
 		busy?: boolean;
 		onsubmit: (name: string, definition: Definition) => void;
 		onclose: () => void;
@@ -36,7 +39,7 @@
 		ack = $state('Sent! Check your messages.'),
 		mode = $state(
 			untrack(() =>
-				['comment-ai', 'comment-review', 'comment-intent'].includes(template.id)
+				!outreach || ['comment-ai', 'comment-review', 'comment-intent'].includes(template.id)
 					? 'review'
 					: 'automatic'
 			)
@@ -147,7 +150,7 @@
 			<p class="text-xs text-muted-foreground">{m.workflows_comment_private_help()}</p>
 			<p class="text-xs text-muted-foreground">{m.workflows_comment_one_per_person()}</p>
 		</div>{/if}
-	{#if !handoff}<div class="space-y-2">
+	{#if !handoff && outreach}<div class="space-y-2">
 			<Label for="campaign-delivery">{m.workflows_comment_delivery()}</Label><Choice
 				id="campaign-delivery"
 				value={mode}

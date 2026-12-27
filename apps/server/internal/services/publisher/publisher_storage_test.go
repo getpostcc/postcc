@@ -12,8 +12,9 @@ import (
 )
 
 type fakePublisherStorage struct {
-	opened []string
-	body   string
+	opened  []string
+	body    string
+	openErr error
 }
 
 func (f *fakePublisherStorage) Driver() string { return "s3" }
@@ -24,6 +25,9 @@ func (f *fakePublisherStorage) Delete(context.Context, string) error { return ni
 func (f *fakePublisherStorage) GetURL(string) string                 { return "" }
 func (f *fakePublisherStorage) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	f.opened = append(f.opened, id)
+	if f.openErr != nil {
+		return nil, f.openErr
+	}
 	return io.NopCloser(strings.NewReader(f.body)), nil
 }
 

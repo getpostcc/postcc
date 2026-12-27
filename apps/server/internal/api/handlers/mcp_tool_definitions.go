@@ -459,7 +459,7 @@ func mcpRetryFailedVariantsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolRetryFailed,
 		"title":       "Retry failed variants",
-		"description": "Queue one retry batch for the remaining safely retryable failed destination variants. Returns the post state and durable retry job ID.",
+		"description": "Queue one retry batch for the remaining safely retryable failed destination variants. Published variants with missing_extras, such as a cover or captions the platform did not take, get those added; their post is never sent again. Returns the post state and durable retry job ID.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -486,7 +486,7 @@ func mcpRetryVariantTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolRetryOne,
 		"title":       "Retry variant",
-		"description": "Queue a retry for one failed destination variant with a confirmed safe delivery outcome. Returns the post state and durable retry job ID.",
+		"description": "Queue a retry for one failed destination variant with a confirmed safe delivery outcome, or add the missing_extras of a published one without sending its post again. For a variant with late_answer_until it sends the post although it is more than 24 hours late; ask the user first. Returns the post state and durable retry job ID.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

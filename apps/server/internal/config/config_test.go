@@ -99,6 +99,16 @@ var configTestEnvKeys = []string{
 	"OPENPOST_OIDC_NATIVE_CALLBACK_URL",
 	"OPENPOST_AUTH_GOOGLE_CLIENT_ID",
 	"OPENPOST_AUTH_GOOGLE_CLIENT_SECRET",
+	"OPENPOST_AUTH_APPLE_TEAM_ID",
+	"OPENPOST_AUTH_APPLE_KEY_ID",
+	"OPENPOST_AUTH_APPLE_PRIVATE_KEY",
+	"OPENPOST_AUTH_APPLE_SERVICES_ID",
+	"OPENPOST_AUTH_APPLE_APP_ID",
+	"OPENPOST_PUSH_FCM_SERVICE_ACCOUNT",
+	"OPENPOST_APP_IOS_MIN_VERSION",
+	"OPENPOST_APP_IOS_LATEST_VERSION",
+	"OPENPOST_APP_ANDROID_MIN_VERSION",
+	"OPENPOST_APP_ANDROID_LATEST_VERSION",
 	"OPENPOST_EMAIL_VERIFICATION_REQUIRED",
 	"OPENPOST_EMAIL_PROVIDER",
 	"OPENPOST_EMAIL_FROM",
@@ -732,4 +742,15 @@ func TestDecisionAIConfigPrecedenceAndHostedPrivacyGate(t *testing.T) {
 	cloud.DecisionAIProvider = ""
 	cloud.DecisionAIRequireZDR = false
 	require.NoError(t, cloud.ValidateRuntime())
+}
+
+func TestOutreachIsOffOnTheHostedServiceOnly(t *testing.T) {
+	for _, test := range []struct {
+		edition, set string
+		want         bool
+	}{{EditionSelfHost, "", true}, {EditionSelfHost, "false", false}, {EditionCloud, "", false}, {EditionCloud, "true", true}} {
+		t.Setenv("OPENPOST_EDITION", test.edition)
+		t.Setenv("OPENPOST_OUTREACH_ENABLED", test.set)
+		require.Equal(t, test.want, Load().OutreachEnabled, "%s %q", test.edition, test.set)
+	}
 }

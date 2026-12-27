@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/openpost/backend/internal/capabilities"
@@ -27,6 +28,9 @@ type semanticOutcome struct {
 	topic       string
 	eventID     string
 	payload     map[string]any
+	// pushProviders and unsettled are for the push alone (PostCC); see createInput.
+	pushProviders []string
+	unsettled     bool
 }
 
 type sealedOutcome struct{ value semanticOutcome }
@@ -42,6 +46,13 @@ type PublicationResultFacts struct {
 	FailedDestinations     []string
 	Retryable              bool
 	RequiresReconnect      bool
+	// SuccessfulProviders and FailedProviders are the destinations' platforms,
+	// which a push names instead of the accounts.
+	SuccessfulProviders []string
+	FailedProviders     []string
+	// Unsettled means destinations still wait for a result. The push waits too,
+	// so a post to several platforms is told once.
+	Unsettled bool
 }
 
 func NewPublicationResultOutcome(facts PublicationResultFacts) (Outcome, error) {
@@ -51,7 +62,12 @@ func NewPublicationResultOutcome(facts PublicationResultFacts) (Outcome, error) 
 	} else if len(facts.SuccessfulDestinations) == 0 {
 		return nil, ErrInvalidOutcome
 	}
+	providers := facts.SuccessfulProviders
+	if topic == TypePublishFailed {
+		providers = facts.FailedProviders
+	}
 	return newOutcome(semanticOutcome{
+		pushProviders: providerNames(providers), unsettled: facts.Unsettled,
 		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: topic,
 		eventID: facts.PublicationID + ":" + facts.DeliveryID,
 		payload: map[string]any{
@@ -59,6 +75,22 @@ func NewPublicationResultOutcome(facts PublicationResultFacts) (Outcome, error) 
 			"failed_destinations": facts.FailedDestinations, "retryable": facts.Retryable,
 			"requires_reconnect": facts.RequiresReconnect,
 		},
+	})
+}
+
+// MissingExtrasKind marks the notice about a published post whose platform did
+// not take everything. The app words it from the payload in every language.
+const MissingExtrasKind = "post_missing_extras"
+
+// NewMissingExtrasOutcome tells the author that a post is out without its
+// cover, captions or playlist. One published post gives one notice. The
+// destination may hold the account's handle; a push names the provider alone.
+func NewMissingExtrasOutcome(recipientUserID, workspaceID, publicationID, renditionID, postID, provider, destination string) (Outcome, error) {
+	return newOutcome(semanticOutcome{
+		pushProviders: providerNames([]string{provider}),
+		recipientID:   recipientUserID, workspaceID: workspaceID, topic: TypePublishFailed,
+		eventID: publicationID + ":" + renditionID + ":" + postID,
+		payload: map[string]any{"kind": MissingExtrasKind, "publication_id": publicationID, "destination": destination},
 	})
 }
 
@@ -115,6 +147,83 @@ func NewAccountCredentialFailureOutcome(facts AccountCredentialFailureFacts) (Ou
 			"account_id": facts.AccountID, "provider": facts.Provider,
 			"account_label": facts.AccountLabel, "credential_generation": generation,
 		},
+	})
+}
+
+// The notices about posts that wait for their account to be reconnected: when
+// the wait starts, while it lasts, and a day before it ends. The app words
+// them from the payload in every language.
+const (
+	ReconnectWaitKind = "reconnect_wait"
+	WaitStarted       = "started"
+	WaitStill         = "still"
+	WaitLastDay       = "last_day"
+)
+
+// ReconnectWaitFacts reports that planned posts wait for one account. Each
+// stage is told once for each break of the account, however many posts wait.
+type ReconnectWaitFacts struct {
+	RecipientUserID string
+	WorkspaceID     string
+	AccountID       string
+	AccountLabel    string
+	Provider        string
+	Generation      int64
+	Stage           string
+	// Until is when the posts stop waiting.
+	Until time.Time
+	// InAppOnly leaves out the email and the push for people who just got them
+	// about the same break.
+	InAppOnly bool
+}
+
+// NewReconnectWaitOutcome asks to reconnect an account posts wait for.
+func NewReconnectWaitOutcome(facts ReconnectWaitFacts) (Outcome, error) {
+	generation := strconv.FormatInt(facts.Generation, 10)
+	return newOutcome(semanticOutcome{
+		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID,
+		topic: TypeAccountNeedsAttention, eventID: strings.Join([]string{facts.AccountID, generation, "wait", facts.Stage}, ":"),
+		payload: map[string]any{
+			"kind": ReconnectWaitKind, "account_id": facts.AccountID, "account_label": facts.AccountLabel, "provider": facts.Provider,
+			"wait_stage": facts.Stage, "wait_until": facts.Until.UTC().Format(time.RFC3339), "in_app_only": facts.InAppOnly,
+		},
+	})
+}
+
+// LatePostsKind marks the question whether posts should still go out although
+// their account came back more than a day after their planned time.
+const LatePostsKind = "late_posts"
+
+// LatePostsFacts names the posts of one author and one account that were too
+// late to go out by themselves when the account worked again.
+type LatePostsFacts struct {
+	RecipientUserID string
+	WorkspaceID     string
+	AccountID       string
+	AccountLabel    string
+	Provider        string
+	// PublicationID is one of the posts, the only one when Posts is 1.
+	PublicationID string
+	Posts         int
+	AskedAt       time.Time
+	// Until is when the posts count as failed without an answer.
+	Until time.Time
+}
+
+// NewLatePostsOutcome asks an author once about all these posts.
+func NewLatePostsOutcome(facts LatePostsFacts) (Outcome, error) {
+	payload := map[string]any{
+		"kind": LatePostsKind, "account_id": facts.AccountID, "account_label": facts.AccountLabel,
+		"several": facts.Posts > 1, "answer_until": facts.Until.UTC().Format(time.RFC3339),
+	}
+	if facts.Posts == 1 {
+		payload["publication_id"] = facts.PublicationID
+	}
+	return newOutcome(semanticOutcome{
+		pushProviders: providerNames([]string{facts.Provider}),
+		recipientID:   facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypePublishFailed,
+		eventID: strings.Join([]string{facts.AccountID, "late", strconv.FormatInt(facts.AskedAt.Unix(), 10)}, ":"),
+		payload: payload,
 	})
 }
 
@@ -404,6 +513,7 @@ func baseOutcomeInput(value semanticOutcome) createInput {
 	return createInput{
 		UserID: value.recipientID, WorkspaceID: value.workspaceID, Type: value.topic,
 		DedupKey: value.topic + ":" + value.eventID, Payload: value.payload,
+		pushProviders: value.pushProviders, unsettled: value.unsettled,
 	}
 }
 
@@ -413,31 +523,82 @@ func materializePublicationOutcome(value semanticOutcome) (createInput, error) {
 	// The post's own page, in its Workspace; the list does not open a post.
 	input.Href = "/publications/" + url.PathEscape(publicationID) + "?workspace_id=" + url.QueryEscape(value.workspaceID)
 	input.DedupKey = "publication:" + value.eventID + ":" + value.topic
-	if value.topic == TypePostPublished {
+	action := "View results"
+	switch {
+	case value.payload["kind"] == LatePostsKind:
+		action = wordLatePosts(&input, value.payload, value.workspaceID)
+	case value.payload["kind"] == MissingExtrasKind:
+		destination, _ := value.payload["destination"].(string)
+		input.Title = "Post published, but something is missing"
+		input.Body = "The post is out on " + destination + ", so there is no need to publish it again. Open it to see what is missing and add it."
+	case value.topic == TypePostPublished:
 		input.Title = "Post published"
 		input.Body = "Your post went out on every account you chose."
-	} else {
+	default:
 		input.Title = "Post needs attention"
 		input.Body = "Some accounts could not publish this post."
 	}
-	input.Actions = []models.NotificationAction{{Label: "View results", Href: input.Href, Kind: "primary"}}
+	input.Actions = []models.NotificationAction{{Label: action, Href: input.Href, Kind: "primary"}}
 	return input, nil
+}
+
+// wordLatePosts asks about one post on its page and about several in the list
+// of scheduled posts. It returns what the button says.
+func wordLatePosts(input *createInput, payload map[string]any, workspaceID string) string {
+	label, _ := payload["account_label"].(string)
+	if several, _ := payload["several"].(bool); several {
+		input.Title = "Still send these posts to " + label + "?"
+		input.Body = "The account works again, but these posts are more than 24 hours past their planned time, so they were not sent. Decide for each one."
+		input.Href = "/publications?tab=scheduled&workspace_id=" + url.QueryEscape(workspaceID)
+	} else {
+		input.Title = "Still send this post to " + label + "?"
+		input.Body = "The account works again, but the post is more than 24 hours past its planned time, so it was not sent. Decide whether it should still go out."
+	}
+	return "Decide"
 }
 
 func materializeAccountAttentionOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	accountID, _ := value.payload["account_id"].(string)
 	label, _ := value.payload["account_label"].(string)
-	if scheduledAtRisk, _ := value.payload["scheduled_at_risk"].(bool); scheduledAtRisk {
+	scheduledAtRisk, _ := value.payload["scheduled_at_risk"].(bool)
+	switch {
+	case value.payload["kind"] == ReconnectWaitKind:
+		if err := wordReconnectWait(&input, value.payload, label); err != nil {
+			return createInput{}, err
+		}
+	case scheduledAtRisk:
 		input.Title = "Scheduled post at risk"
 		input.Body = "Reconnect " + label + " before its next scheduled post."
-	} else {
+	default:
 		input.Title = "Connected account needs attention"
 		input.Body = "Publishing to " + label + " is paused until it is reconnected."
 	}
 	input.Href = "/settings?tab=accounts&account_id=" + url.QueryEscape(accountID)
 	input.Actions = []models.NotificationAction{{Label: "Reconnect account", Href: input.Href, Kind: "primary"}}
 	return input, nil
+}
+
+func wordReconnectWait(input *createInput, payload map[string]any, label string) error {
+	raw, _ := payload["wait_until"].(string)
+	until, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return ErrInvalidOutcome
+	}
+	switch payload["wait_stage"] {
+	case WaitStarted:
+		input.Title = "A post waits for " + label
+	case WaitStill:
+		input.Title = "Posts still wait for " + label
+	case WaitLastDay:
+		input.Title = "Last day to reconnect " + label
+	default:
+		return ErrInvalidOutcome
+	}
+	input.Body = "Reconnect the account by " + until.Format("2006-01-02") + ". Posts planned for it wait until then. Once it is back they go out by themselves; if one is more than 24 hours late, you are asked first."
+	input.SuppressEmail, _ = payload["in_app_only"].(bool)
+	input.unsettled = input.SuppressEmail
+	return nil
 }
 
 func materializeEngagementOutcome(value semanticOutcome) (createInput, error) {

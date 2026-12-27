@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/platform"
 )
 
@@ -16,7 +15,7 @@ var oauthDiagnosticCode = regexp.MustCompile(`^[A-Za-z0-9_.:-]{1,96}$`)
 
 // Keep callback failures inspectable without putting provider response text,
 // credential-bearing URLs, or arbitrary error wrappers into logs or redirects.
-func (h *OAuthHandler) redirectWithOAuthFailure(provider, reason string, cause error, workspaceIDs ...string) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) redirectWithOAuthFailure(provider, reason string, cause error, workspaceIDs ...string) (*accountConnectionResult, error) {
 	diagnostic := logAccountConnectionError(provider, reason, cause)
 	return h.oauthFeedbackRedirect("failed", reason, diagnostic, workspaceIDs...)
 }
@@ -63,11 +62,11 @@ func oauthProviderDiagnostic(err error) string {
 	return strings.Join(parts, "; ")
 }
 
-func (h *OAuthHandler) redirectWithOAuthFeedback(status, reason string, workspaceIDs ...string) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) redirectWithOAuthFeedback(status, reason string, workspaceIDs ...string) (*accountConnectionResult, error) {
 	return h.oauthFeedbackRedirect(status, reason, "", workspaceIDs...)
 }
 
-func (h *OAuthHandler) oauthFeedbackRedirect(status, reason, diagnostic string, workspaceIDs ...string) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) oauthFeedbackRedirect(status, reason, diagnostic string, workspaceIDs ...string) (*accountConnectionResult, error) {
 	query := url.Values{"tab": {"accounts"}, "oauth_status": {status}}
 	if reason != "" {
 		query.Set("oauth_reason", reason)
@@ -78,5 +77,8 @@ func (h *OAuthHandler) oauthFeedbackRedirect(status, reason, diagnostic string, 
 	if len(workspaceIDs) > 0 && strings.TrimSpace(workspaceIDs[0]) != "" {
 		query.Set("workspace_id", workspaceIDs[0])
 	}
-	return redirectResponse(h.frontendURL + "/settings?" + query.Encode()), nil
+	return &accountConnectionResult{
+		status: status, reason: reason, workspaceID: query.Get("workspace_id"),
+		location: h.frontendURL + "/settings?" + query.Encode(),
+	}, nil
 }

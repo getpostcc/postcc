@@ -102,6 +102,17 @@ Email leaves the server already written, so the server translates it itself.
 A new notification needs its title, body and action label in the catalogue,
 then the sync script.
 
+## Pushes to the phone app (PostCC)
+
+A push is written in the language the phone registered, else in the one the
+person uses the app in. It does not reuse the notification's title and body:
+its texts are in `apps/server/internal/services/notifications/push_text.json`,
+in every language the app is offered in, and a test holds that none is missing.
+A push names platforms and counts, and never what a post or comment says, a
+person or an email address, because it is shown on a locked screen.
+
+A new notification topic needs a `topic.<id>` text in every language there.
+
 Left in English on purpose:
 
 - Option lists that come from the connected account (playlists, boards,

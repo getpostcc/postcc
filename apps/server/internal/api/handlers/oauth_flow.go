@@ -210,6 +210,7 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
 		ServerName: textutil.FirstNonEmpty(serverNameForState, input.ServerName), ExecutionIntent: string(intent),
+		App: input.fromApp(),
 	})
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to create oauth state")
@@ -236,6 +237,10 @@ func (h *OAuthHandler) generateXAuthURL(
 	}
 	if xAdapter.OAuth2Enabled() {
 		return h.generateXOAuth2AuthURL(ctx, input, userID, xAdapter, intent)
+	}
+	if input.fromApp() {
+		// OAuth 1.0a has no state to remember that the app started this.
+		return nil, huma.Error409Conflict("X can only be connected from the web app on this server")
 	}
 	authURL, err := xAdapter.GenerateAuthURLWithIntent(userID, input.WorkspaceID, string(intent))
 	if err != nil {
@@ -267,6 +272,7 @@ func (h *OAuthHandler) generateXOAuth2AuthURL(
 	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
 		ExecutionIntent: string(intent), CodeVerifierEncrypted: encryptedVerifier,
+		App: input.fromApp(),
 	})
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to create oauth state")
@@ -294,21 +300,41 @@ func (h *OAuthHandler) Callback(api huma.API) {
 		Errors:      []int{400},
 		Hidden:      true,
 	}, func(ctx context.Context, input *OAuthCallbackInput) (*huma.StreamResponse, error) {
-		if resp, err := h.oauthCallbackDenialResponse(ctx, input); err != nil || resp != nil {
-			return resp, err
+		if location := h.appCallbackLocation(ctx, input); location != "" {
+			return redirectResponse(location), nil
 		}
-		session, resp, err := h.resolveOAuthCallbackSession(ctx, input)
-		if err != nil || resp != nil {
-			return resp, err
+		result, err := h.completeOAuthCallback(ctx, input)
+		if err != nil {
+			return nil, err
 		}
-		if resp, err := h.resolveOAuthCallbackAdapter(ctx, input, session); err != nil || resp != nil {
-			return resp, err
-		}
-		return h.finishOAuthCallback(ctx, input, session)
+		return redirectResponse(result.location), nil
 	})
 }
 
-func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) completeOAuthCallback(ctx context.Context, input *OAuthCallbackInput) (*accountConnectionResult, error) {
+	if result, err := h.oauthCallbackDenialResponse(ctx, input); err != nil || result != nil {
+		return result, err
+	}
+	session, failure := h.oauthCallbackSession(ctx, input)
+	if failure != nil {
+		return h.redirectWithOAuthFailure(input.Platform, failure.reason, failure.cause, failure.workspaceID)
+	}
+	return h.connectOAuthCallback(ctx, input, session)
+}
+
+// connectOAuthCallback connects the account for the person who started the
+// connection, and for nobody else.
+func (h *OAuthHandler) connectOAuthCallback(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*accountConnectionResult, error) {
+	if result, err := h.authorizeOAuthCallback(ctx, input, session); err != nil || result != nil {
+		return result, err
+	}
+	if result, err := h.resolveOAuthCallbackAdapter(ctx, input, session); err != nil || result != nil {
+		return result, err
+	}
+	return h.finishOAuthCallback(ctx, input, session)
+}
+
+func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*accountConnectionResult, error) {
 	if err := h.requireProviderConnectionCompletion(
 		ctx, input.Platform, session.instanceRef, session.executionIntent, session.userID,
 	); err != nil {
@@ -353,7 +379,7 @@ func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCall
 	)
 }
 
-func (h *OAuthHandler) oauthCallbackDenialResponse(ctx context.Context, input *OAuthCallbackInput) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) oauthCallbackDenialResponse(ctx context.Context, input *OAuthCallbackInput) (*accountConnectionResult, error) {
 	if input.Platform == "x" && input.Denied != "" {
 		input.OAuthToken = input.Denied
 		workspaceID := h.callbackErrorWorkspace(ctx, input)
@@ -390,38 +416,28 @@ type oauthCallbackFailure struct {
 	workspaceID string
 }
 
-func (h *OAuthHandler) resolveOAuthCallbackSession(ctx context.Context, input *OAuthCallbackInput) (*oauthCallbackSession, *huma.StreamResponse, error) {
-	var (
-		session *oauthCallbackSession
-		failure *oauthCallbackFailure
-	)
+func (h *OAuthHandler) oauthCallbackSession(ctx context.Context, input *OAuthCallbackInput) (*oauthCallbackSession, *oauthCallbackFailure) {
 	if isXOAuth1Callback(input) {
-		session, failure = h.xOAuth1CallbackSession(input)
-	} else {
-		session, failure = h.stateCallbackSession(ctx, input)
+		return h.xOAuth1CallbackSession(input)
 	}
-	if failure != nil {
-		resp, err := h.redirectWithOAuthFailure(input.Platform, failure.reason, failure.cause, failure.workspaceID)
-		return nil, resp, err
-	}
+	return h.stateCallbackSession(ctx, input)
+}
+
+func (h *OAuthHandler) authorizeOAuthCallback(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*accountConnectionResult, error) {
 	workspaceID, userID, executionIntent, instanceRef := session.workspaceID, session.userID, session.executionIntent, session.instanceRef
 
 	if middleware.GetUserID(ctx) == "" || middleware.GetUserID(ctx) != userID {
-		resp, err := h.redirectWithOAuthFailure(input.Platform, "session_mismatch", nil, workspaceID)
-		return nil, resp, err
+		return h.redirectWithOAuthFailure(input.Platform, "session_mismatch", nil, workspaceID)
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
-		resp, err := h.redirectWithOAuthFailure(input.Platform, "workspace_access_denied", err, workspaceID)
-		return nil, resp, err
+		return h.redirectWithOAuthFailure(input.Platform, "workspace_access_denied", err, workspaceID)
 	}
 	if err := h.requireProviderConnectionCompletion(
 		ctx, input.Platform, instanceRef, executionIntent, userID,
 	); err != nil {
-		resp, err := h.redirectWithOAuthFailure(input.Platform, "connection_unavailable", err, workspaceID)
-		return nil, resp, err
+		return h.redirectWithOAuthFailure(input.Platform, "connection_unavailable", err, workspaceID)
 	}
-
-	return session, nil, nil
+	return nil, nil
 }
 
 // xOAuth1CallbackSession resolves an X OAuth 1.0a callback from its request
@@ -451,6 +467,10 @@ func (h *OAuthHandler) stateCallbackSession(ctx context.Context, input *OAuthCal
 	if err != nil || statePayload.Platform != input.Platform {
 		return nil, &oauthCallbackFailure{reason: "invalid_state"}
 	}
+	return h.callbackSessionFromState(input, statePayload)
+}
+
+func (h *OAuthHandler) callbackSessionFromState(input *OAuthCallbackInput, statePayload *oauthstate.Payload) (*oauthCallbackSession, *oauthCallbackFailure) {
 	session := &oauthCallbackSession{
 		workspaceID: statePayload.WorkspaceID, userID: statePayload.UserID, executionIntent: statePayload.ExecutionIntent,
 		extra: map[string]string{},
@@ -472,21 +492,19 @@ func (h *OAuthHandler) stateCallbackSession(ctx context.Context, input *OAuthCal
 	return session, nil
 }
 
-func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*huma.StreamResponse, error) {
+func (h *OAuthHandler) resolveOAuthCallbackAdapter(ctx context.Context, input *OAuthCallbackInput, session *oauthCallbackSession) (*accountConnectionResult, error) {
 	if session.adapter == nil {
 		var err error
 		if isCompatOAuthProvider(input.Platform) {
 			session.adapter, _, err = h.getCompatProvider(ctx, input.Platform, input.ServerName, "")
 			if err != nil {
-				resp, err := h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", err, session.workspaceID)
-				return resp, err
+				return h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", err, session.workspaceID)
 			}
 			session.instanceRef = mastodonInstanceURL(session.adapter)
 		} else {
 			session.adapter, err = h.getProvider(input.Platform, input.ServerName)
 			if err != nil {
-				resp, err := h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", err, session.workspaceID)
-				return resp, err
+				return h.redirectWithOAuthFailure(input.Platform, "provider_unavailable", err, session.workspaceID)
 			}
 		}
 	}
@@ -522,7 +540,7 @@ func (h *OAuthHandler) saveAccountAndRedirect(
 	profile *platform.UserProfile,
 	tokenResp *platform.TokenResult,
 	adapter platform.Adapter,
-) (*huma.StreamResponse, error) {
+) (*accountConnectionResult, error) {
 	accountID := profile.ID
 	if platformName == "threads" && tokenResp.Extra != nil {
 		if uid, ok := tokenResp.Extra["user_id"]; ok && uid != "" {
@@ -564,10 +582,14 @@ func (h *OAuthHandler) saveAccountAndRedirect(
 	h.captureDestinationConnected(ctx, userID, workspaceID, platformName, 1, firstConnection)
 
 	log.Printf("[Callback] Account saved successfully: ID=%s", account.ID)
-	if firstConnection {
-		return redirectResponse(h.composerConnectionURL(workspaceID, []string{account.ID})), nil
+	result := &accountConnectionResult{
+		status: accountConnectionConnected, workspaceID: workspaceID, accountIDs: []string{account.ID},
+		location: h.accountManagementRedirectURL(),
 	}
-	return redirectResponse(h.accountManagementRedirectURL()), nil
+	if firstConnection {
+		result.location = h.composerConnectionURL(workspaceID, result.accountIDs)
+	}
+	return result, nil
 }
 
 func redirectResponse(location string) *huma.StreamResponse {

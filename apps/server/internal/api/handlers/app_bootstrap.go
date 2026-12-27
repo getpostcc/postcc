@@ -9,6 +9,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/appclient"
+	"github.com/openpost/backend/internal/services/appversions"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/uptrace/bun"
 )
@@ -39,8 +41,19 @@ type AppBootstrapUserProfile struct {
 	UserProfile
 }
 
+type AppVersionNumbers struct {
+	Minimum string `json:"minimum" doc:"Oldest version that can still publish and make changes. Empty when none is set" example:"1.2.0"`
+	Latest  string `json:"latest" doc:"Newest version in the store. Empty when not set" example:"1.4.0"`
+}
+
+type AppBootstrapVersions struct {
+	IOS     AppVersionNumbers `json:"ios"`
+	Android AppVersionNumbers `json:"android"`
+}
+
 type AppBootstrapOutput struct {
 	Body struct {
+		AppVersions               AppBootstrapVersions           `json:"app_versions" required:"false" doc:"Versions of the phone app. Requests from an older one that change something answer 426 with the code app_outdated"`
 		Authenticated             bool                           `json:"authenticated" doc:"Whether the request has a credential authorized for application bootstrap"`
 		User                      *AppBootstrapUserProfile       `json:"user"`
 		Workspaces                []WorkspaceResponse            `json:"workspaces" nullable:"false"`
@@ -55,6 +68,7 @@ type AppBootstrapHandler struct {
 	accountPolicy AccountPolicy
 	identity      *identity.Service
 	features      DeploymentFeatures
+	versions      *appversions.Service
 }
 
 func NewAppBootstrapHandler(
@@ -73,6 +87,16 @@ func NewAppBootstrapHandler(
 
 func (h *AppBootstrapHandler) SetDeploymentFeatures(features DeploymentFeatures) {
 	h.features = features
+}
+
+// SetAppVersions tells the phone app which of its versions still work.
+func (h *AppBootstrapHandler) SetAppVersions(versions *appversions.Service) {
+	h.versions = versions
+}
+
+func (h *AppBootstrapHandler) appVersions(ctx context.Context, platform string) AppVersionNumbers {
+	versions := h.versions.For(ctx, platform)
+	return AppVersionNumbers{Minimum: versions.Minimum, Latest: versions.Latest}
 }
 
 func (h *AppBootstrapHandler) RegisterRoutes(api huma.API) {
@@ -94,6 +118,9 @@ func (h *AppBootstrapHandler) handleBootstrap(
 ) (*AppBootstrapOutput, error) {
 	out := &AppBootstrapOutput{}
 	out.Body.Workspaces = []WorkspaceResponse{}
+	out.Body.AppVersions = AppBootstrapVersions{
+		IOS: h.appVersions(ctx, appclient.IOS), Android: h.appVersions(ctx, appclient.Android),
+	}
 	userID := middleware.GetUserID(ctx)
 	if userID == "" {
 		return out, nil

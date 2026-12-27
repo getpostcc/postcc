@@ -90,7 +90,7 @@ func seedPreflightReconnectRecipients(t *testing.T, db *bun.DB, connectorID stri
 	}
 	_, err := db.NewInsert().Model(&models.OAuthGrant{
 		ID: "grant-1", WorkspaceID: "workspace-1", Provider: "x",
-		ConsentedByID: connectorID, AccessTokenEnc: []byte("test-token"),
+		ConsentedByID: connectorID, AccessTokenEnc: []byte("test-token"), ValidatedAt: time.Now().UTC(),
 	}).Exec(ctx)
 	require.NoError(t, err)
 	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).

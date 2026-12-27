@@ -76,6 +76,13 @@ func (frequency EmailFrequency) valid() bool {
 type ChannelPreference struct {
 	InApp          bool           `json:"in_app"`
 	EmailFrequency EmailFrequency `json:"email_frequency" enum:"off,immediate,daily"`
+	// Push is always set in what the server returns. A client that does not
+	// know it leaves it out, which keeps the current choice.
+	Push *bool `json:"push,omitempty" doc:"Send a push to the phones signed in to the app. Omit to keep the current choice."`
+}
+
+func (preference ChannelPreference) wantsPush() bool {
+	return preference.Push != nil && *preference.Push
 }
 
 type Preferences map[string]ChannelPreference
@@ -93,6 +100,7 @@ type PreferenceSettings struct {
 	TopicDefinitions []TopicDefinition `json:"topic_definitions"`
 	EmailAvailable   bool              `json:"email_available"`
 	EmailAddress     string            `json:"email_address"`
+	PushAvailable    bool              `json:"push_available" doc:"Whether this server sends pushes to the phone app"`
 	DigestTime       string            `json:"digest_time" example:"09:00"`
 	DigestTimezone   string            `json:"digest_timezone" example:"Europe/Lisbon"`
 	DigestConfigured bool              `json:"digest_configured"`
@@ -144,6 +152,11 @@ type createInput struct {
 	Payload       map[string]any
 	Actions       []models.NotificationAction
 	SuppressEmail bool
+	// pushProviders are the platform keys a push names (PostCC).
+	pushProviders []string
+	// unsettled holds the push back: destinations of the post still wait, or
+	// the phone just heard of the same thing.
+	unsettled bool
 }
 
 type WorkspaceInvitationEmailInput struct {
@@ -204,6 +217,7 @@ type EmailDeliveryPort interface {
 type Service struct {
 	db        *bun.DB
 	email     EmailDeliveryPort
+	push      PushPort
 	encryptor *servicecrypto.TokenEncryptor
 	publicURL string
 	now       func() time.Time
@@ -220,14 +234,18 @@ type Service struct {
 
 type Options struct {
 	EmailDelivery EmailDeliveryPort
-	Encryptor     *servicecrypto.TokenEncryptor
-	PublicURL     string
+	// Push sends to phones; without it, and without an encryptor for the phones'
+	// tokens, pushes are off.
+	Push      PushPort
+	Encryptor *servicecrypto.TokenEncryptor
+	PublicURL string
 }
 
 func NewService(db *bun.DB, options ...Options) *Service {
 	service := &Service{db: db, now: func() time.Time { return time.Now().UTC() }}
 	if len(options) > 0 {
 		service.email = options[0].EmailDelivery
+		service.push = options[0].Push
 		service.encryptor = options[0].Encryptor
 		service.publicURL = strings.TrimRight(strings.TrimSpace(options[0].PublicURL), "/")
 	}
@@ -436,13 +454,13 @@ func (s *Service) createWithDB(ctx context.Context, db bun.IDB, input createInpu
 	if err != nil {
 		return err
 	}
-	if !deliverInApp && !deliverEmail {
-		return nil
-	}
 	if deliverInApp {
 		if err := s.storeInAppNotification(ctx, db, input); err != nil {
 			return err
 		}
+	}
+	if err := s.enqueuePushWithDB(ctx, db, input, preference); err != nil {
+		return err
 	}
 	if !deliverEmail {
 		return nil
@@ -806,6 +824,12 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 			return err
 		}
 		return s.RunPlanNudgeSweep(ctx)
+	}
+	if jobType == jobregistry.TypeNotificationPush {
+		return s.handlePush(ctx, payload)
+	}
+	if jobType == jobregistry.TypeNotificationPushEngagement {
+		return s.handleEngagementPush(ctx, payload)
 	}
 	if jobType != JobTypeEmailDelivery {
 		return fmt.Errorf("unsupported notification job type %q", jobType)
@@ -1258,7 +1282,7 @@ func (s *Service) GetPreferenceSettingsForActor(ctx context.Context, actor MuteA
 	if err != nil {
 		return PreferenceSettings{}, err
 	}
-	return PreferenceSettings{Preferences: Preferences{}, TopicDefinitions: TopicDefinitions(), Mutes: mutes}, nil
+	return PreferenceSettings{Preferences: Preferences{}, TopicDefinitions: TopicDefinitions(), PushAvailable: s.PushAvailable(), Mutes: mutes}, nil
 }
 
 func (s *Service) getPreferenceSettings(ctx context.Context, db bun.IDB, userID string) (PreferenceSettings, error) {
@@ -1294,7 +1318,8 @@ func (s *Service) getPreferenceSettings(ctx context.Context, db bun.IDB, userID 
 	}
 	return PreferenceSettings{
 		Preferences: preferences, TopicDefinitions: TopicDefinitions(), EmailAvailable: s.email != nil, EmailAddress: strings.TrimSpace(email),
-		DigestTime: digestTime, DigestTimezone: digestTimezone, DigestConfigured: digestConfigured,
+		PushAvailable: s.PushAvailable(),
+		DigestTime:    digestTime, DigestTimezone: digestTimezone, DigestConfigured: digestConfigured,
 		Mutes: mutes,
 	}, nil
 }
@@ -1337,6 +1362,7 @@ func (s *Service) getPreferences(ctx context.Context, db bun.IDB, userID string)
 		InApp          *bool          `json:"in_app"`
 		Email          *bool          `json:"email"`
 		EmailFrequency EmailFrequency `json:"email_frequency"`
+		Push           *bool          `json:"push"`
 	}
 	var stored map[string]storedChannelPreference
 	if err := json.Unmarshal([]byte(row.PreferencesJSON), &stored); err != nil {
@@ -1349,6 +1375,9 @@ func (s *Service) getPreferences(ctx context.Context, db bun.IDB, userID string)
 		}
 		if value.InApp != nil {
 			preference.InApp = *value.InApp
+		}
+		if value.Push != nil {
+			preference.Push = value.Push
 		}
 		if value.EmailFrequency.valid() {
 			preference.EmailFrequency = value.EmailFrequency
@@ -1430,6 +1459,17 @@ func notificationActions(payloadJSON string) []models.NotificationAction {
 	return safeActions(payload.Actions)
 }
 
+// keepUnsentPushChoices leaves a topic's push choice alone when the update does
+// not mention it: clients from before the phone app do not know it.
+func keepUnsentPushChoices(clean, update, current Preferences) {
+	for topic, preference := range clean {
+		if update[topic].Push == nil {
+			preference.Push = current[topic].Push
+			clean[topic] = preference
+		}
+	}
+}
+
 func (s *Service) UpdatePreferences(ctx context.Context, userID string, preferences Preferences) (Preferences, error) {
 	current, err := s.GetPreferenceSettings(ctx, userID)
 	if err != nil {
@@ -1474,19 +1514,22 @@ func (s *Service) UpdatePreferenceSettings(ctx context.Context, actor MuteActor,
 	if _, err := time.LoadLocation(strings.TrimSpace(update.DigestTimezone)); err != nil {
 		return PreferenceSettings{}, fmt.Errorf("%w: digest timezone is invalid", ErrInvalidPreferences)
 	}
-	encoded, err := json.Marshal(clean)
-	if err != nil {
-		return PreferenceSettings{}, err
-	}
 	now := s.now()
 	row := &models.UserNotificationPreference{
-		UserID: userID, PreferencesJSON: string(encoded), DigestTime: strings.TrimSpace(update.DigestTime),
+		UserID: userID, DigestTime: strings.TrimSpace(update.DigestTime),
 		DigestTimezone: strings.TrimSpace(update.DigestTimezone), DigestConfigured: true, UpdatedAt: now,
 	}
-	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := s.lockPreferenceSettings(ctx, tx, userID); err != nil {
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		current, err := s.lockPreferenceSettings(ctx, tx, userID)
+		if err != nil {
 			return err
 		}
+		keepUnsentPushChoices(clean, update.Preferences, current.Preferences)
+		encoded, err := json.Marshal(clean)
+		if err != nil {
+			return err
+		}
+		row.PreferencesJSON = string(encoded)
 		if _, err := tx.NewInsert().Model(row).
 			On("CONFLICT (user_id) DO UPDATE").
 			Set("preferences_json = EXCLUDED.preferences_json").

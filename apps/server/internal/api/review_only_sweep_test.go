@@ -405,6 +405,7 @@ func TestReviewOnlyClientIsRefusedEveryUnlistedOperation(t *testing.T) {
 var reviewOnlySweepReachable = map[string]string{
 	"approve-publication-reviews":         "decides the caller's own reviews; any other post answers unavailable",
 	"batch-delete-media":                  "answers 200 with every id in failed_ids; nothing is deleted",
+	"complete-app-account-connection":     "finishes only a connection the caller started, and starting one is refused",
 	"confirm-batch-schedule":              "answers 200 with a per-post access failure; nothing is scheduled",
 	"delete-profile-avatar":               "the caller's own account, sessions or credentials; no workspace content",
 	"discover-oidc-provider":              "instance configuration or a public catalogue; the same for every signed-in user",
@@ -454,6 +455,7 @@ var reviewOnlySweepReachable = map[string]string{
 	"refresh-messaging":                   "answers 200 with error_code access_denied; nothing is queued",
 	"start-cli-auth":                      "instance configuration or a public catalogue; the same for every signed-in user",
 	"update-profile":                      "the caller's own account, sessions or credentials; no workspace content",
+	"remove-push-device":                  "the caller's own account, sessions or credentials; no workspace content",
 	"set-language":                        "the caller's own account, sessions or credentials; no workspace content",
 }
 
@@ -489,11 +491,11 @@ get-theme-revision get-totp-recovery-code-status get-x-messaging-readiness hide-
 ingest-diagnostics issue-telegram-connection-code list-image-generations
 list-linkable-oidc-providers list-login-oidc-providers login logout-oidc-session
 mark-notifications-read plan-publication-angles preview-billing-plan-change queue-engagement-action
-reauthenticate-with-password register remove-passkey reply-to-comment request-password-reset
+reauthenticate-with-password register remove-passkey renew-app-session reply-to-comment request-password-reset
 resend-email-change resend-email-verification reset-password resume-billing-checkout
 retry-publication-build retry-repurpose-suggestions rollback-theme save-image-editor-effect-preset
 save-publication-option search-stock-media select-stock-media set-conversation-state
-set-engagement-state start-oidc-identity-link start-oidc-reauthentication
+set-engagement-state sign-in-with-apple start-oidc-identity-link start-oidc-reauthentication
 stop-x-messaging-subscription submit-diagnostics submit-feedback subscribe-x-messaging
 unlink-oidc-identity update-image-editor-design update-image-editor-template
 update-notification-preferences update-series-concept update-theme-draft upload-theme-asset

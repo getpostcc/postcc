@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/types.js';
-import { setLocale } from '#lib/paraglide/runtime.js';
+import { locales, setLocale } from '#lib/paraglide/runtime.js';
 import { presentNotification } from './notification-presentation.ts';
 import { loadServerText } from './server-text.svelte.ts';
 
@@ -27,6 +27,80 @@ function stored(overrides: Partial<Notification>): Notification {
 }
 
 describe('presentNotification', () => {
+	it('says in every language that a published post is missing something', () => {
+		const notification = stored({
+			type: 'publish_failed',
+			title: 'Post published, but something is missing',
+			payload_json: JSON.stringify({
+				kind: 'post_missing_extras',
+				destination: 'YouTube @studio'
+			}),
+			actions: [{ label: 'View results', href: '/publications/post-1', kind: 'primary' }]
+		});
+		const titles = new Set<string>();
+		for (const locale of locales) {
+			setLocale(locale, { reload: false });
+			const { title, body, actions } = presentNotification(notification);
+			titles.add(title);
+			expect(body, locale).toContain('YouTube @studio');
+			expect(actions[0].href).toBe('/publications/post-1');
+		}
+		expect(titles.size, 'no language falls back to English').toBe(locales.length);
+	});
+
+	it('says in every language until when posts wait for an account', () => {
+		const titles = new Set<string>();
+		for (const stage of ['started', 'still', 'last_day']) {
+			for (const locale of locales) {
+				setLocale(locale, { reload: false });
+				const { title, body, actions } = presentNotification(
+					stored({
+						type: 'account_needs_attention',
+						payload_json: JSON.stringify({
+							kind: 'reconnect_wait',
+							account_label: 'X @studio',
+							wait_stage: stage,
+							wait_until: '2027-01-11T12:00:00Z'
+						}),
+						actions: [
+							{ label: 'Reconnect account', href: '/settings?tab=accounts', kind: 'primary' }
+						]
+					})
+				);
+				titles.add(title);
+				expect(title, locale).toContain('X @studio');
+				expect(body, locale).toMatch(/11|١١/);
+				expect(actions[0].href).toBe('/settings?tab=accounts');
+			}
+		}
+		expect(titles.size, 'every stage in every language').toBe(3 * locales.length);
+	});
+
+	it('asks in every language whether late posts should still go out', () => {
+		const titles = new Set<string>();
+		for (const several of [false, true]) {
+			for (const locale of locales) {
+				setLocale(locale, { reload: false });
+				const { title, body, actions } = presentNotification(
+					stored({
+						type: 'publish_failed',
+						payload_json: JSON.stringify({
+							kind: 'late_posts',
+							account_label: 'X @studio',
+							several
+						}),
+						actions: [{ label: 'Decide', href: '/publications/post-1', kind: 'primary' }]
+					})
+				);
+				titles.add(title);
+				expect(title, locale).toContain('X @studio');
+				expect(body, locale).toContain('24');
+				expect(actions[0].href).toBe('/publications/post-1');
+			}
+		}
+		expect(titles.size, 'one and several in every language').toBe(2 * locales.length);
+	});
+
 	it('shows what the server wrote in English in the reader’s language', async () => {
 		setLocale('zh', { reload: false });
 		await loadServerText();

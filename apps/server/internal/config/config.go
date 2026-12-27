@@ -77,12 +77,22 @@ type Config struct {
 	// HostedPreview marks a Hosted instance run for trial on one machine: it
 	// may keep media on local disk, and tells people their data may be removed.
 	HostedPreview bool
+	// OutreachEnabled lets the server contact people on its own: automatic
+	// comment replies and private messages, finding people and following them.
+	// The hosted service leaves it off.
+	OutreachEnabled bool
 	// HostedFreePlanEnabled lets a Hosted organization without a usable
 	// subscription run on the free plan instead of being refused.
-	HostedFreePlanEnabled                    bool
-	OAuthDCR                                 bool
-	MCPMode                                  string
-	PublicProfilesEnabled                    bool
+	HostedFreePlanEnabled bool
+	OAuthDCR              bool
+	MCPMode               string
+	PublicProfilesEnabled bool
+	// Versions of the phone app (PostCC). The server reads them again while it
+	// runs, see instancesettings.Service.LiveValues.
+	AppIOSMinVersion                         string
+	AppIOSLatestVersion                      string
+	AppAndroidMinVersion                     string
+	AppAndroidLatestVersion                  string
 	LinkSharedHost, LinkCNAME, LinkCountryDB string
 	LinkStopIssuance                         bool
 	FrontendURL                              string
@@ -156,8 +166,17 @@ type Config struct {
 	OIDCBootstrapAllowlist       []string
 	OIDCBreakGlassEmails         []string
 	OIDCNativeCallbackURL        string
-	GoogleAuthClientID           string
-	GoogleAuthClientSecret       string
+	// PushFCMServiceAccount is the JSON key of the Google service account that
+	// sends pushes to the phone app (PostCC). Empty turns pushes off.
+	PushFCMServiceAccount  string
+	GoogleAuthClientID     string
+	GoogleAuthClientSecret string
+	// Sign in with Apple (PostCC). The five values belong together.
+	AppleAuthTeamID     string
+	AppleAuthKeyID      string
+	AppleAuthPrivateKey string
+	AppleAuthServicesID string
+	AppleAuthAppID      string
 
 	EmailVerificationRequired  bool
 	EmailProvider              string
@@ -327,6 +346,7 @@ func Load() *Config {
 		HostedTrialDays:         hostedTrialDays(edition),
 		HostedTrialPlan:         strings.ToLower(strings.TrimSpace(getEnvDefault("OPENPOST_HOSTED_TRIAL_PLAN", defaultHostedTrialPlan))),
 		HostedPreview:           edition == EditionCloud && getEnvBoolWithAliases(false, "OPENPOST_HOSTED_PREVIEW"),
+		OutreachEnabled:         getEnvBoolWithAliases(edition != EditionCloud, "OPENPOST_OUTREACH_ENABLED"),
 		OAuthDCR:                getEnvBoolWithAliases(false, "OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED"),
 		MCPMode:                 getEnvEnum("OPENPOST_MCP_MODE", MCPModePublish, MCPModePublish, MCPModeDirect, MCPModeSearch, MCPModeBoth),
 		PublicProfilesEnabled:   getEnvBoolWithAliases(true, "OPENPOST_PUBLIC_PROFILES_ENABLED"),
@@ -337,6 +357,10 @@ func Load() *Config {
 		LinkCountryDB:           strings.TrimSpace(getEnvDefault("OPENPOST_LINK_COUNTRY_DB", "")),
 		PublicURL:               strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_PUBLIC_URL", "")), "/"),
 		UploadURL:               strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_UPLOAD_URL", "")), "/"),
+		AppIOSMinVersion:        strings.TrimSpace(getEnvDefault(AppIOSMinVersion, "")),
+		AppIOSLatestVersion:     strings.TrimSpace(getEnvDefault(AppIOSLatestVersion, "")),
+		AppAndroidMinVersion:    strings.TrimSpace(getEnvDefault(AppAndroidMinVersion, "")),
+		AppAndroidLatestVersion: strings.TrimSpace(getEnvDefault(AppAndroidLatestVersion, "")),
 		LegalAcceptanceRequired: getEnvBoolWithAliases(legalRequired, "OPENPOST_LEGAL_ACCEPTANCE_REQUIRED"),
 		TermsURL:                strings.TrimRight(getEnvDefault("OPENPOST_TERMS_URL", defaultTermsURL), "/"),
 		PrivacyURL:              strings.TrimRight(getEnvDefault("OPENPOST_PRIVACY_URL", defaultPrivacyURL), "/"),
@@ -410,8 +434,14 @@ func Load() *Config {
 		OIDCBootstrapAllowlist: parseStringList(getEnvDefault("OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST", "")),
 		OIDCBreakGlassEmails:   parseStringList(getEnvDefault("OPENPOST_SSO_BREAK_GLASS_EMAILS", "")),
 		OIDCNativeCallbackURL:  strings.TrimSpace(getEnvDefault("OPENPOST_OIDC_NATIVE_CALLBACK_URL", "openpost://oidc/callback")),
+		PushFCMServiceAccount:  getEnvDefault("OPENPOST_PUSH_FCM_SERVICE_ACCOUNT", ""),
 		GoogleAuthClientID:     strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_ID", "")),
 		GoogleAuthClientSecret: getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_SECRET", ""),
+		AppleAuthTeamID:        strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_APPLE_TEAM_ID", "")),
+		AppleAuthKeyID:         strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_APPLE_KEY_ID", "")),
+		AppleAuthPrivateKey:    getEnvDefault("OPENPOST_AUTH_APPLE_PRIVATE_KEY", ""),
+		AppleAuthServicesID:    strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_APPLE_SERVICES_ID", "")),
+		AppleAuthAppID:         strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_APPLE_APP_ID", "")),
 
 		EmailVerificationRequired:  getEnvBoolWithAliases(edition == EditionCloud, "OPENPOST_EMAIL_VERIFICATION_REQUIRED"),
 		EmailProvider:              getEnvEnum("OPENPOST_EMAIL_PROVIDER", "", "smtp", "resend", "cloudflare"),

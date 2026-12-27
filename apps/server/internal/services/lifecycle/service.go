@@ -28,6 +28,7 @@ const (
 	EventScheduleChanged        = "schedule_changed"
 	EventScheduled              = "scheduled"
 	EventPublishQueued          = "publish_queued"
+	EventReconnectWait          = "reconnect_wait"
 	EventCancelled              = "cancelled"
 	EventCommentActionSucceeded = "comment_action_succeeded"
 	EventModerationActionFailed = "moderation_action_failed"

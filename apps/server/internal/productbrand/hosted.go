@@ -23,6 +23,9 @@ const (
 	AIAssistantHelpURL = HelpURL + "ai-assistant/"
 	// IconURL is the app icon, served by the website.
 	IconURL = SiteURL + "/app-icon.svg"
+	// AppAccountsCallbackURL opens the phone app after a person connected an
+	// account in the phone's browser. It is fixed: no request can choose it.
+	AppAccountsCallbackURL = "postcc://accounts/callback"
 	// SupportEmail receives questions from hosted users.
 	SupportEmail = "support@getpostcc.com"
 )

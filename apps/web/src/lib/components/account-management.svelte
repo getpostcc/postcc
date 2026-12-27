@@ -71,6 +71,7 @@
 		HOSTED_FIRST_PLATFORMS,
 		HOSTED_NAMED_PLATFORMS,
 		providerIsClosed,
+		providerIsLeftOut,
 		providerUnavailability
 	} from './account-presentation';
 	import { googleReviewPending, isHostedEdition } from '#lib/hosted-edition.ts';
@@ -413,7 +414,9 @@
 		connectionProviderEntries.filter((provider) => !providerIsClosed(provider, hosted))
 	);
 	let setupRequiredProviders = $derived(
-		connectionProviderEntries.filter((provider) => providerIsClosed(provider, hosted))
+		connectionProviderEntries.filter(
+			(provider) => providerIsClosed(provider, hosted) && !providerIsLeftOut(provider, hosted)
+		)
 	);
 
 	let viewerIsInstanceAdmin = $derived(Boolean($auth.user?.is_admin));

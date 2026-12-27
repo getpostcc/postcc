@@ -146,7 +146,7 @@ func (h *PublicDiscoveryHandler) mcpServerCard(c echo.Context) error {
 	card := baseMCPServerCard
 	card.Name = "com.getpostcc/postcc"
 	card.Title = productbrand.Name
-	card.Description = "Publish and schedule posts to YouTube, TikTok, Instagram and other social accounts in " + productbrand.Name + "."
+	card.Description = "Publish and schedule posts to YouTube, Discord, Bluesky and other social accounts in " + productbrand.Name + "."
 	card.WebsiteURL = productbrand.SiteURL
 	card.Repository = nil
 	card.Icons = []mcpServerCardIcon{{Source: productbrand.IconURL, MimeType: "image/svg+xml"}}

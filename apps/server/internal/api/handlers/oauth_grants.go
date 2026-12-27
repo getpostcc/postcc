@@ -343,6 +343,14 @@ func (h *OAuthHandler) revokeProviderAuthorization(ctx context.Context, account 
 // same provider application.
 func (h *OAuthHandler) authorizationUsedElsewhere(ctx context.Context, account models.SocialAccount) (bool, error) {
 	var used bool
+	// Meta withdraws everything a person granted an app at once, and Facebook
+	// Pages and the Instagram accounts linked to them come from the same app.
+	meta := account.Platform == "facebook" || account.Platform == "instagram"
+	if meta && account.OAuthGrantID == "" {
+		// Who authorized it was never recorded, so another Page of the same
+		// person cannot be told apart from a stranger's.
+		return true, nil
+	}
 	if account.OAuthGrantID == "" {
 		err := h.db.NewRaw(`SELECT EXISTS (
 			SELECT 1 FROM social_accounts
@@ -353,11 +361,12 @@ func (h *OAuthHandler) authorizationUsedElsewhere(ctx context.Context, account m
 	err := h.db.NewRaw(`SELECT EXISTS (
 		SELECT 1 FROM oauth_grants AS other
 		JOIN oauth_grants AS removed
-			ON removed.provider = other.provider AND removed.provider_project_id = other.provider_project_id
+			ON (removed.provider = other.provider OR (? AND other.provider IN ('facebook', 'instagram')))
+			AND removed.provider_project_id = other.provider_project_id
 			AND removed.provider_subject = other.provider_subject AND removed.instance_url = other.instance_url
 		WHERE removed.id = ? AND removed.workspace_id = ? AND other.id <> removed.id
 			AND other.revoked_at IS NULL AND other.validation_status <> 'revoked'
 			AND EXISTS (SELECT 1 FROM social_accounts AS destination WHERE destination.oauth_grant_id = other.id AND destination.is_active))`,
-		account.OAuthGrantID, account.WorkspaceID).Scan(ctx, &used)
+		meta, account.OAuthGrantID, account.WorkspaceID).Scan(ctx, &used)
 	return used, err
 }

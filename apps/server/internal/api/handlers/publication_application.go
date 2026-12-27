@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"strings"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/openpost/backend/internal/services/publicationbuilder"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicationtracking"
+	"github.com/openpost/backend/internal/services/publisher"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -58,6 +61,10 @@ func publicationApplicationError(err error) error {
 	return publicationservice.NewError(publicationservice.ErrorTemporaryUnavailable, err)
 }
 
+// problemPublicationDeleted answers a repeated request whose publication was
+// deleted since. Sending it with a new key makes a new publication.
+const problemPublicationDeleted = "publication_deleted"
+
 func knownPublicationApplicationError(err error) error {
 	var notReady *providerreadiness.NotReadyError
 	if errors.As(err, &notReady) {
@@ -71,6 +78,10 @@ func knownPublicationApplicationError(err error) error {
 	}
 	if errors.Is(err, idempotency.ErrInvalid) {
 		return publicationservice.NewError(publicationservice.ErrorInvalidInput, err)
+	}
+	if errors.Is(err, idempotency.ErrDeleted) {
+		return publicationservice.NewError(publicationservice.ErrorNotFound,
+			newProblem(http.StatusGone, problemPublicationDeleted, "the publication this request made was deleted"))
 	}
 	switch {
 	case errors.Is(err, errPublicationNotFound):
@@ -210,15 +221,15 @@ func (commands publicationApplication) CreateIdempotent(
 	defer cleanupTextCards()
 
 	defer categorizePublicationError(&err)
+	replay, found, err := commands.replayCreate(ctx, userID, input, &request)
+	if found || err != nil {
+		return replay, found, err
+	}
 	prepared, err := commands.prepareCreate(ctx, userID, input)
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
 	publication := publicationModelFromCreate(prepared.input, userID, publicationCreationSource(ctx, userID), prepared.repostOverrideJSON, prepared.now)
-	request.RequestHash, err = idempotency.Hash(prepared.input)
-	if err != nil {
-		return PublicationResponse{}, false, err
-	}
 	request.ResourceID = publication.ID
 	result, err := idempotency.Execute(ctx, commands.handler.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
 		return commands.persistCreateTx(txCtx, tx, publication, prepared)
@@ -229,23 +240,51 @@ func (commands publicationApplication) CreateIdempotent(
 	return result.Value, result.Replayed, nil
 }
 
+// replayCreate looks for the draft an earlier request with this key made. It
+// runs before anything that changes with time is checked: a phone may repeat
+// the request days later, when the planned time has passed, an account is
+// disconnected or a Social Set was edited, and still has to learn that its
+// draft exists. The request is therefore told apart by the input as it was
+// sent, which replayCreate leaves in request for the draft it may lead to.
+func (commands publicationApplication) replayCreate(
+	ctx context.Context,
+	userID string,
+	input CreatePublicationBody,
+	request *idempotency.Request,
+) (PublicationResponse, bool, error) {
+	if input.WorkspaceID == "" {
+		return PublicationResponse{}, false, publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New(errWorkspaceIDRequired))
+	}
+	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return PublicationResponse{}, false, err
+	}
+	var err error
+	if request.RequestHash, err = idempotency.Hash(input); err != nil {
+		return PublicationResponse{}, false, err
+	}
+	replay, found, err := idempotency.Replay[PublicationResponse](ctx, commands.handler.db, *request)
+	if err != nil || !found {
+		return PublicationResponse{}, found, err
+	}
+	accountIDs := make([]string, 0, len(replay.Value.Renditions))
+	for _, rendition := range replay.Value.Renditions {
+		accountIDs = append(accountIDs, rendition.SocialAccountID)
+	}
+	if err := requireExternalAccountGrants(ctx, commands.handler.db, input.WorkspaceID, accountIDs); err != nil {
+		return PublicationResponse{}, true, err
+	}
+	return replay.Value, true, nil
+}
+
 // CreateFromWorkflow replays the accepted draft before resolving mutable Social
 // Set defaults. A run's frozen input remains the identity across worker restarts.
 func (commands publicationApplication) CreateFromWorkflow(ctx context.Context, userID string, input CreatePublicationBody, request idempotency.Request) (PublicationResponse, error) {
 	ctx, cleanupTextCards := commands.handler.textCards.Mutation(ctx)
 	defer cleanupTextCards()
 
-	if err := requireWorkspaceLevel(ctx, commands.handler.db, input.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
-		return PublicationResponse{}, err
-	}
-	hash, err := idempotency.Hash(input)
-	if err != nil {
-		return PublicationResponse{}, err
-	}
-	request.RequestHash = hash
-	replay, found, err := idempotency.Replay[PublicationResponse](ctx, commands.handler.db, request)
+	replay, found, err := commands.replayCreate(ctx, userID, input, &request)
 	if found || err != nil {
-		return replay.Value, err
+		return replay, err
 	}
 	prepared, err := commands.prepareCreate(ctx, userID, input)
 	if err != nil {
@@ -366,16 +405,25 @@ func (commands publicationApplication) UpdateIdempotent(
 	defer cleanupTextCards()
 
 	defer categorizePublicationError(&err)
-	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
+	// As in replayCreate, what an earlier request did is looked up before
+	// anything that changes with time is checked.
+	publication, err := commands.handler.loadPublicationOfEditor(ctx, publicationID, userID)
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
-	request.WorkspaceID = prepared.existing.WorkspaceID
-	request.ResourceID = prepared.existing.ID
+	request.WorkspaceID = publication.WorkspaceID
+	request.ResourceID = publication.ID
 	request.RequestHash, err = idempotency.Hash(struct {
 		PublicationID string                `json:"publication_id"`
 		Input         PublicationUpdateBody `json:"input"`
-	}{PublicationID: prepared.existing.ID, Input: prepared.input})
+	}{PublicationID: publication.ID, Input: input})
+	if err != nil {
+		return PublicationResponse{}, false, err
+	}
+	if replay, found, replayErr := idempotency.Replay[PublicationResponse](ctx, commands.handler.db, request); found || replayErr != nil {
+		return replay.Value, found && replayErr == nil, replayErr
+	}
+	prepared, err := commands.prepareUpdate(ctx, userID, publicationID, input)
 	if err != nil {
 		return PublicationResponse{}, false, err
 	}
@@ -475,6 +523,15 @@ func (commands publicationApplication) updateTx(
 	if err != nil {
 		return PublicationResponse{}, err
 	}
+	planned, err := reconnectwait.OfPublication(ctx, tx, publication.ID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	// The composer sends the time, to the minute, along with every change. An
+	// unchanged one that has passed keeps the post waiting, or in line.
+	if at := prepared.input.ScheduledAt; len(planned) > 0 && at != nil && !publication.ScheduledAt.After(prepared.now) && at.Truncate(time.Minute).Equal(publication.ScheduledAt.Truncate(time.Minute)) {
+		prepared.input.ScheduledAt = nil
+	}
 	hadSchedule := !publication.ScheduledAt.IsZero()
 	clearQueuedSchedule, rescheduleQueuedJob, err := applyPublicationScheduleUpdate(
 		publication,
@@ -548,6 +605,13 @@ func (commands publicationApplication) updateTx(
 	}
 	if invalidated {
 		rescheduleQueuedJob = false
+	}
+	if rescheduleQueuedJob {
+		kept, err := commands.handler.keepPlannedJobsTx(ctx, tx, publication, planned, prepared.now)
+		if err != nil {
+			return PublicationResponse{}, err
+		}
+		rescheduleQueuedJob = !kept
 	}
 
 	if rescheduleQueuedJob {
@@ -666,7 +730,7 @@ func (commands publicationApplication) Delete(
 			}
 			return commands.handler.publicationRevisionConflict(txCtx, tx, latest, expectedRevision)
 		}
-		return nil
+		return idempotency.ForgetResource(txCtx, tx, current.WorkspaceID, current.ID)
 	})
 }
 
@@ -987,6 +1051,12 @@ func (commands publicationApplication) RetryRendition(
 		return "", publicationservice.NewError(publicationservice.ErrorInvalidInput, errors.New("target_key is required when an account has multiple publication destinations"))
 	}
 	rendition := renditions[0]
+	if rendition.Status == models.RenditionStatusPublished && len(rendition.MissingExtras) > 0 {
+		return commands.addMissingExtras(ctx, rendition.ID)
+	}
+	if rendition.Status == models.RenditionStatusScheduled && !rendition.ReconnectAskAt.IsZero() {
+		return commands.sendLate(ctx, publication, rendition)
+	}
 	delivery, err := lifecycle.RetryableDelivery(ctx, commands.handler.db, rendition)
 	if err != nil {
 		return "", retryEligibilityError(err)
@@ -995,16 +1065,60 @@ func (commands publicationApplication) RetryRendition(
 	jobID := commands.newID()
 	batchID := commands.newID()
 	now := commands.now().UTC()
-	payload := mustJSON(map[string]string{
-		"publication_id":             publication.ID,
-		"rendition_id":               rendition.ID,
-		"authorization_batch_id":     batchID,
-		"authorization_scheduled_at": now.Format(time.RFC3339Nano),
-	})
 	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return commands.retryRenditionTx(txCtx, tx, publication, &rendition, delivery, jobID, batchID, payload, now)
+		return commands.retryRenditionTx(txCtx, tx, publication, &rendition, delivery, jobID, batchID, now)
 	})
 	return jobID, err
+}
+
+// addMissingExtras adds a cover, captions or a playlist entry its platform did
+// not take to a published destination. It never sends the post.
+func (commands publicationApplication) addMissingExtras(ctx context.Context, renditionID string) (jobID string, err error) {
+	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		jobID, err = publisher.QueueMissingExtras(ctx, tx, renditionID, commands.now())
+		return askedExtrasError(err)
+	})
+	if err == nil && jobID == "" {
+		// It was added in the meantime.
+		return "", retryEligibilityError(lifecycle.ErrRetryNotFailed)
+	}
+	return jobID, err
+}
+
+// askedExtrasError says that a person asked too often, which passes by itself.
+func askedExtrasError(err error) error {
+	if errors.Is(err, publisher.ErrExtrasAskedTooOften) {
+		return publicationservice.NewError(publicationservice.ErrorRateLimited, err)
+	}
+	return err
+}
+
+// addAllMissingExtrasTx does the same for every published destination of a
+// post. It is an error that people asked too often only when nothing is added.
+func (commands publicationApplication) addAllMissingExtrasTx(ctx context.Context, tx bun.Tx, publicationID string, now time.Time) (string, error) {
+	var renditionIDs []string
+	if err := tx.NewSelect().Model((*models.Rendition)(nil)).Column("id").
+		Where("publication_id = ? AND status = ? AND missing_extras IS NOT NULL", publicationID, models.RenditionStatusPublished).
+		Order("position ASC", "id ASC").Scan(ctx, &renditionIDs); err != nil {
+		return "", err
+	}
+	first := ""
+	var tooOften error
+	for _, renditionID := range renditionIDs {
+		jobID, err := publisher.QueueMissingExtras(ctx, tx, renditionID, now)
+		if errors.Is(err, publisher.ErrExtrasAskedTooOften) {
+			tooOften = err
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		first = publicationFirstNonEmpty(first, jobID)
+	}
+	if first != "" {
+		return first, nil
+	}
+	return "", askedExtrasError(tooOften)
 }
 
 // retryEligibilityError presents the lifecycle retry rule's refusals as
@@ -1025,8 +1139,7 @@ func (commands publicationApplication) retryRenditionTx(
 	rendition *models.Rendition,
 	delivery models.ProviderDelivery,
 	jobID,
-	batchID,
-	payload string,
+	batchID string,
 	now time.Time,
 ) error {
 	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publication.ID); err != nil {
@@ -1066,14 +1179,31 @@ func (commands publicationApplication) retryRenditionTx(
 	if err := commands.markRetryRenditionScheduledTx(ctx, tx, publication.ID, now); err != nil {
 		return err
 	}
-	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
+	return commands.queueRetryTx(ctx, tx, publication, rendition.ID, jobID, batchID, now, now)
+}
+
+// queueRetryTx plans one destination a person sends again.
+func (commands publicationApplication) queueRetryTx(
+	ctx context.Context,
+	tx bun.Tx,
+	publication *models.Publication,
+	renditionID, jobID, batchID string,
+	now, runAt time.Time,
+) error {
+	payload := mustJSON(map[string]string{
+		"publication_id":             publication.ID,
+		"rendition_id":               renditionID,
+		"authorization_batch_id":     batchID,
+		"authorization_scheduled_at": runAt.Format(time.RFC3339Nano),
+	})
+	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: runAt, ID: jobID}); err != nil {
 		return err
 	}
-	_, _, err = publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
+	_, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
 		BatchID: batchID, PublicationID: publication.ID,
 		Actor: publicationAuthorizationActor(ctx, publication.CreatedByID), Action: publicationauth.ActionPublish,
 		PolicyMode: publicationauth.PolicyRetry, ConfirmedAt: now,
-		Targets: []publicationauth.JobTarget{{JobID: jobID, RenditionID: rendition.ID, RunAt: now}},
+		Targets: []publicationauth.JobTarget{{JobID: jobID, RenditionID: renditionID, RunAt: runAt}},
 	})
 	return err
 }
@@ -1106,13 +1236,13 @@ func (commands publicationApplication) RetryFailedRenditions(
 	if err := requireWorkspaceLevel(ctx, commands.handler.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return "", err
 	}
-	jobID := commands.newID()
 	batchID := commands.newID()
 	now := commands.now().UTC()
 	err = commands.handler.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return commands.retryFailedRenditionsTx(txCtx, tx, publication, jobID, batchID, now)
+		jobIDResult, err = commands.retryFailedRenditionsTx(txCtx, tx, publication, commands.newID(), batchID, now)
+		return err
 	})
-	return jobID, err
+	return jobIDResult, err
 }
 
 func (commands publicationApplication) RetryFailedRenditionsIdempotent(
@@ -1145,8 +1275,7 @@ func (commands publicationApplication) RetryFailedRenditionsIdempotent(
 		commands.handler.db,
 		request,
 		func(txCtx context.Context, tx bun.Tx) (string, error) {
-			err := commands.retryFailedRenditionsTx(txCtx, tx, publication, jobID, batchID, now)
-			return jobID, err
+			return commands.retryFailedRenditionsTx(txCtx, tx, publication, jobID, batchID, now)
 		},
 		func(value string) (string, string) { return publication.ID, value },
 	)
@@ -1164,37 +1293,45 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 	jobID,
 	batchID string,
 	now time.Time,
-) error {
+) (string, error) {
 	payload := mustJSON(map[string]string{
 		"publication_id":             publication.ID,
 		"authorization_batch_id":     batchID,
 		"authorization_scheduled_at": now.Format(time.RFC3339Nano),
 	})
 	if err := lockOrganizationForPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
 	if err := lockPublicationMutationTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
 	if err := commands.handler.lockActivePrimaryPublicationJobsTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
 	}
 	if err := commands.handler.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
-		return err
+		return "", err
+	}
+	// A post that is out can still miss its cover, captions or playlist.
+	extrasJobID, extrasErr := commands.addAllMissingExtrasTx(ctx, tx, publication.ID, now)
+	if extrasErr != nil && !errors.Is(extrasErr, publisher.ErrExtrasAskedTooOften) {
+		return "", extrasErr
 	}
 	retryRenditions, err := lifecycle.RetryableFailedRenditions(ctx, tx, publication.ID)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if len(retryRenditions) == 0 && (extrasJobID != "" || extrasErr != nil) {
+		return extrasJobID, extrasErr
 	}
 	retryRenditionIDs := make([]string, 0, len(retryRenditions))
 	for index := range retryRenditions {
 		retryRenditionIDs = append(retryRenditionIDs, retryRenditions[index].ID)
 	}
 	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
-		return err
+		return "", err
 	}
 	if err := commands.handler.replacePendingRetryJobsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
-		return err
+		return "", err
 	}
 	result, err := tx.NewUpdate().
 		Model((*models.Rendition)(nil)).
@@ -1205,11 +1342,11 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		Where("status = ?", models.RenditionStatusFailed).
 		Exec(ctx)
 	if err != nil {
-		return err
+		return "", err
 	}
 	affected, _ := result.RowsAffected()
 	if affected == 0 {
-		return publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("no retryable failed destinations remain"))
+		return "", publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("no retryable failed destinations remain"))
 	}
 	if _, err := tx.NewUpdate().
 		Model((*models.Publication)(nil)).
@@ -1218,10 +1355,10 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		Set("updated_at = ?", now).
 		Where("id = ?", publication.ID).
 		Exec(ctx); err != nil {
-		return err
+		return "", err
 	}
 	if _, _, err := jobregistry.Enqueue(ctx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payload, RunAt: now, ID: jobID}); err != nil {
-		return err
+		return "", err
 	}
 	targets := make([]publicationauth.JobTarget, 0, len(retryRenditions))
 	for _, retryRendition := range retryRenditions {
@@ -1235,7 +1372,7 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		Action: publicationauth.ActionPublish, PolicyMode: publicationauth.PolicyRetry, ConfirmedAt: now,
 		Targets: targets,
 	}); err != nil {
-		return err
+		return "", err
 	}
 	_, err = lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{
 		WorkspaceID: publication.WorkspaceID, PublicationID: publication.ID,
@@ -1244,7 +1381,7 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		IdempotencyKey: "retry-failed:" + jobID,
 		CreatedAt:      now,
 	})
-	return err
+	return jobID, err
 }
 
 // replacePendingRetryJobsTx removes only pending primary jobs that write

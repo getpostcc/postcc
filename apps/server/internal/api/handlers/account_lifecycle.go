@@ -13,6 +13,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/services/allowancecarry"
@@ -20,6 +21,8 @@ import (
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationdeletion"
+	"github.com/openpost/backend/internal/services/passwordmail"
+	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
 )
@@ -29,6 +32,11 @@ var activeBillingStatuses = []string{"active", "trialing", "past_due"}
 const (
 	reauthActionAccountExport = "account.export"
 	reauthActionAccountDelete = "account.delete"
+
+	// Every export is followed by an email, and those share the mail quota of
+	// sign-in codes.
+	accountExportLimit  = 5
+	accountExportWindow = time.Hour
 )
 
 type AccountLifecycleHandler struct {
@@ -38,6 +46,11 @@ type AccountLifecycleHandler struct {
 	storage   mediastore.BlobStorage
 	identity  *identity.Service
 	decryptor workspacedeletion.AcceptURLDecryptor
+	limiter   *ratelimit.Limiter
+
+	sender       passwordmail.IdentitySender
+	publicURL    string
+	supportEmail string
 }
 
 func (h *AccountLifecycleHandler) SetIdentityService(service *identity.Service) {
@@ -47,6 +60,8 @@ func (h *AccountLifecycleHandler) SetIdentityService(service *identity.Service) 
 func (h *AccountLifecycleHandler) SetInvitationDecryptor(decryptor workspacedeletion.AcceptURLDecryptor) {
 	h.decryptor = decryptor
 }
+
+func (h *AccountLifecycleHandler) SetRateLimiter(limiter *ratelimit.Limiter) { h.limiter = limiter }
 
 func NewAccountLifecycleHandler(db *bun.DB, authService *auth.Service, authenticator middleware.Authenticator, storage mediastore.BlobStorage) *AccountLifecycleHandler {
 	return &AccountLifecycleHandler{db: db, auth: authService, authn: authenticator, storage: storage}
@@ -253,7 +268,7 @@ func (h *AccountLifecycleHandler) RegisterRoutes(api huma.API) {
 		Summary:     "Export the current user's account data",
 		Tags:        []string{tagAuth},
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), authMiddleware},
-		Errors:      []int{401},
+		Errors:      []int{401, 429},
 	}, h.exportAccount)
 
 	huma.Register(api, huma.Operation{
@@ -282,10 +297,14 @@ func (h *AccountLifecycleHandler) exportAccount(ctx context.Context, input *Acco
 	if err != nil {
 		return nil, err
 	}
+	if h.limiter != nil && !h.limiter.Allow("account-export:user:"+user.ID, accountExportLimit, accountExportWindow) {
+		return nil, authRateLimited("data export", accountExportWindow)
+	}
 	exported, err := h.buildExport(ctx, user)
 	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to export account data")
 	}
+	h.noticeExported(ctx, user, exported.GeneratedAt)
 	out := &AccountExportOutput{Body: exported}
 	out.ContentDisposition = fmt.Sprintf("attachment; filename=%q", strings.ToLower(productbrand.Name)+"-account-export-"+time.Now().UTC().Format("2006-01-02")+".json")
 	return out, nil
@@ -324,6 +343,7 @@ func (h *AccountLifecycleHandler) deleteAccount(ctx context.Context, input *Dele
 	} else if len(cleanupJobIDs) > 0 {
 		_, _ = h.db.NewDelete().Model((*models.Job)(nil)).Where("id IN (?)", bun.List(cleanupJobIDs)).Exec(ctx)
 	}
+	h.noticeDeleted(ctx, user, time.Now())
 
 	out := &DeleteAccountOutput{}
 	out.SetCookie = expiredSessionCookie(middleware.IsSecureRequest(ctx)).String()
@@ -972,6 +992,9 @@ func transferRetainedOrganization(ctx context.Context, tx bun.Tx, userID, organi
 // sent invitations go with the user row; accepted invitations keep their row
 // without the user.
 func deleteUserScopedData(ctx context.Context, tx bun.Tx, userID string) error {
+	if err := idempotency.ForgetUser(ctx, tx, userID); err != nil {
+		return err
+	}
 	if err := workspacedeletion.DeleteJobsReferencing(ctx, tx, []string{userID}); err != nil {
 		return err
 	}

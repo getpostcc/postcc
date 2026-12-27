@@ -2,6 +2,7 @@ package accountpreflight
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/uptrace/bun"
 )
 
@@ -85,7 +87,7 @@ func (s *Service) HandleJob(ctx context.Context, jobType string) error {
 			checkErr = errors.Join(checkErr, err)
 		}
 	}
-	return checkErr
+	return errors.Join(checkErr, s.followReconnectWaits(ctx, now))
 }
 
 // groupByAccount collects every upcoming destination of an account, keeping
@@ -274,6 +276,14 @@ func (s *Service) warnScheduledCreatorsWithDB(ctx context.Context, tx bun.Tx, gr
 func (s *Service) recordConfirmedFailure(ctx context.Context, group []upcomingCandidate, now time.Time, failure string, warnCreators bool) error {
 	candidate := group[0]
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The notifications take the Organization's lock, so it comes before the
+		// account's, as everywhere else.
+		if err := organizationguard.LockWorkspace(ctx, tx, candidate.WorkspaceID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
 		result, err := tx.NewUpdate().Model((*models.SocialAccount)(nil)).
 			Set("credential_failure_generation = credential_failure_generation + 1").
 			Where("id = ?", candidate.SocialAccountID).

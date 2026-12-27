@@ -39,6 +39,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/app-connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish connecting an account from the phone app
+         * @description Call this once with the connection_id the app was opened with and status=authorized. Only the person who started the connection can finish it.
+         */
+        post: operations["complete-app-account-connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/accounts/bluesky/login": {
         parameters: {
             query?: never;
@@ -1596,6 +1616,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/oidc/apple/native": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with Apple from the iPhone app
+         * @description Signs the person in, links Apple to the signed-in account, or confirms who the person is. A refusal carries one of the codes the browser sign-in returns to the app. After email_in_use and signup_required the same answer from Apple can be sent again, within the five minutes its code is valid.
+         */
+        post: operations["sign-in-with-apple"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/oidc/discover": {
         parameters: {
             query?: never;
@@ -1622,7 +1662,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Exchange a one-time native OIDC handoff code */
+        /**
+         * Exchange a one-time native OIDC handoff code
+         * @description Signs the person in, or finishes a link or a confirmation. Those two need the credential of the session that asked for them, and answer 409 with identity_in_use or identity_mismatch when the person picked an account that does not fit.
+         */
         post: operations["exchange-native-oidc-handoff"];
         delete?: never;
         options?: never;
@@ -2103,6 +2146,26 @@ export interface paths {
         get: operations["get-auth-session-state"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/session/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange a phone app credential for a new one
+         * @description Moves the end of the session to 90 days from now and keeps its ID. The credential sent stops working at once. If the answer is lost, sending the same credential and nonce again returns the same new credential. The same credential with another nonce ends the session, because a copy of it is in use.
+         */
+        post: operations["renew-app-session"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4423,6 +4486,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/notifications/devices/{device_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Send notifications to the phone this app session runs on
+         * @description Registers or updates the phone. It belongs to the session that registered it: signing out, or ending the session in any other way, removes it. Only a session of the phone app can register a phone.
+         */
+        put: operations["save-push-device"];
+        post?: never;
+        /**
+         * Stop sending notifications to one of the current user's phones
+         * @description Repeating the request for a removed phone is safe.
+         */
+        delete: operations["remove-push-device"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/notifications/mutes": {
         parameters: {
             query?: never;
@@ -4433,7 +4520,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Pause optional notification email temporarily
+         * Pause optional notification email and pushes temporarily
          * @description Creates or replaces the current account-wide or Workspace-specific Mute. In-app notifications remain immediate and Transactional email always bypasses Mutes.
          */
         post: operations["create-notification-mute"];
@@ -5778,7 +5865,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry one failed publication destination */
+        /**
+         * Retry one failed publication destination
+         * @description Sends a failed destination again. For a published destination with missing_extras it adds what the platform did not take, such as the cover or the captions, and never sends the post again. For a destination with late_answer_until it answers that the late post should still go out.
+         */
         post: operations["retry-publication-rendition"];
         delete?: never;
         options?: never;
@@ -5797,7 +5887,7 @@ export interface paths {
         put?: never;
         /**
          * Retry every retryable failed publication destination
-         * @description Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.
+         * @description Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged. Published destinations with missing_extras get what the platform did not take; their post is never sent again.
          */
         post: operations["retry-failed-publication-renditions"];
         delete?: never;
@@ -8759,6 +8849,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/AppBootstrapOutputBody.json
              */
             readonly $schema?: string;
+            /** @description Versions of the phone app. Requests from an older one that change something answer 426 with the code app_outdated */
+            app_versions?: components["schemas"]["AppBootstrapVersions"];
             /** @description Whether the request has a credential authorized for application bootstrap */
             authenticated: boolean;
             selected_workspace_id: string | null;
@@ -8815,6 +8907,10 @@ export interface components {
             /** @description Unique public username */
             username: string;
         } | null;
+        AppBootstrapVersions: {
+            android: components["schemas"]["AppVersionNumbers"];
+            ios: components["schemas"]["AppVersionNumbers"];
+        };
         AppBootstrapWorkspaceSettings: {
             /** @description Whether members with the approver role are limited to posts sent to them for review plus scheduled and published posts */
             approver_review_only: boolean;
@@ -8897,6 +8993,18 @@ export interface components {
             expected_revision: number;
             profile: components["schemas"]["AppBrandingProfileInput"];
         };
+        AppVersionNumbers: {
+            /**
+             * @description Newest version in the store. Empty when not set
+             * @example 1.4.0
+             */
+            latest: string;
+            /**
+             * @description Oldest version that can still publish and make changes. Empty when none is set
+             * @example 1.2.0
+             */
+            minimum: string;
+        };
         AppendProviderApprovalReviewInputBody: {
             /**
              * Format: uri
@@ -8961,6 +9069,33 @@ export interface components {
             starts_at: string;
             /** @enum {string} */
             state: "enabled" | "degraded" | "disabled";
+        };
+        AppleNativeSignInInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/AppleNativeSignInInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description With reauth: what the person confirms */
+            action?: string;
+            /** @description Authorization code from the same answer. It works once */
+            authorization_code: string;
+            /** @description Identity token from Apple */
+            identity_token: string;
+            /** @description The person's name. Apple tells the app only the first time */
+            name?: string;
+            /** @description The random value the app kept. The app gave Apple its SHA-256 as lowercase hexadecimal */
+            nonce: string;
+            /**
+             * @default login
+             * @enum {string}
+             */
+            purpose: "login" | "link" | "reauth";
+            /** @description With link: a confirmation for identity.link */
+            reauth_grant?: string;
+            /** @description With login: the person agreed to create an account */
+            signup?: boolean;
         };
         ApplyVideoProjectMutationInputBody: {
             /**
@@ -9068,6 +9203,8 @@ export interface components {
             readonly $schema?: string;
             email_verification_required: boolean;
             legal_acceptance_required: boolean;
+            /** @description Whether this instance finds and follows people and answers comments without a person looking at the answer first */
+            outreach_enabled: boolean;
             password_reset_enabled: boolean;
             /** @description Whether this is a preview instance whose data may be removed */
             preview: boolean;
@@ -9792,6 +9929,8 @@ export interface components {
             /** @enum {string} */
             email_frequency: "off" | "immediate" | "daily";
             in_app: boolean;
+            /** @description Send a push to the phones signed in to the app. Omit to keep the current choice. */
+            push?: boolean;
         };
         CheckContentFreshnessInputBody: {
             /**
@@ -10021,6 +10160,34 @@ export interface components {
             selection_id?: string;
             /** @description Selected account, Page, or organization IDs. LinkedIn supports connecting several identities from one grant. */
             selection_ids?: string[] | null;
+        };
+        CompleteAppConnectionInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CompleteAppConnectionInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description connection_id from the address the app was opened with */
+            connection_id: string;
+        };
+        CompleteAppConnectionOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CompleteAppConnectionOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Accounts that are connected now */
+            account_ids?: string[] | null;
+            /** @description With selection_required: the pending selection to choose an account from */
+            connection_id?: string;
+            platform: string;
+            /** @description With failed: why, as a stable code */
+            reason?: string;
+            /** @enum {string} */
+            status: "connected" | "selection_required" | "failed";
+            workspace_id: string;
         };
         CompleteImageEditorReturnTokenInputBody: {
             /**
@@ -14688,6 +14855,17 @@ export interface components {
             /** Format: int64 */
             value: number;
         };
+        MissingExtraResponse: {
+            /** @description It is being added right now, or will be tried again without a person */
+            adding: boolean;
+            /** @enum {string} */
+            extra: "thumbnail" | "caption" | "playlist";
+            /**
+             * @description Why it is missing
+             * @enum {string}
+             */
+            reason: "busy" | "verify_phone" | "reconnect" | "permission" | "daily_quota" | "not_found" | "refused";
+        };
         MultipartMediaUploadPlan: {
             /** @description API path that cancels the upload and releases its storage */
             abort_url: string;
@@ -14793,6 +14971,8 @@ export interface components {
              */
             readonly $schema?: string;
             action?: string;
+            /** @description Required with native: base64url SHA-256 of a random value the app keeps and sends when it exchanges the code */
+            code_challenge?: string;
             native?: boolean;
             reauth_grant?: string;
             return_path?: string;
@@ -14884,7 +15064,10 @@ export interface components {
              * @example https://example.com/api/v1/schemas/OIDCNativeHandoffInputBody.json
              */
             readonly $schema?: string;
+            /** @description One-time code from the address the app was opened with */
             code: string;
+            /** @description The random value whose challenge started the sign-in */
+            code_verifier: string;
         };
         OIDCNativeHandoffOutputBody: {
             /**
@@ -15631,6 +15814,8 @@ export interface components {
             preferences: {
                 [key: string]: components["schemas"]["ChannelPreference"];
             };
+            /** @description Whether this server sends pushes to the phone app */
+            push_available: boolean;
             topic_definitions: components["schemas"]["TopicDefinition"][] | null;
         };
         PreferenceUpdate: {
@@ -17226,11 +17411,17 @@ export interface components {
             external_url?: string;
             format_locked: boolean;
             id: string;
+            /** @description Set when the account works again but the planned time is more than 24 hours ago, so PostCC does not send the post by itself. Retry this destination to send it now, give the post a new time, or cancel it. Without an answer it counts as failed at this time. */
+            late_answer_until?: string;
             media: components["schemas"]["MediaSummary"][] | null;
+            /** @description What the platform did not take although the post is published there. Retrying the destination adds it and never sends the post again. */
+            missing_extras?: components["schemas"]["MissingExtraResponse"][] | null;
             output_profile: string;
             platform: string;
             profile: string;
             publication_id: string;
+            /** @description Set while a planned post waits for this account to be reconnected. Once the account works again it goes out by itself, unless it is more than 24 hours late by then. It counts as failed at this time. */
+            reconnect_wait_until?: string;
             schedule_override?: string;
             segments: components["schemas"]["RenditionSegmentResponse"][] | null;
             settings: {
@@ -17321,6 +17512,32 @@ export interface components {
             mentions?: components["schemas"]["Mentions"];
             /** @description Canonical source segment ID, or matching client reference in the same request */
             publication_segment_id: string;
+        };
+        RenewAppSessionInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RenewAppSessionInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Random value of at least 32 bytes, base64url encoded. Choose a new one for each renewal, store it next to the credential before sending, and send the same one when retrying */
+            nonce: string;
+        };
+        RenewAppSessionOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RenewAppSessionOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the session ends unless the app renews it again
+             */
+            expires_at: string;
+            /** @description New credential; the one sent with this request stops working */
+            token: string;
+            user: components["schemas"]["UserProfile"];
         };
         ReplaceMediaTagItemsInputBody: {
             /**
@@ -18110,6 +18327,36 @@ export interface components {
             edits: components["schemas"]["OptionEdit"][] | null;
             /** Format: int64 */
             expected_revision: number;
+        };
+        SavePushDeviceInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SavePushDeviceInputBody.json
+             */
+            readonly $schema?: string;
+            app_version?: string;
+            /** @description Language the app is shown in, as a language tag. Pushes are written in it */
+            language?: string;
+            /** @enum {string} */
+            platform: "ios" | "android";
+            /**
+             * @description IANA time zone of the phone
+             * @example Europe/Lisbon
+             */
+            timezone?: string;
+            /** @description Firebase installation ID, or a registration token from an app that still uses those */
+            token: string;
+        };
+        SavePushDeviceOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/SavePushDeviceOutputBody.json
+             */
+            readonly $schema?: string;
+            /** @description False when this server sends no pushes. Nothing is stored then */
+            push_available: boolean;
         };
         SaveRepostSettingsInputBody: {
             /**
@@ -20708,6 +20955,13 @@ export interface components {
             username: string;
         };
         UserSessionSummary: {
+            /** @description Phone app version last seen on this session */
+            app_version?: string;
+            /**
+             * @description Client that signed in: a browser or the phone app
+             * @enum {string}
+             */
+            client: "web" | "ios" | "android";
             /**
              * Format: date-time
              * @description Session creation time
@@ -22012,6 +22266,66 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "complete-app-account-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteAppConnectionInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteAppConnectionOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -24353,6 +24667,8 @@ export interface operations {
                 instance_url?: string;
                 /** @description Typed execution intent; certification_test requires an unscoped instance administrator */
                 intent?: "production" | "certification_test";
+                /** @description Set to app to return to the phone app instead of the web app. The app then finishes with complete-app-account-connection. */
+                client?: "app";
             };
             header?: never;
             path: {
@@ -26917,6 +27233,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -28026,6 +28351,111 @@ export interface operations {
             };
         };
     };
+    "sign-in-with-apple": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppleNativeSignInInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCNativeHandoffOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "discover-oidc-provider": {
         parameters: {
             query?: {
@@ -28106,8 +28536,35 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -29796,6 +30253,79 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "renew-app-session": {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The phone app's current credential as a bearer token */
+                Authorization?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenewAppSessionInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenewAppSessionOutputBody"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38857,6 +39387,117 @@ export interface operations {
             };
         };
     };
+    "save-push-device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The app's own random ID for this phone */
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SavePushDeviceInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavePushDeviceOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "remove-push-device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The ID the phone was registered with */
+                device_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "create-notification-mute": {
         parameters: {
             query?: never;
@@ -43924,6 +44565,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Gone */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -44859,6 +45509,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Internal Server Error */
             500: {
                 headers: {
@@ -44932,6 +45591,15 @@ export interface operations {
             };
             /** @description Unprocessable Entity */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

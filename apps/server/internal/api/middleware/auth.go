@@ -14,6 +14,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/labstack/echo/v4"
+	"github.com/openpost/backend/internal/appclient"
 	"github.com/openpost/backend/internal/automationcatalog"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
@@ -41,6 +42,8 @@ const (
 	SecureKey          contextKey = "secure_request"
 	InstallationIDKey  contextKey = "external_app_installation_id"
 	DelegatedScopesKey contextKey = "external_app_delegated_scopes"
+	sessionAppKey      contextKey = "session_app"
+	requestAppKey      contextKey = "request_app"
 	errorKey           contextKey = "error"
 
 	// bearerPrefix is the canonical HTTP Authorization scheme this
@@ -50,11 +53,11 @@ const (
 	bearerPrefix      = "Bearer"
 	sessionCookieName = "openpost_session"
 
-	// invalidTokenChallenge marks a 401 as a rejected session or token. Action
+	// InvalidTokenChallenge marks a 401 as a rejected session or token. Action
 	// checks such as recent reauthentication also answer 401, so browser clients
 	// clear local session state only for responses that carry this challenge.
 	// RFC 9110 requires a challenge on every 401 response.
-	invalidTokenChallenge = `Bearer error="invalid_token"`
+	InvalidTokenChallenge = `Bearer error="invalid_token"`
 )
 
 var errAuthenticationUnavailable = errors.New("authentication unavailable")
@@ -72,6 +75,8 @@ type Principal struct {
 	TokenID         string
 	InstallationID  string
 	DelegatedScopes string
+	// App is the phone app that owns the session, or zero for other clients.
+	App appclient.Client
 }
 
 type Authenticator interface {
@@ -232,7 +237,7 @@ func operationSet(operationIDs ...string) map[string]struct{} {
 }
 
 type SessionValidator interface {
-	ValidateSession(ctx context.Context, userID, sessionID string) (*models.UserSession, error)
+	ValidateCredential(ctx context.Context, userID, sessionID string, version int) (*models.UserSession, error)
 }
 
 type JWTAuthenticator struct {
@@ -253,15 +258,20 @@ func (a *JWTAuthenticator) AuthenticateBearer(ctx context.Context, token string)
 	if err != nil {
 		return nil, err
 	}
+	principal := &Principal{UserID: claims.UserID, Email: claims.Email, SessionID: claims.SessionID}
 	if claims.SessionID != "" && a.sessions != nil {
-		if _, err := a.sessions.ValidateSession(ctx, claims.UserID, claims.SessionID); err != nil {
+		session, err := a.sessions.ValidateCredential(ctx, claims.UserID, claims.SessionID, claims.CredentialVersion)
+		if err != nil {
 			if isInvalidSessionError(err) {
 				return nil, err
 			}
 			return nil, authenticationUnavailableError(err)
 		}
+		if appclient.IsApp(session.Client) {
+			principal.App = appclient.Client{Platform: session.Client, Version: session.AppVersion}
+		}
 	}
-	return &Principal{UserID: claims.UserID, Email: claims.Email, SessionID: claims.SessionID}, nil
+	return principal, nil
 }
 
 type CompositeService struct {
@@ -314,12 +324,12 @@ func (s *CompositeService) AuthenticateBearer(ctx context.Context, token string)
 // writeUnauthorized reports a rejected credential with the challenge that marks
 // session invalidity, so clients do not treat an action-level 401 as a sign-out.
 func writeUnauthorized(api huma.API, ctx huma.Context, message string) {
-	ctx.SetHeader("WWW-Authenticate", invalidTokenChallenge)
+	ctx.SetHeader("WWW-Authenticate", InvalidTokenChallenge)
 	_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, message)
 }
 
 func echoUnauthorized(c echo.Context, message string) error {
-	c.Response().Header().Set("WWW-Authenticate", invalidTokenChallenge)
+	c.Response().Header().Set("WWW-Authenticate", InvalidTokenChallenge)
 	return c.JSON(http.StatusUnauthorized, map[string]string{string(errorKey): message})
 }
 
@@ -421,7 +431,28 @@ func withHumaPrincipal(ctx huma.Context, principal *Principal) huma.Context {
 			ctx = huma.WithValue(ctx, value.key, value.value)
 		}
 	}
+	if principal.App.Platform != "" {
+		ctx = huma.WithValue(ctx, sessionAppKey, principal.App)
+	}
 	return ctx
+}
+
+// GetSessionApp returns the phone app that owns the request's session, or nil.
+func GetSessionApp(ctx context.Context) *appclient.Client {
+	return appFromContext(ctx, sessionAppKey)
+}
+
+// GetRequestApp returns the phone app that says it sent the request, or nil. A
+// browser cannot claim to be one.
+func GetRequestApp(ctx context.Context) *appclient.Client {
+	return appFromContext(ctx, requestAppKey)
+}
+
+func appFromContext(ctx context.Context, key contextKey) *appclient.Client {
+	if app, ok := ctx.Value(key).(appclient.Client); ok {
+		return &app
+	}
+	return nil
 }
 
 func contextOperationID(ctx huma.Context) string {
@@ -515,6 +546,9 @@ func RequestMetadataMiddleware() func(ctx huma.Context, next func(huma.Context))
 			browserOrigin = "browser"
 		}
 		ctx = huma.WithValue(ctx, OriginKey, browserOrigin)
+		if app, ok := appclient.Parse(ctx.Header(appclient.Header)); ok && browserOrigin == "" {
+			ctx = huma.WithValue(ctx, requestAppKey, app)
+		}
 		ctx = huma.WithValue(ctx, ClientIPKey, requestClientIP(ctx))
 		ctx = huma.WithValue(ctx, UserAgentKey, strings.TrimSpace(ctx.Header("User-Agent")))
 		ctx = huma.WithValue(ctx, LanguageKey, userlanguage.FromRequest(ctx.Header("Cookie"), ctx.Header("Accept-Language")))
@@ -644,7 +678,8 @@ func authenticationUnavailableError(err error) error {
 func isInvalidSessionError(err error) bool {
 	return errors.Is(err, sessions.ErrInvalidSession) ||
 		errors.Is(err, sessions.ErrExpiredSession) ||
-		errors.Is(err, sessions.ErrRevokedSession)
+		errors.Is(err, sessions.ErrRevokedSession) ||
+		errors.Is(err, sessions.ErrReplacedCredential)
 }
 
 func isInvalidAPITokenError(err error) bool {

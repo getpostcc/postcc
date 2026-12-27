@@ -103,6 +103,14 @@ func newStatusProblem(status int, msg string, errs ...error) huma.StatusError {
 			problem.Add(err)
 		}
 	}
+	// Validation quotes what it received, and for a missing field that is the
+	// whole body: passwords, one-time codes, random values. The location says
+	// enough, and answers are logged and reported more freely than requests.
+	for index, detail := range problem.Errors {
+		if detail != nil && detail.Value != nil {
+			problem.Errors[index] = &huma.ErrorDetail{Message: detail.Message, Location: detail.Location}
+		}
+	}
 	return problem
 }
 

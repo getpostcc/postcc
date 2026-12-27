@@ -56,7 +56,8 @@ type OIDCProvidersOutput struct {
 type OIDCStartInput struct {
 	ProviderID          string `path:"provider_id"`
 	ReturnPath          string `query:"return_path"`
-	Native              bool   `query:"native"`
+	Native              bool   `query:"native" doc:"Return to the phone app instead of the web app"`
+	CodeChallenge       string `query:"code_challenge" doc:"Required with native: base64url SHA-256 of a random value the app keeps and sends when it exchanges the code"`
 	Signup              bool   `query:"signup" doc:"Whether this login was started from the explicit hosted signup flow"`
 	PlanID              string `query:"plan_id" doc:"Canonical hosted plan selected for signup"`
 	BillingPeriod       string `query:"billing_period" doc:"Canonical hosted billing period selected for signup"`
@@ -93,6 +94,8 @@ type OIDCAuthenticatedStartInput struct {
 		ReauthGrant string `json:"reauth_grant,omitempty"`
 		Action      string `json:"action,omitempty"`
 		Native      bool   `json:"native,omitempty"`
+		// PostCC: see OIDCStartInput.
+		CodeChallenge string `json:"code_challenge,omitempty" doc:"Required with native: base64url SHA-256 of a random value the app keeps and sends when it exchanges the code"`
 	}
 }
 
@@ -119,7 +122,8 @@ type ReauthGrantOutput struct {
 
 type OIDCNativeHandoffInput struct {
 	Body struct {
-		Code string `json:"code" minLength:"32"`
+		Code         string `json:"code" minLength:"32" maxLength:"256" doc:"One-time code from the address the app was opened with"`
+		CodeVerifier string `json:"code_verifier" minLength:"43" maxLength:"128" doc:"The random value whose challenge started the sign-in"`
 	}
 }
 
@@ -247,40 +251,18 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
 	}, h.callback)
 
+	h.registerAppleRoutes(api)
+
 	huma.Register(api, huma.Operation{
 		OperationID: "exchange-native-oidc-handoff",
 		Method:      http.MethodPost,
 		Path:        "/auth/oidc/handoff",
 		Summary:     "Exchange a one-time native OIDC handoff code",
+		Description: "Signs the person in, or finishes a link or a confirmation. Those two need the credential of the session that asked for them, and answer 409 with identity_in_use or identity_mismatch when the person picked an account that does not fit.",
 		Tags:        []string{tagAuth},
-		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware()},
-		Errors:      []int{400},
-	}, func(ctx context.Context, input *OIDCNativeHandoffInput) (*OIDCNativeHandoffOutput, error) {
-		handoff, err := h.identity.ConsumeNativeHandoff(ctx, input.Body.Code)
-		if err != nil {
-			return nil, huma.Error400BadRequest("OIDC handoff code is invalid or expired")
-		}
-		out := &OIDCNativeHandoffOutput{}
-		out.Body.Purpose = handoff.Purpose
-		out.Body.Action = handoff.Action
-		switch handoff.Purpose {
-		case "login":
-			user, err := h.auth.getUserByID(ctx, handoff.UserID)
-			if err != nil {
-				return nil, huma.Error400BadRequest("OIDC handoff account is unavailable")
-			}
-			out.Body.Token = handoff.Payload
-			out.Body.User = h.auth.profileForUser(ctx, user)
-		case "reauth":
-			out.Body.ReauthGrant = handoff.Payload
-		case "link":
-			// The one-time handoff confirms completion. The authenticated
-			// native client can refresh its identity list.
-		default:
-			return nil, huma.Error400BadRequest("OIDC handoff purpose is invalid")
-		}
-		return out, nil
-	})
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.OptionalAuthMiddleware(api, h.authenticator)},
+		Errors:      []int{400, 404, 409, 429, 500},
+	}, h.exchangeNativeHandoff)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "oidc-backchannel-logout",
@@ -305,10 +287,21 @@ func (h *OIDCHandler) registerPublicRoutes(api huma.API) {
 }
 
 func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.StreamResponse, error) {
+	resp, err := h.beginLogin(ctx, input)
+	if err != nil && input.Native {
+		return h.nativeErrorRedirect(err)
+	}
+	return resp, err
+}
+
+func (h *OIDCHandler) beginLogin(ctx context.Context, input *OIDCStartInput) (*huma.StreamResponse, error) {
 	intent := models.OIDCIntentLogin
 	returnPath := input.ReturnPath
 	if input.Signup {
 		if h.auth.waitlist != nil {
+			if input.Native {
+				return nil, identity.ErrRegistrationsClosed
+			}
 			return nil, huma.Error403Forbidden("Hosted registration is not open yet; join the waitlist")
 		}
 		if h.auth.purchaseChoiceRequired &&
@@ -331,7 +324,11 @@ func (h *OIDCHandler) start(ctx context.Context, input *OIDCStartInput) (*huma.S
 		ReturnPath:     returnPath,
 		BrowserBinding: oidcBindingCookieValue(input.Cookie),
 		Native:         input.Native,
+		AppChallenge:   input.CodeChallenge,
 	})
+	if err != nil && input.Native {
+		return nil, err
+	}
 	if err != nil {
 		return h.loginErrorRedirect(err)
 	}
@@ -441,6 +438,7 @@ func (h *OIDCHandler) registerIdentityLinkRoutes(api huma.API) {
 			ReturnPath:     input.Body.ReturnPath,
 			BrowserBinding: oidcBindingCookieValue(input.Cookie),
 			Native:         input.Body.Native,
+			AppChallenge:   input.Body.CodeChallenge,
 		})
 		if err != nil {
 			return nil, oidcHumaError(err)
@@ -475,6 +473,7 @@ func (h *OIDCHandler) registerReauthenticationRoutes(api huma.API) {
 			ReturnPath:     input.Body.ReturnPath,
 			BrowserBinding: oidcBindingCookieValue(input.Cookie),
 			Native:         input.Body.Native,
+			AppChallenge:   input.Body.CodeChallenge,
 		})
 		if err != nil {
 			return nil, oidcHumaError(err)
@@ -625,9 +624,12 @@ func (h *OIDCHandler) registerOIDCLogoutRoute(api huma.API) {
 }
 
 func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*huma.StreamResponse, error) {
+	if identity.IsNativeState(input.State) {
+		return h.nativeCallback(ctx, input)
+	}
 	if input.Error != "" {
 		message := "Identity provider sign-in was cancelled."
-		if input.Error != "access_denied" {
+		if !isOAuthCancellation(input.Error) {
 			message = "Identity provider sign-in failed."
 		}
 		return h.loginErrorRedirect(errors.New(message))
@@ -669,21 +671,6 @@ func (h *OIDCHandler) completeLinkCallback(
 		return nil, huma.Error500InternalServerError("failed to record linked OIDC assurance")
 	}
 	location := absoluteOpenPostURL(h.identity.PublicURL(), completion.Request.ReturnPath)
-	if !completion.Request.Native {
-		return oidcRedirectWithCookies(location, expiredBinding), nil
-	}
-	handoff, err := h.identity.CreateNativeLinkHandoff(
-		ctx,
-		completion.Request.UserID,
-		completion.Request.SessionID,
-	)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create native OIDC handoff")
-	}
-	location, err = h.nativeCallbackLocation(handoff)
-	if err != nil {
-		return nil, err
-	}
 	return oidcRedirectWithCookies(location, expiredBinding), nil
 }
 
@@ -698,24 +685,7 @@ func (h *OIDCHandler) completeReauthCallback(
 		return nil, huma.Error500InternalServerError("failed to renew OIDC session assurance")
 	}
 	location := absoluteOpenPostURL(h.identity.PublicURL(), completion.Request.ReturnPath)
-	if !completion.Request.Native {
-		location = withFragmentValue(location, "reauth_grant", completion.ReauthGrant)
-		return oidcRedirectWithCookies(location, expiredBinding), nil
-	}
-	handoff, err := h.identity.CreateNativeReauthHandoff(
-		ctx,
-		completion.Request.UserID,
-		completion.Request.SessionID,
-		completion.Request.ReauthAction,
-		completion.ReauthGrant,
-	)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create native OIDC handoff")
-	}
-	location, err = h.nativeCallbackLocation(handoff)
-	if err != nil {
-		return nil, err
-	}
+	location = withFragmentValue(location, "reauth_grant", completion.ReauthGrant)
 	return oidcRedirectWithCookies(location, expiredBinding), nil
 }
 
@@ -724,11 +694,7 @@ func (h *OIDCHandler) completeLoginCallback(
 	completion *identity.Completion,
 	expiredBinding *http.Cookie,
 ) (*huma.StreamResponse, error) {
-	if completion.NewUser {
-		returnPath, telemetryID := takeSignupTelemetryID(completion.Request.ReturnPath)
-		completion.Request.ReturnPath = returnPath
-		h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
-	}
+	h.captureCompletedSignup(ctx, completion)
 	issued, err := h.auth.issueAuthSession(ctx, completion.User)
 	if err != nil {
 		return nil, err
@@ -743,34 +709,19 @@ func (h *OIDCHandler) completeLoginCallback(
 		return nil, huma.Error500InternalServerError("failed to record OIDC session assurance")
 	}
 	location := absoluteOpenPostURL(h.identity.PublicURL(), completion.Request.ReturnPath)
-	if !completion.Request.Native {
-		if issued.response.Body.User != nil && issued.response.Body.User.LegalAcceptanceRequired {
-			location = legalAcceptanceURL(h.identity.PublicURL(), completion.Request.ReturnPath)
-		}
-		return oidcRedirectWithCookies(
-			location,
-			expiredBinding,
-			issued.cookie,
-		), nil
+	if issued.response.Body.User != nil && issued.response.Body.User.LegalAcceptanceRequired {
+		location = legalAcceptanceURL(h.identity.PublicURL(), completion.Request.ReturnPath)
 	}
-	handoff, err := h.identity.CreateNativeLoginHandoff(
-		ctx,
-		completion.User.ID,
-		issued.sessionID,
-		issued.token,
-	)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create native OIDC handoff")
+	return oidcRedirectWithCookies(location, expiredBinding, issued.cookie), nil
+}
+
+func (h *OIDCHandler) captureCompletedSignup(ctx context.Context, completion *identity.Completion) {
+	if !completion.NewUser {
+		return
 	}
-	location, err = h.nativeCallbackLocation(handoff)
-	if err != nil {
-		return nil, err
-	}
-	return oidcRedirectWithCookies(
-		location,
-		expiredBinding,
-		issued.cookie,
-	), nil
+	returnPath, telemetryID := takeSignupTelemetryID(completion.Request.ReturnPath)
+	completion.Request.ReturnPath = returnPath
+	h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
 }
 
 func (h *OIDCHandler) recordCompletionAssurance(
@@ -779,26 +730,7 @@ func (h *OIDCHandler) recordCompletionAssurance(
 	sessionID,
 	userID string,
 ) error {
-	return h.identity.RecordAssurance(ctx, identity.AssuranceInput{
-		SessionID:   sessionID,
-		ProviderID:  completion.Provider.ID,
-		UserID:      userID,
-		AuthTime:    completion.Identity.AuthTime,
-		ACR:         completion.Identity.ACR,
-		AMR:         completion.Identity.AMR,
-		UpstreamSID: completion.Identity.UpstreamSID,
-	})
-}
-
-func (h *OIDCHandler) nativeCallbackLocation(code string) (string, error) {
-	nativeURL, err := url.Parse(h.identity.NativeCallbackURL())
-	if err != nil || nativeURL.Scheme == "" {
-		return "", huma.Error500InternalServerError("native OIDC callback is not configured")
-	}
-	query := nativeURL.Query()
-	query.Set("code", code)
-	nativeURL.RawQuery = query.Encode()
-	return nativeURL.String(), nil
+	return h.identity.RecordAssurance(ctx, completion.Assurance(sessionID, userID))
 }
 
 func withFragmentValue(rawURL, key, value string) string {

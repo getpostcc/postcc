@@ -299,6 +299,22 @@ type Rendition struct {
 	ErrorRetryable   bool                      `json:"error_retryable"`
 	ErrorRetryAt     string                    `json:"error_retry_at,omitempty"`
 	ErrorAction      string                    `json:"error_action,omitempty"`
+	MissingExtras    []MissingExtra            `json:"missing_extras,omitempty"`
+	// ReconnectWaitUntil is set while a planned post waits for this account to
+	// be reconnected. It counts as failed at this time.
+	ReconnectWaitUntil string `json:"reconnect_wait_until,omitempty"`
+	// LateAnswerUntil is set when the account works again, but more than 24
+	// hours after the planned time: the post is only sent when somebody retries
+	// this destination. It counts as failed at this time.
+	LateAnswerUntil string `json:"late_answer_until,omitempty"`
+}
+
+// MissingExtra is a cover, caption file or playlist entry the platform did not
+// take from a published post. It mirrors MissingExtraResponse.
+type MissingExtra struct {
+	Extra  string `json:"extra"`
+	Reason string `json:"reason"`
+	Adding bool   `json:"adding"`
 }
 
 type ListPublicationsInput struct {

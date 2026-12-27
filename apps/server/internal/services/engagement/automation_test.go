@@ -219,3 +219,48 @@ func TestTakeoverAfterPrivateAcceptanceCancelsRemainingWorkflow(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "sent", receipts[0].State)
 }
+
+// Where outreach is off, a workflow that was set to answer by itself puts the
+// answer in the Inbox, and nothing goes out until a person approves it.
+func TestAutomaticRepliesWaitForAPersonWhereOutreachIsOff(t *testing.T) {
+	t.Parallel()
+	s, in, p := campaignTest(t)
+	s.TurnOffOutreach()
+	in.Channel, in.Body = "public", "Thanks!"
+	reply, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "awaiting_review", reply.State)
+	require.Empty(t, reply.JobID)
+
+	approved := in
+	approved.Approve = true
+	reply, err = s.AdvanceAutomationReply(t.Context(), approved)
+	require.NoError(t, err)
+	require.Equal(t, "ready", reply.State)
+	reply, err = s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "sending", reply.State)
+	completeCampaignJob(t, s, reply.JobID)
+	require.Equal(t, 1, p.public)
+}
+
+func TestPrivateRepliesAreRefusedWhereOutreachIsOff(t *testing.T) {
+	t.Parallel()
+	s, in, p := campaignTest(t)
+	// One was already on its way when the switch was turned.
+	queued, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	s.TurnOffOutreach()
+
+	for _, delivery := range []string{"automatic", "review"} {
+		in.Delivery = delivery
+		_, err = s.AdvanceAutomationReply(t.Context(), in)
+		require.ErrorIs(t, err, ErrOutreachOff)
+	}
+	var job models.Job
+	require.NoError(t, s.db.NewSelect().Model(&job).Where("id=?", queued.JobID).Scan(t.Context()))
+	var input engagementActionJob
+	require.NoError(t, json.Unmarshal([]byte(job.Payload), &input))
+	require.Error(t, s.performEngagementAction(t.Context(), input))
+	require.Zero(t, p.private)
+}

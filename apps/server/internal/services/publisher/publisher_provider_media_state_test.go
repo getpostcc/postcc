@@ -22,6 +22,8 @@ type mediaFixture struct {
 	publication models.Publication
 	rendition   models.Rendition
 	media       models.MediaAttachment
+	// beforeDone runs after a job's work and before the worker marks it done.
+	beforeDone func()
 }
 
 func newMediaFixture(t *testing.T, provider, profile, settings string, media models.MediaAttachment) *mediaFixture {

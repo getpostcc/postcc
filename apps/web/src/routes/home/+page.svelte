@@ -27,6 +27,7 @@
 	import HomeAllowance from '#lib/components/home/home-allowance.svelte';
 	import HomeAssistant from '#lib/components/home/home-assistant.svelte';
 	import HomeAttention from '#lib/components/home/home-attention.svelte';
+	import { reconnectWaitsByAccount } from '#lib/reconnect-wait.ts';
 	import HomeComments from '#lib/components/home/home-comments.svelte';
 	import HomeResults from '#lib/components/home/home-results.svelte';
 	import HomeDrafts from '#lib/components/home/home-drafts.svelte';
@@ -327,6 +328,11 @@
 	const week = $derived(upcomingDays(scheduledQuery.data ?? [], now));
 	const failed = $derived(failedQuery.data?.items ?? []);
 	const drafts = $derived(draftsQuery.data?.items ?? []);
+	const late = $derived(
+		(scheduledQuery.data ?? []).filter((publication) =>
+			publication.renditions?.some((rendition) => rendition.late_answer_until)
+		)
+	);
 	const reconnectAccounts = $derived(
 		(accountsQuery.data ?? []).filter((account) => {
 			const readiness = readinessQuery.data?.get(account.id);
@@ -457,10 +463,12 @@
 		{/if}
 		{#if showGuide && !working}{@render guide()}{/if}
 
-		{#if failed.length > 0 || reconnectAccounts.length > 0 || allowanceAttention}
+		{#if failed.length > 0 || late.length > 0 || reconnectAccounts.length > 0 || allowanceAttention}
 			<HomeAttention
 				{failed}
+				{late}
 				reconnect={reconnectAccounts}
+				waits={reconnectWaitsByAccount(scheduledQuery.data ?? [])}
 				allowance={allowanceAttention}
 				{workspaceId}
 				{canEdit}

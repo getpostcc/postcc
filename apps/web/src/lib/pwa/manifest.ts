@@ -5,7 +5,7 @@ export const appManifest = {
 	scope: '/',
 	name: 'PostCC',
 	short_name: 'PostCC',
-	description: 'Publish one video to YouTube, TikTok, Instagram and more from one page.',
+	description: 'Publish one video to YouTube, Discord, Bluesky and more from one page.',
 	theme_color: '#f6f8fd',
 	background_color: '#f6f8fd',
 	display: 'standalone',

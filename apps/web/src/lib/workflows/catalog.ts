@@ -239,6 +239,8 @@ export interface StepServices {
 	/** Decides with AI. */
 	decisions: boolean;
 	shortLinks: boolean;
+	/** Sends private messages, and replies that nobody looked at first. */
+	outreach: boolean;
 }
 
 /** Whether this server can carry a step out, so it is worth listing. */
@@ -253,6 +255,8 @@ export function stepOffered(kind: Step['kind'], services: StepServices): boolean
 		case 'create_tracked_link':
 		case 'link_report':
 			return services.shortLinks;
+		case 'private_comment_reply':
+			return services.outreach;
 		default:
 			return true;
 	}
@@ -260,7 +264,7 @@ export function stepOffered(kind: Step['kind'], services: StepServices): boolean
 
 /** The templates whose every step works on this server. */
 export function offeredTemplates(services: StepServices) {
-	return templates().filter((template) =>
+	return templates(services.outreach).filter((template) =>
 		[...stepLocations(template.definition.steps)].every(({ step }) =>
 			stepOffered(step.kind, services)
 		)
@@ -273,7 +277,7 @@ export function newStep(kind: Step['kind'], source?: Definition['source']['kind'
 	return step;
 }
 
-export function templates(): {
+export function templates(outreach = true): {
 	id: string;
 	name: string;
 	description: string;
@@ -285,7 +289,7 @@ export function templates(): {
 	});
 	const approval = node('review', 'approval', { publication_id: reference('draft.id') });
 	return [
-		...commentTemplates(),
+		...commentTemplates(outreach),
 		...filterTemplates(draft, approval),
 		{
 			id: 'digest',
@@ -439,7 +443,9 @@ function filterTemplates(draft: Step, approval: Step) {
 		};
 	});
 }
-export function commentTemplates() {
+/** Without outreach, every reply waits in the Inbox until a person has looked at it. */
+export function commentTemplates(outreach = true) {
+	const unseen = outreach ? 'automatic' : 'review';
 	const reply = (
 		kind: 'comment_reply' | 'private_comment_reply',
 		delivery: 'automatic' | 'review',
@@ -506,8 +512,8 @@ export function commentTemplates() {
 				schema: 1,
 				source: { ...source, keywords: ['GRIND'], post_scope: 'selected' },
 				steps: [
-					reply('private_comment_reply', 'automatic', 'private'),
-					reply('comment_reply', 'automatic', 'acknowledge', literal('Sent! Check your messages.'))
+					reply('private_comment_reply', unseen, 'private'),
+					reply('comment_reply', unseen, 'acknowledge', literal('Sent! Check your messages.'))
 				]
 			}
 		},
@@ -515,7 +521,7 @@ export function commentTemplates() {
 			id: 'comment-resource',
 			name: m.workflows_comment_resource(),
 			description: m.workflows_comment_resource_help(),
-			definition: { schema: 1, source, steps: [reply('comment_reply', 'automatic')] }
+			definition: { schema: 1, source, steps: [reply('comment_reply', unseen)] }
 		},
 		{
 			id: 'comment-ai',

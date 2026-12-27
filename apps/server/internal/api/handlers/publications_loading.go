@@ -188,12 +188,22 @@ func (h *PublicationHandler) loadPublicationInReviewScope(ctx context.Context, p
 	return &publication, nil
 }
 
-func (h *PublicationHandler) loadPublicationForEdit(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
+// loadPublicationOfEditor loads a post, in any status, for somebody who may
+// edit in its workspace.
+func (h *PublicationHandler) loadPublicationOfEditor(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
 	publication, err := h.loadPublication(ctx, publicationID, userID)
 	if err != nil {
 		return nil, err
 	}
 	if err := requireWorkspaceLevel(ctx, h.db, publication.WorkspaceID, userID, workspaceaccess.LevelEdit); err != nil {
+		return nil, err
+	}
+	return publication, nil
+}
+
+func (h *PublicationHandler) loadPublicationForEdit(ctx context.Context, publicationID, userID string) (*models.Publication, error) {
+	publication, err := h.loadPublicationOfEditor(ctx, publicationID, userID)
+	if err != nil {
 		return nil, err
 	}
 	if !isPublicationEditable(publication.Status) {
@@ -322,6 +332,8 @@ func publicationCategoryProblem(err error, category publicationservice.ErrorCate
 		return newProblem(http.StatusConflict, code, err.Error())
 	case publicationservice.ErrorPlanLimit:
 		return newProblem(http.StatusPaymentRequired, code, err.Error())
+	case publicationservice.ErrorRateLimited:
+		return newProblem(http.StatusTooManyRequests, code, err.Error())
 	case publicationservice.ErrorTemporaryUnavailable:
 		return newProblem(http.StatusServiceUnavailable, code, fmt.Sprintf("%s: %v", fallback, err))
 	}

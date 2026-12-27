@@ -22,8 +22,9 @@ import (
 // content_freshness_assessments (0092), and the fork's three content
 // collection tables (9001), allowance_grants (9002), the two publishing
 // rhythm tables (9003), starter_task_skips (9004), starter_profiles (9005),
-// workspace_nudges (9006), posting_plans (9011) and saved_replies (9014).
-const v8Tables = 248
+// workspace_nudges (9006), posting_plans (9011), saved_replies (9014), the two
+// push tables (9032) and apple_authorizations (9033).
+const v8Tables = 251
 
 func appliedSchemaVersions(t *testing.T, db *bun.DB) []int64 {
 	t.Helper()

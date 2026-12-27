@@ -27,6 +27,9 @@ var (
 	ErrUnsupported      = errors.New("growth is not supported for this account")
 	ErrAccountNotActive = errors.New("social account is not active")
 	ErrFeatureDisabled  = errors.New("grow is disabled for this account")
+	// ErrOutreachOff refuses finding and following people on a server that
+	// contacts nobody on its own.
+	ErrOutreachOff = errors.New("finding and following people is not available on this service")
 )
 
 type TokenSource interface {
@@ -45,6 +48,7 @@ type Service struct {
 	providers   map[string]platform.Adapter
 	now         func() time.Time
 	featureGate FeatureGate
+	outreachOff bool
 }
 
 func NewService(db *bun.DB, ts TokenSource, rec telemetry.Recorder) *Service {
@@ -67,12 +71,16 @@ func (s *Service) SetProvider(name string, adapter platform.Adapter) {
 	s.providers[name] = adapter
 }
 
+// TurnOffOutreach stops finding and following people. It is called before the
+// service is used.
+func (s *Service) TurnOffOutreach() { s.outreachOff = true }
+
 func (s *Service) SetFeatureGate(g FeatureGate) {
 	s.featureGate = g
 }
 
 func (s *Service) isGrowEnabled(ctx context.Context, accountID string) bool {
-	if s.featureGate == nil {
+	if s.outreachOff || s.featureGate == nil {
 		return false
 	}
 	enabled, err := s.featureGate.IsEffectiveEnabled(ctx, accountID, "grow")
@@ -181,6 +189,9 @@ func (s *Service) QueueRefresh(ctx context.Context, actor workspaceaccess.ActorF
 func (s *Service) prepareRefreshAccount(ctx context.Context, actor workspaceaccess.ActorFacts, workspaceID, socialAccountID string) (models.SocialAccount, error) {
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return models.SocialAccount{}, err
+	}
+	if s.outreachOff {
+		return models.SocialAccount{}, ErrOutreachOff
 	}
 	acct, err := s.resolveAccount(ctx, workspaceID, socialAccountID)
 	if err != nil {
@@ -520,6 +531,9 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 	}
 	if err := s.authorize(ctx, workspaceID, actor, workspaceaccess.LevelEdit); err != nil {
 		return "", err
+	}
+	if s.outreachOff {
+		return "", ErrOutreachOff
 	}
 	var rec models.GrowthRecommendation
 	if err := s.db.NewSelect().Model(&rec).Where("id = ? AND workspace_id = ?", recommendationID, workspaceID).Scan(ctx); err != nil {

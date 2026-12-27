@@ -39,6 +39,10 @@ type mediaUploadTarget struct {
 	account     *models.SocialAccount
 	provider    platform.Publisher
 	token       string
+	// refreshable and refreshed say whether a new access token can still be
+	// tried when the platform calls this one expired.
+	refreshable bool
+	refreshed   bool
 	relations   *renditionMediaRelations
 }
 
@@ -213,6 +217,7 @@ func (s *Service) resumablePlatformMediaID(
 		return "", err
 	}
 	defer closeReaders()
+	req.LeaveOutExtra = target.leaveOutExtra
 	providerMediaID, uploadErr := uploader.UploadMediaResumable(ctx, target.token, account.AccountID, req, state, checkpoint)
 	if uploadErr != nil {
 		return "", s.recordRenditionMediaUploadFailure(ctx, target, media.ID, state, uploadErr)
@@ -448,6 +453,9 @@ func (s *Service) saveRenditionMediaDelivery(
 				return err
 			}
 		}
+		if err := noteExtras(ctx, tx, target, state); err != nil {
+			return err
+		}
 		if _, err := tx.NewInsert().Model(delivery).
 			On("CONFLICT (rendition_id, media_id) DO UPDATE").
 			Set("workspace_id = EXCLUDED.workspace_id").
@@ -529,36 +537,14 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 		return platform.UploadMediaRequest{}, nil, fmt.Errorf("media storage is not configured")
 	}
 	storageKey := filepath.Base(media.FilePath)
-	readers := make([]io.ReadCloser, 0, 3)
-	closeReaders := func() {
-		for _, reader := range readers {
-			_ = reader.Close()
-		}
-	}
+	closePrimary := func() {}
 	var data io.ReadCloser
 	if openPrimaryReader {
 		var err error
 		if data, err = s.storage.Open(ctx, storageKey); err != nil {
 			return platform.UploadMediaRequest{}, nil, fmt.Errorf("opening media file %s: %w", media.FilePath, err)
 		}
-		readers = append(readers, data)
-	}
-	thumbnailID := textutil.FirstNonEmptyRaw(settingStringPublisher(settings, "thumbnail_media_id"), settingStringPublisher(settings, "cover_media_id"))
-	thumbnail, thumbnailReader, err := s.openSettingMedia(ctx, workspaceID, "thumbnail", thumbnailID, true)
-	if err != nil {
-		closeReaders()
-		return platform.UploadMediaRequest{}, nil, err
-	}
-	if thumbnailReader != nil {
-		readers = append(readers, thumbnailReader)
-	}
-	caption, captionReader, err := s.openSettingMedia(ctx, workspaceID, "caption", settingStringPublisher(settings, "caption_media_id"), false)
-	if err != nil {
-		closeReaders()
-		return platform.UploadMediaRequest{}, nil, err
-	}
-	if captionReader != nil {
-		readers = append(readers, captionReader)
+		closePrimary = func() { _ = data.Close() }
 	}
 	req := platform.UploadMediaRequest{
 		// A media upload can create the provider post (YouTube). Recheck the
@@ -591,19 +577,15 @@ func (s *Service) renditionUploadRequest(ctx context.Context, workspaceID string
 			return s.openMediaReaderAt(ctx, storageKey, offset)
 		},
 	}
-	if thumbnail != nil {
-		req.ThumbnailMimeType = thumbnail.MimeType
-		req.ThumbnailFilename = textutil.FirstNonEmptyRaw(thumbnail.OriginalFilename, filepath.Base(thumbnail.FilePath))
-		req.ThumbnailSize = thumbnail.Size
-		req.ThumbnailReader = thumbnailReader
+	closeRelated, err := s.attachRelatedMedia(ctx, workspaceID, settings, &req)
+	if err != nil {
+		closePrimary()
+		return platform.UploadMediaRequest{}, nil, err
 	}
-	if caption != nil {
-		req.CaptionMimeType = caption.MimeType
-		req.CaptionFilename = textutil.FirstNonEmptyRaw(caption.OriginalFilename, filepath.Base(caption.FilePath))
-		req.CaptionSize = caption.Size
-		req.CaptionReader = captionReader
-	}
-	return req, closeReaders, nil
+	return req, func() {
+		closePrimary()
+		closeRelated()
+	}, nil
 }
 
 func (s *Service) openMediaReaderAt(ctx context.Context, storageKey string, offset int64) (io.ReadCloser, error) {

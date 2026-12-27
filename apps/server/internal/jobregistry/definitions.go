@@ -30,28 +30,32 @@ const (
 	TypeEngagementReviewAction  = "engagement_review_action"
 	TypeMessageSend             = "message_send"
 	TypeNotificationEmail       = "notification_email"
-	TypeQueueReminderSweep      = "queue_reminder_sweep"
-	TypeOwnershipTransferExpiry = "organization_ownership_transfer_expiry"
-	TypeRepostSweep             = "repost_sweep"
-	TypeRepostEvaluate          = "repost_evaluate"
-	TypeRepostExecute           = "repost_execute"
-	TypeMediaAnalyze            = "media_analyze"
-	TypeGrowthDiscovery         = "growth_discovery"
-	TypeGrowthFollow            = "growth_follow"
-	TypePublicationBuild        = "publication_build"
-	TypeRepurposeSuggestions    = "repurpose_suggestions"
-	TypePlanningRun             = "planning_run"
-	TypeMediaUploadVerify       = "media_upload_verify"
-	TypeImageGeneration         = "image_generation"
-	TypeBotIngress              = "bot_ingress"
-	TypeScheduledAccountCheck   = "scheduled_account_preflight"
-	TypeExternalWebhookDelivery = "external_webhook_delivery"
-	TypePostImportSync          = "post_import_sync"
-	TypeTrackedLinkSweep        = "tracked_link_sweep"
-	TypeWorkflowSweep           = "workflow_sweep"
-	TypeWorkflowPoll            = "workflow_poll"
-	TypeWorkflowRun             = "workflow_run"
-	TypeWorkflowApprovalNotice  = "workflow_approval_notice"
+	// PostCC: a push to one phone, and the push that gathers new comments.
+	TypeNotificationPush           = "notification_push"
+	TypeNotificationPushEngagement = "notification_push_engagement"
+	TypeQueueReminderSweep         = "queue_reminder_sweep"
+	TypeOwnershipTransferExpiry    = "organization_ownership_transfer_expiry"
+	TypeRepostSweep                = "repost_sweep"
+	TypeRepostEvaluate             = "repost_evaluate"
+	TypeRepostExecute              = "repost_execute"
+	TypeMediaAnalyze               = "media_analyze"
+	TypeGrowthDiscovery            = "growth_discovery"
+	TypeGrowthFollow               = "growth_follow"
+	TypePublicationBuild           = "publication_build"
+	TypeRepurposeSuggestions       = "repurpose_suggestions"
+	TypePlanningRun                = "planning_run"
+	TypeMediaUploadVerify          = "media_upload_verify"
+	TypeImageGeneration            = "image_generation"
+	TypeBotIngress                 = "bot_ingress"
+	TypeScheduledAccountCheck      = "scheduled_account_preflight"
+	TypeExternalWebhookDelivery    = "external_webhook_delivery"
+	TypePostImportSync             = "post_import_sync"
+	TypeTrackedLinkSweep           = "tracked_link_sweep"
+	TypeWorkflowSweep              = "workflow_sweep"
+	TypeWorkflowPoll               = "workflow_poll"
+	TypeWorkflowRun                = "workflow_run"
+	TypeWorkflowApprovalNotice     = "workflow_approval_notice"
+	TypeRenditionExtras            = "rendition_extras"
 )
 
 // ExecutionKind selects the injected implementation for a registered Job.
@@ -87,6 +91,7 @@ const (
 	ExecutePostImport            ExecutionKind = "post_import"
 	ExecuteTrackedLinkSweep      ExecutionKind = "tracked_link_sweep"
 	ExecuteWorkflow              ExecutionKind = "workflow"
+	ExecuteRenditionExtras       ExecutionKind = "rendition_extras"
 )
 
 // FailurePolicy describes how the runtime interprets an execution error.
@@ -207,7 +212,9 @@ var definitions = withRuntimePolicy(map[string]Definition{
 		"The provider write failed. OpenPost did not retry because the provider result may be ambiguous."),
 	TypeMessageSend: providerWriteDefinition(TypeMessageSend, ExecuteMessaging,
 		"The provider write failed. OpenPost did not retry because the provider result may be ambiguous."),
-	TypeNotificationEmail: definition(TypeNotificationEmail, 5, ExecuteNotification, FailureDefault, RecoveryRequeue),
+	TypeNotificationEmail:          definition(TypeNotificationEmail, 5, ExecuteNotification, FailureDefault, RecoveryRequeue),
+	TypeNotificationPush:           definition(TypeNotificationPush, 5, ExecuteNotification, FailureDefault, RecoveryRequeue),
+	TypeNotificationPushEngagement: definition(TypeNotificationPushEngagement, 5, ExecuteNotification, FailureDefault, RecoveryRequeue),
 	TypeQueueReminderSweep: {
 		Type: TypeQueueReminderSweep, DefaultMaxAttempts: 3, Recurrence: time.Hour,
 		Execution: ExecuteNotification, Failure: FailureDefault, Recovery: RecoveryRequeue,
@@ -259,6 +266,14 @@ var definitions = withRuntimePolicy(map[string]Definition{
 	TypeWorkflowPoll:           definition(TypeWorkflowPoll, 3, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowRun:            definition(TypeWorkflowRun, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
 	TypeWorkflowApprovalNotice: definition(TypeWorkflowApprovalNotice, 5, ExecuteWorkflow, FailureDefault, RecoveryRequeue),
+	// Eight tries take about three quarters of an hour, which covers a video a
+	// platform is still processing. Every try looks before it adds, so a lost
+	// answer never adds anything twice.
+	TypeRenditionExtras: {
+		Type: TypeRenditionExtras, DefaultMaxAttempts: 8, Execution: ExecuteRenditionExtras,
+		Failure: FailureProviderRead, Recovery: RecoveryRequeue, identity: renditionExtrasIdentity,
+		FailureMessage: "The platform did not take the cover, captions or playlist of a published post. The post itself is out.",
+	},
 })
 
 // Execution deadlines and lanes that differ from the defaults.

@@ -1,7 +1,8 @@
 <!--
 	What needs the person before anything else: posts that failed, each with the
-	one step that fits its failure, accounts whose authorization ran out, and a
-	month's posts that are about to run out.
+	one step that fits its failure, posts whose account came back too late,
+	accounts whose authorization ran out, and a month's posts that are about to
+	run out.
 	The Posts page keeps the full per-account recovery controls.
 -->
 <script lang="ts">
@@ -16,6 +17,7 @@
 	import { failureReason, failureRecovery, platformNames } from '#lib/home/workbench.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationListTitle } from '#lib/publication-title.ts';
+	import { formatWaitUntil, reconnectWaitHint } from '#lib/reconnect-wait.ts';
 	import { serverText } from '#lib/server-text.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
@@ -26,13 +28,19 @@
 
 	let {
 		failed,
+		late = [],
 		reconnect,
+		waits,
 		allowance,
 		workspaceId,
 		canEdit
 	}: {
 		failed: Publication[];
+		/** Posts that only go out when somebody decides so. */
+		late?: Publication[];
 		reconnect: SocialAccount[];
+		/** Until when planned posts wait for an account, by account. */
+		waits?: Map<string, string>;
 		/** The month's posts when they are low or used up. */
 		allowance:
 			| { left: number; limit: number; renews: string; planHref: string | undefined }
@@ -173,11 +181,44 @@
 		</div>
 	{/if}
 
+	{#if late.length > 0}
+		<div class={['mt-3', failed.length > 0 && 'border-t pt-3']} data-testid="home-late">
+			<h3 class="text-sm font-medium text-muted-foreground">{m.late_post_home()}</h3>
+			<ul class="divide-y">
+				{#each late as publication (publication.id)}
+					<li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+						<PostThumb {publication} />
+						<div class="min-w-0 flex-1 basis-40">
+							<p class="truncate font-medium">{publicationListTitle(publication)}</p>
+							{#if publication.scheduled_at}
+								<p class="text-sm text-muted-foreground">
+									{m.late_post_home_planned({ date: formatWaitUntil(publication.scheduled_at) })}
+								</p>
+							{/if}
+						</div>
+						<Button
+							variant="outline"
+							size="sm"
+							class="min-h-11 md:min-h-9"
+							href={postHref(publication)}
+						>
+							{canEdit ? m.late_post_decide() : m.common_open_post()}
+						</Button>
+					</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+
 	{#if reconnect.length > 0}
-		<div class={['mt-3', failed.length > 0 && 'border-t pt-3']} data-testid="home-reconnect">
+		<div
+			class={['mt-3', failed.length + late.length > 0 && 'border-t pt-3']}
+			data-testid="home-reconnect"
+		>
 			<h3 class="text-sm font-medium text-muted-foreground">{m.home_reconnect_title()}</h3>
 			<ul class="divide-y">
 				{#each reconnect as account (account.id)}
+					{@const waitUntil = waits?.get(account.id)}
 					<li class="flex flex-wrap items-center gap-3 py-3">
 						<SocialAccountAvatar
 							name={account.account_username}
@@ -185,10 +226,17 @@
 							avatarUrl={account.account_avatar_url}
 							size="sm"
 						/>
-						<p class="min-w-0 flex-1 truncate">
-							<bdi>{account.account_username}</bdi>
-							<span class="text-muted-foreground"> · {getPlatformName(account.platform)}</span>
-						</p>
+						<div class="min-w-0 flex-1">
+							<p class="truncate">
+								<bdi>{account.account_username}</bdi>
+								<span class="text-muted-foreground"> · {getPlatformName(account.platform)}</span>
+							</p>
+							{#if waitUntil}
+								<p class="text-sm text-muted-foreground" data-testid="home-reconnect-wait">
+									{reconnectWaitHint(waitUntil)}
+								</p>
+							{/if}
+						</div>
 						<Button
 							variant="outline"
 							size="sm"
@@ -207,7 +255,7 @@
 		<div
 			class={[
 				'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2',
-				(failed.length > 0 || reconnect.length > 0) && 'border-t pt-3'
+				failed.length + late.length + reconnect.length > 0 && 'border-t pt-3'
 			]}
 			data-testid="home-attention-allowance"
 		>

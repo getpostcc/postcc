@@ -123,3 +123,15 @@ func TestWorkspaceAccessDenialsCarryLevelSpecificCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestValidationProblemsDoNotRepeatWhatWasSent(t *testing.T) {
+	problem := newStatusProblem(http.StatusUnprocessableEntity, "validation failed",
+		&huma.ErrorDetail{Message: "expected required property code to be present", Location: "body", Value: map[string]any{"code_verifier": "secret-verifier"}},
+		&huma.ErrorDetail{Message: "expected length >= 43", Location: "body.nonce", Value: "secret-nonce"},
+	)
+	encoded, err := json.Marshal(problem)
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), "secret")
+	require.Contains(t, string(encoded), "body.nonce")
+	require.Contains(t, string(encoded), "expected length")
+}

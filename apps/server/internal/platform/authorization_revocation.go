@@ -10,7 +10,8 @@ import "errors"
 var ErrAuthorizationAlreadyInvalid = errors.New("provider authorization is no longer valid")
 
 // ErrRevocationRefused reports that the provider revokes nothing for this
-// application until its owner changes something in their developer account.
+// application, because it offers no request for it or until the application's
+// owner changes something in their developer account.
 // Trying again does not help the person who removes a connection, so it is
 // removed here all the same and the operator reads the reason in the log.
 var ErrRevocationRefused = errors.New("provider refuses revocation for this application")

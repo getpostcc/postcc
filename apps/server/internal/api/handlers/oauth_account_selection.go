@@ -23,13 +23,10 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func (h *OAuthHandler) redirectWithAccountSelection(platformName, connectionID string) (*huma.StreamResponse, error) {
-	location := h.frontendURL + "/accounts/callback?status=selection_required&platform=" + url.QueryEscape(platformName) + "&connection_id=" + url.QueryEscape(connectionID)
-	return &huma.StreamResponse{
-		Body: func(ctx huma.Context) {
-			ctx.SetHeader("Location", location)
-			ctx.SetStatus(http.StatusTemporaryRedirect)
-		},
+func (h *OAuthHandler) redirectWithAccountSelection(platformName, connectionID, workspaceID string) (*accountConnectionResult, error) {
+	return &accountConnectionResult{
+		status: accountConnectionSelect, connectionID: connectionID, workspaceID: workspaceID,
+		location: h.frontendURL + "/accounts/callback?status=selection_required&platform=" + url.QueryEscape(platformName) + "&connection_id=" + url.QueryEscape(connectionID),
 	}, nil
 }
 
@@ -38,7 +35,7 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 	userID, platformName, workspaceID, instanceURL, executionIntent string,
 	tokenResp *platform.TokenResult,
 	selector platform.AccountSelectionAdapter,
-) (*huma.StreamResponse, error) {
+) (*accountConnectionResult, error) {
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelConnect); err != nil {
 		return h.redirectWithOAuthFailure(platformName, "workspace_access_denied", err, workspaceID)
 	}
@@ -79,7 +76,7 @@ func (h *OAuthHandler) saveAccountSelectionAndRedirect(
 	}
 
 	log.Printf("[Callback] Pending account selection created: ID=%s platform=%s", pending.ID, platformName)
-	return h.redirectWithAccountSelection(platformName, pending.ID)
+	return h.redirectWithAccountSelection(platformName, pending.ID, workspaceID)
 }
 
 func (h *OAuthHandler) createPendingAccountSelection(

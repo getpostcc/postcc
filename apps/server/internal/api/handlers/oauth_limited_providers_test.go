@@ -95,3 +95,57 @@ func TestLimitedProviderIsOfferedToAndConnectedByChosenMembersOnly(t *testing.T)
 	require.Equal(t, http.StatusConflict, code)
 	require.Empty(t, comeBack(begunBefore).Get("connection_id"), "a connection begun earlier cannot be finished either")
 }
+
+func TestTheHostedMCPCatalogNamesAnUnsupportedPlatformOnlyToWhomItIsOpen(t *testing.T) {
+	t.Parallel()
+	srv := newMCPTestServer(t)
+	apps := []platform.AppConfig{}
+	for _, name := range []string{"tiktok", "facebook"} {
+		apps = append(apps, platform.AppConfig{
+			Provider: name, ClientID: name + "-app",
+			RedirectURI: "https://app.openpost.test/api/v1/accounts/" + name + "/callback",
+		})
+	}
+	catalog, err := providerreadiness.NewConfigurationCatalog(providerreadiness.RuntimeApps(
+		apps, providerreadiness.ConfigurationSourceEnvironment, providerreadiness.ProviderEnvironmentDevelopment,
+	))
+	require.NoError(t, err)
+	chosen := ""
+	srv.handler.SetProviderCatalog(map[string]platform.Adapter{
+		"tiktok": &selectionTestAdapter{}, "facebook": &selectionTestAdapter{},
+	}, false)
+	srv.handler.SetProviderReadiness(providerreadiness.NewService(
+		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
+		providerreadiness.ServiceOptions{
+			Configurations: catalog, DefaultControl: providerreadiness.RuntimeControlStateEnabled,
+			LimitedProviders:  []string{"tiktok", "facebook"},
+			MayConnectLimited: func(ctx context.Context) bool { return chosen != "" && middleware.GetUserID(ctx) == chosen },
+		},
+	))
+	// The words for the assistant, and the platforms in the data beside them.
+	read := func() (string, []string) {
+		t.Helper()
+		result, ok := srv.handler.listProviderCatalog(t.Context(), "user-1").(map[string]any)
+		require.True(t, ok)
+		var names []string
+		for _, provider := range result["structuredContent"].(map[string]any)["providers"].([]ProviderInfo) {
+			names = append(names, provider.Platform)
+		}
+		return result["content"].([]mcpContent)[0].Text, names
+	}
+
+	text, names := read()
+	require.Contains(t, text, "TikTok", "a self-hosted server can set it up")
+	require.Contains(t, names, "tiktok")
+
+	srv.handler.SetHosted(true)
+	text, names = read()
+	require.NotContains(t, text, "TikTok")
+	require.NotContains(t, names, "tiktok")
+	require.Contains(t, text, "Facebook", "the others are still named")
+
+	chosen = "user-1"
+	text, names = read()
+	require.Contains(t, text, "TikTok", "the platform's reviewer still finds it")
+	require.Contains(t, names, "tiktok")
+}

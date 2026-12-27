@@ -416,6 +416,10 @@
 		"Solo monthly price ID": "个人版月付价格 ID",
 		"Stock media search": "图库素材搜索",
 		"Support email": "客服邮箱",
+		"Oldest iPhone app that still works": "iPhone App 最低可用版本",
+		"Newest iPhone app": "iPhone App 最新版本",
+		"Oldest Android app that still works": "安卓 App 最低可用版本",
+		"Newest Android app": "安卓 App 最新版本",
 		"Support link": "帮助链接",
 		"TLS": "TLS",
 		"Team annual price ID": "团队版年付价格 ID",
@@ -445,6 +449,9 @@
 		"Client secret for the operator-managed OpenID Connect provider.": "你管理的 OpenID Connect 身份服务的客户端密钥。",
 		"Cloudflare account that owns the email sending service.": "开通了邮件发送服务的 Cloudflare 账号。",
 		"Contact address shown in account and policy flows.": "在账号和政策相关页面显示的联系邮箱。",
+		"Older versions can still read, but cannot publish or change anything until they are updated. Takes effect within a minute.": "低于这个版本的 App 只能查看，更新以后才能发布和修改。一分钟内生效。",
+		"The version in the App Store. The app can suggest an update. Takes effect within a minute.": "App Store 里现在的版本，App 可以据此提示更新。一分钟内生效。",
+		"The version on Google Play. The app can suggest an update. Takes effect within a minute.": "Google Play 上现在的版本，App 可以据此提示更新。一分钟内生效。",
 		"Days to keep provider usage and reservation records. Use zero to keep them.": "平台用量和预留记录保留的天数。填 0 表示一直保留。",
 		"Delivery service for authentication and user notification messages.": "用于发送登录验证和通知邮件的服务。",
 		"Direct PostHog ingestion endpoint used by the OpenPost backend.": "后台直接向 PostHog 上报数据的地址。",
@@ -588,6 +595,7 @@
 		"Your post went out on every account you chose.": "这条作品已经发到你选的所有账号。",
 		"Publication needs attention": "作品没有全部发出去",
 		"Post needs attention": "作品没有全部发出去",
+		"Post published, but something is missing": "作品已发布，但还有东西没设上",
 		"One or more destinations could not publish.": "有账号没发成功，点开看原因。",
 		"Some accounts could not publish this post.": "有账号没发成功，点开看原因。",
 		"View results": "查看结果",
@@ -685,6 +693,8 @@
 		"Confirm your PostCC sign-in email": "确认你的 PostCC 登录邮箱",
 		"PostCC sign-in email change requested": "有人申请更改你的 PostCC 登录邮箱",
 		"Your PostCC sign-in email changed": "你的 PostCC 登录邮箱已更改",
+		"Your PostCC data was exported": "你的 PostCC 数据已导出",
+		"Your PostCC account was deleted": "你的 PostCC 账号已删除",
 		"This address is now your PostCC sign-in email. Any other active browser sessions were signed out, and unused password-reset links were invalidated.": "这个邮箱现在是你的 PostCC 登录邮箱。其他浏览器上的登录已退出，没用过的重设密码链接也已失效。",
 		"This connector destination is not available with the current settings.": "当前设置下不能发到这个平台。",
 		"Account limits were verified but could not be cached.": "账号的限制已经核对过，但没能保存下来。",
@@ -743,6 +753,10 @@
 		"The description and its link are over YouTube's 5,000 byte limit.": "简介和链接加起来超过了 YouTube 5000 字节的上限。",
 		"Text will be published as an image.": "文字会以图片形式发布。",
 		"The X developer account has run out of API credits. Add credits in the X developer console, then try again.": "X 开发者账号的接口额度用完了。请在 X 开发者后台充值后再试。",
+		"The account works again, but the post is more than 24 hours past its planned time, so it was not sent. Decide whether it should still go out.": "账号已经重新连接，但作品过了原定时间 24 小时以上，所以没有自动发出。请决定还要不要发。",
+		"The account works again, but these posts are more than 24 hours past their planned time, so they were not sent. Decide for each one.": "账号已经重新连接，但这些作品过了原定时间 24 小时以上，所以没有自动发出。请逐条决定还要不要发。",
+		"The account was reconnected more than 24 hours after the planned time, and nobody decided whether to still send this post. It did not go out. You can still send it now.": "账号重新连接时，已过原定时间 24 小时以上，之后也没有人决定还要不要发，所以这条作品没有发出去。现在仍然可以发布。",
+		"Decide": "去决定",
 		"This Pinterest account cannot publish to the selected board. Choose another board or reconnect the account if its access changed.": "这个 Pinterest 账号不能发到所选图板。请换一个图板；如果权限有变动，请重新连接账号。",
 		"Allow Attach Files for the bot in this Discord channel, or remove the attachments.": "请在这个 Discord 频道里允许机器人「附加文件」，或去掉附件。",
 		"Allow the bot to mention those roles, people, or @everyone in this Discord channel, or update the post's mention settings.": "请在这个 Discord 频道里允许机器人提及这些身份组、成员或 @everyone，或修改作品的提及设置。",
@@ -809,7 +823,13 @@
 		"The provider session expired. Reconnect this account, then publish again.": "这个账号的授权已过期。请重新连接，再发一次。",
 		"invalid email change code": "验证码不对，请核对邮件里的 6 位数字。",
 		"email change code expired": "验证码已经过期。请点「重新发送验证码」。",
-		"new password must be different from the current password": "新密码不能和现在的密码一样。"
+		"new password must be different from the current password": "新密码不能和现在的密码一样。",
+		"finding and following people is not available on this service": "这项服务不提供找人和关注",
+		"automatic private messages are not available on this service": "这项服务不提供自动私信",
+		"automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」",
+		"Finding and following people is not available on this service.": "这项服务不提供找人和关注。",
+		"invalid workflow: automatic private messages are not available on this service": "这项服务不提供自动私信",
+		"invalid workflow: automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」"
 	},
 	"patterns": [
 		["^(\\d+) subscribers$", "{1} 位订阅者"],
@@ -885,6 +905,22 @@
 		[
 			"^Your PostCC sign-in email was changed to (.+)\\. If you did not make this change, contact (\\S+@\\S+) now\\.$",
 			"你的 PostCC 登录邮箱已改成 {1}。如果不是你本人改的，请马上联系 {2}。"
+		],
+		[
+			"^A copy of your PostCC data was downloaded at (\\S+ \\S+) UTC\\. It holds your posts and your account details\\. If this was not you, change your password, sign out your other devices and contact your server administrator now\\.$",
+			"有人在 {1}（UTC）下载了一份你的 PostCC 数据，里面有你的作品和账号资料。如果不是你本人操作的，请马上修改密码，退出其他设备上的登录，并联系管理员。"
+		],
+		[
+			"^A copy of your PostCC data was downloaded at (\\S+ \\S+) UTC\\. It holds your posts and your account details\\. If this was not you, change your password, sign out your other devices and contact (\\S+@\\S+) now\\.$",
+			"有人在 {1}（UTC）下载了一份你的 PostCC 数据，里面有你的作品和账号资料。如果不是你本人操作的，请马上修改密码，退出其他设备上的登录，并联系 {2}。"
+		],
+		[
+			"^Your PostCC account was deleted at (\\S+ \\S+) UTC\\. Posts that are already published stay on their platforms\\. If this was not you, contact your server administrator now\\.$",
+			"你的 PostCC 账号已在 {1}（UTC）删除。已经发布的作品仍留在各个平台上。如果不是你本人操作的，请马上联系管理员。"
+		],
+		[
+			"^Your PostCC account was deleted at (\\S+ \\S+) UTC\\. Posts that are already published stay on their platforms\\. If this was not you, contact (\\S+@\\S+) now\\.$",
+			"你的 PostCC 账号已在 {1}（UTC）删除。已经发布的作品仍留在各个平台上。如果不是你本人操作的，请马上联系 {2}。"
 		],
 		["^Your plan includes 1 workspace\\.$", "现在的套餐是 1 个工作区。"],
 		["^Your plan includes (\\d+) workspaces\\.$", "现在的套餐是 {1} 个工作区。"],
@@ -1077,6 +1113,19 @@
 			"请选择{1}"
 		],
 		["^(.+) is required$", "请填写{1}"],
+		[
+			"^The post is out on (.+), so there is no need to publish it again\\. Open it to see what is missing and add it\\.$",
+			"作品已经发到 {1}，不用重新发。打开看看缺了什么，点一下就能补上。"
+		],
+		["^A post waits for (.+)$", "有作品在等 {1} 重新连接"],
+		["^Posts still wait for (.+)$", "作品还在等 {1} 重新连接"],
+		["^Last day to reconnect (.+)$", "最后一天：请重新连接 {1}"],
+		[
+			"^Reconnect the account by (.+)\\. Posts planned for it wait until then\\. Once it is back they go out by themselves; if one is more than 24 hours late, you are asked first\\.$",
+			"请在 {1} 之前重新连接账号，排好的作品会一直保留到那时。连上后自动发布；过了原定时间 24 小时以上的，会先问你还要不要发。"
+		],
+		["^Still send this post to (.+)\\?$", "{1} 的这条作品还要发吗？"],
+		["^Still send these posts to (.+)\\?$", "{1} 的这些作品还要发吗？"],
 		[
 			"^Reconnect (.+) before its next scheduled post\\.$",
 			"请在下一条排好的作品发出之前，重新连接 {1}。"

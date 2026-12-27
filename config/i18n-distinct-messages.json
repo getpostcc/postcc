@@ -203,6 +203,7 @@
     "calendar_status_published"
   ],
   "Publishing": ["activity_status_publishing", "notifications_group_publishing"],
+  "Push": ["notifications_push", "video_editor_transition_preset_slide"],
   "Radio": ["theme_token_component_radio", "video_editor_audio_eq_preset_radio"],
   "Random": ["prompts_random", "video_editor_text_motion_random"],
   "Rate": ["video_editor_audio_effects_rate", "video_editor_clip_rate"],

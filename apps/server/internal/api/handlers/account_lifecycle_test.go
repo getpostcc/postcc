@@ -96,6 +96,14 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	// The answers kept for the person's repeated requests, also in a workspace
+	// that belongs to somebody else.
+	for _, principal := range []string{"app:user-1", "session:" + session.ID, "token:token-1"} {
+		_, err = db.ExecContext(t.Context(), `INSERT INTO idempotency_records (id, principal_id, workspace_id, operation_id, idempotency_key, request_hash, state, response_json, expires_at, created_at)
+			VALUES (?0, ?0, 'workspace-shared', 'create-publication', 'key-1', 'hash', 'completed', '{"source_text":"A post"}', now() + interval '30 days', now())`, principal)
+		require.NoError(t, err)
+	}
+
 	deleted := jsonRequest(t, e, http.MethodDelete, "/api/v1/auth/account", map[string]string{
 		"current_password": "current-password-123",
 		"confirm_email":    "person@example.com",
@@ -108,7 +116,7 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		"users": {}, "organizations": {}, "workspaces": {}, "social_accounts": {}, "media_attachments": {},
 		"publications": {}, "publication_segments": {}, "publication_segment_media": {},
 		"renditions": {}, "rendition_media": {}, "rendition_segments": {}, "rendition_segment_media": {},
-		"api_tokens": {}, "jobs": {},
+		"api_tokens": {}, "jobs": {}, "idempotency_records": {},
 	} {
 		var count int
 		require.NoError(t, db.NewSelect().ColumnExpr("COUNT(*)").TableExpr(table).Scan(t.Context(), &count), table)

@@ -367,7 +367,7 @@ func (h *PublicationHandler) confirmBatchScheduleItem(ctx context.Context, works
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, userID, workspaceaccess.LevelEdit); err != nil {
 		return err
 	}
-	request, err := mutationIdempotencyRequest(ctx, workspaceID, "batch-schedule-post", batchID+":"+post.ID)
+	request, err := publicationIdempotencyRequest(ctx, workspaceID, "batch-schedule-post", batchID+":"+post.ID)
 	if err != nil {
 		return err
 	}

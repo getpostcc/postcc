@@ -17,7 +17,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	} from '@openpost/query-catalog';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { client } from '#lib/api/client.ts';
+	import { resolveAppPath } from '#lib/app-path.ts';
+	import { createOutreach } from '#lib/outreach.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
@@ -226,6 +229,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 		growthSort = 'best_match';
 		minimumMutuals = 0;
 	}
+
+	// Where this server finds nobody and follows nobody, there is no such page.
+	const outreach = createOutreach();
+	$effect(() => {
+		if (outreach.off) void goto(resolveAppPath('/inbox'), { replace: true });
+	});
 
 	onMount(() => {
 		if (!workspaceCtx.currentWorkspace) void workspaceCtx.initialize();

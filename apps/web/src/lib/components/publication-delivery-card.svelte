@@ -1,4 +1,6 @@
 <script lang="ts">
+	import MissingExtras from '#lib/components/missing-extras.svelte';
+	import ReconnectWait from '#lib/components/reconnect-wait.svelte';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import type { components } from '#lib/api/types.js';
 	import { Badge } from '@openpost/ui/components/badge';
@@ -16,7 +18,17 @@
 		ApiRendition,
 		'id' | 'platform' | 'target_key' | 'status' | 'external_url' | 'delivery' | 'account'
 	> &
-		Partial<Pick<ApiRendition, 'error_message' | 'error_action' | 'error_retryable'>>;
+		Partial<
+			Pick<
+				ApiRendition,
+				| 'error_message'
+				| 'error_action'
+				| 'error_retryable'
+				| 'missing_extras'
+				| 'reconnect_wait_until'
+				| 'late_answer_until'
+			>
+		>;
 
 	let {
 		rendition,
@@ -36,6 +48,7 @@
 		retrying?: boolean;
 		/** Overrides the human failure reason when the caller has a better one. */
 		errorMessage?: string;
+		/** Sends a failed post again, or adds what a published one is missing. */
 		onRetry?: (renditionID: string) => void | Promise<void>;
 		/** Opens the post for editing. Offered instead of Retry when retrying cannot succeed. */
 		onEdit?: (renditionID: string) => void | Promise<void>;
@@ -85,7 +98,12 @@
 					m.activity_unknown_failure()
 			: ''
 	);
+	const waitState = $derived.by(() => {
+		if (rendition.reconnect_wait_until) return m.reconnect_wait_state();
+		return rendition.late_answer_until ? m.late_post_state() : '';
+	});
 	const tone = $derived.by(() => {
+		if (waitState) return 'warning' as const;
 		if (['live', 'published', 'success'].includes(presentedState)) return 'success' as const;
 		if (failed) return 'destructive' as const;
 		if (['queued', 'submitted', 'processing', 'awaiting_user'].includes(presentedState)) {
@@ -104,7 +122,7 @@
 
 <article
 	class={[
-		'flex min-w-0 items-start gap-3',
+		'flex min-w-0 flex-wrap items-start gap-3',
 		variant === 'card' ? 'rounded-xl border bg-card p-4' : 'py-3'
 	]}
 >
@@ -119,7 +137,7 @@
 		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
 			<p class="min-w-0 truncate font-medium">{projectedName}</p>
 			<span class="text-xs text-muted-foreground">{platformName}</span>
-			<Badge {tone} class="shrink-0">{deliveryStateLabel(presentedState)}</Badge>
+			<Badge {tone} class="shrink-0">{waitState || deliveryStateLabel(presentedState)}</Badge>
 		</div>
 		{#if reason}
 			<p class="mt-1.5 text-sm text-destructive">{reason}</p>
@@ -196,5 +214,25 @@
 			{m.publication_view_on_platform({ platform: platformName })}
 			<ThemeIcon role="external-link" class="ms-1.5 size-3.5" />
 		</Button>
+	{/if}
+	{#if rendition.reconnect_wait_until}
+		<div class="basis-full sm:ps-9">
+			<ReconnectWait
+				until={rendition.reconnect_wait_until}
+				onReconnect={onManualResolution && (() => onManualResolution(rendition.id))}
+			/>
+		</div>
+	{/if}
+	{#if rendition.missing_extras?.length}
+		<!-- A row of its own: beside the link it would be a narrow strip on a phone. -->
+		<div class="basis-full sm:ps-9">
+			<MissingExtras
+				missing={rendition.missing_extras}
+				{platformName}
+				adding={retrying}
+				onAdd={onRetry && (() => onRetry(rendition.id))}
+				onReconnect={onManualResolution && (() => onManualResolution(rendition.id))}
+			/>
+		</div>
 	{/if}
 </article>

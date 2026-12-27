@@ -155,13 +155,38 @@ func (s *Service) List(ctx context.Context) ([]State, error) {
 		}
 		state.Configured = desired != ""
 		state.SecretConfigured = definition.Secret && desired != ""
-		state.RestartPending = desired != s.runtime[definition.Key]
+		state.RestartPending = !definition.Live && desired != s.runtime[definition.Key]
 		if !definition.Secret {
 			state.Value = desired
 		}
 		states = append(states, state)
 	}
 	return states, nil
+}
+
+// LiveValues returns the current values of the settings that work without a
+// restart (PostCC).
+func (s *Service) LiveValues(ctx context.Context) (map[string]string, error) {
+	values := make(map[string]string)
+	var keys []string
+	for _, definition := range config.ManagedSettingDefinitions() {
+		if definition.Live {
+			keys = append(keys, definition.Key)
+			values[definition.Key] = s.fallback[definition.Key]
+		}
+	}
+	var rows []models.InstanceSetting
+	if err := s.db.NewSelect().Model(&rows).Where("key IN (?)", bun.List(keys)).Scan(ctx); err != nil {
+		return nil, fmt.Errorf("failed to read live instance settings: %w", err)
+	}
+	for _, row := range rows {
+		value, err := s.decrypt(row)
+		if err != nil {
+			return nil, err
+		}
+		values[row.Key] = value
+	}
+	return values, nil
 }
 
 func (s *Service) Save(ctx context.Context, userID string, updates []Update) (bool, error) {

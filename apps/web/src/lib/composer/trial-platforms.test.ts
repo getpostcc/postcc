@@ -74,7 +74,6 @@ describe('trial platforms', () => {
 			'mastodon'
 		]);
 		expect(list.filter((platform) => platform.closed).map((platform) => platform.key)).toEqual([
-			'tiktok',
 			'instagram',
 			'facebook',
 			'x',
@@ -90,9 +89,25 @@ describe('trial platforms', () => {
 		expect(read('ws-1', 'images_text', now)).toEqual(['bluesky', 'discord']);
 		expect(read('ws-1', '', hosted('youtube', 'tiktok'))).toEqual(['youtube', 'tiktok']);
 
-		// The author's own choice stays, open or not.
-		writeTrialPlatforms('ws-1', ['tiktok', 'discord']);
-		expect(read('ws-1', '', now)).toEqual(['tiktok', 'discord']);
+		// TikTok is not supported there: it stands in the list only for somebody it is open to.
+		expect(now.map((platform) => platform.key)).not.toContain('tiktok');
+
+		// The author's own choice stays, open or not, as long as the list holds it:
+		// one that left the list could not be taken back.
+		writeTrialPlatforms('ws-1', ['tiktok', 'instagram', 'discord']);
+		expect(read('ws-1', '', now)).toEqual(['instagram', 'discord']);
+		expect(read('ws-1', '', hosted('youtube', 'tiktok', 'discord'))).toEqual([
+			'tiktok',
+			'instagram',
+			'discord'
+		]);
+	});
+
+	it('offers nothing the hosted service does not support while its answer is missing', () => {
+		const list = trialPlatformList(undefined, true).map((platform) => platform.key);
+		expect(list).toContain('youtube');
+		expect(list).not.toContain('tiktok');
+		expect(everywhere.map((platform) => platform.key)).toContain('tiktok');
 	});
 
 	it('remembers an empty choice instead of going back to the default', () => {

@@ -111,6 +111,15 @@ type UserSession struct {
 	LastUsedAt time.Time `bun:",nullzero" json:"last_used_at"`
 	RevokedAt  time.Time `bun:",nullzero" json:"revoked_at"`
 	CreatedAt  time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+
+	// PostCC: which client signed in, and which of a phone app's credentials
+	// still works (see migration 9030).
+	Client                  string    `bun:",nullzero,notnull,default:'web'" json:"client"`
+	AppVersion              string    `bun:"app_version,notnull" json:"app_version"`
+	CredentialVersion       int       `bun:"credential_version,notnull" json:"-"`
+	CredentialIssuedAt      time.Time `bun:"credential_issued_at,nullzero" json:"-"`
+	PreviousCredentialUntil time.Time `bun:"previous_credential_until,nullzero" json:"-"`
+	RenewalNonceHash        string    `bun:"renewal_nonce_hash,notnull" json:"-"`
 }
 
 type UserImpersonationGrant struct {
@@ -180,6 +189,9 @@ type OIDCAuthRequest struct {
 	ReauthAction       string    `bun:"reauth_action,notnull,default:''" json:"reauth_action,omitempty"`
 	ReturnPath         string    `bun:"return_path,notnull,default:'/'" json:"return_path"`
 	Native             bool      `bun:",notnull,default:false" json:"native"`
+	AppChallenge       string    `bun:"app_challenge,notnull" json:"-"`
+	ProvidedName       string    `bun:"provided_name,notnull" json:"-"`
+	ProvidedFor        string    `bun:"provided_for,notnull" json:"-"`
 	ExpiresAt          time.Time `bun:",notnull" json:"expires_at"`
 	ConsumedAt         time.Time `bun:",nullzero" json:"consumed_at,omitempty"`
 	CreatedAt          time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
@@ -249,10 +261,11 @@ type OIDCNativeHandoff struct {
 	ID             string    `bun:",pk" json:"id"`
 	CodeHash       string    `bun:"code_hash,unique,notnull" json:"-"`
 	UserID         string    `bun:"user_id,notnull" json:"user_id"`
-	SessionID      string    `bun:"session_id,notnull" json:"session_id"`
+	SessionID      string    `bun:"session_id,nullzero" json:"session_id"`
 	Purpose        string    `bun:",notnull,default:'login'" json:"purpose"`
 	Action         string    `bun:",notnull,default:''" json:"action,omitempty"`
 	TokenEncrypted []byte    `bun:"token_encrypted,notnull" json:"-"`
+	AppChallenge   string    `bun:"app_challenge,notnull" json:"-"`
 	ExpiresAt      time.Time `bun:",notnull" json:"expires_at"`
 	ConsumedAt     time.Time `bun:",nullzero" json:"consumed_at,omitempty"`
 	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
@@ -598,4 +611,21 @@ type OrganizationLifecycleAuditEvent struct {
 	ActorUserID      string    `bun:"actor_user_id,nullzero" json:"actor_user_id,omitempty"`
 	Action           string    `bun:",notnull" json:"action"`
 	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+}
+
+// AppleAuthorization is what Apple needs to hear when a person leaves (PostCC).
+// Without an IdentityID the linked sign-in is gone and Apple is still to be
+// told.
+type AppleAuthorization struct {
+	bun.BaseModel `bun:"table:apple_authorizations"`
+
+	ID              string    `bun:",pk"`
+	IdentityID      string    `bun:"identity_id,nullzero"`
+	Subject         string    `bun:",notnull"`
+	ClientID        string    `bun:"client_id,notnull"`
+	RefreshTokenEnc []byte    `bun:"refresh_token_encrypted,notnull"`
+	RevokeAttempts  int       `bun:"revoke_attempts,notnull"`
+	RevokeAfter     time.Time `bun:"revoke_after,notnull"`
+	CreatedAt       time.Time `bun:"created_at,notnull"`
+	UpdatedAt       time.Time `bun:"updated_at,notnull"`
 }

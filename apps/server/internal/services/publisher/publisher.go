@@ -27,7 +27,6 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/provideruserresolutions"
 	"github.com/openpost/backend/internal/services/providerwrite"
-	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
@@ -200,13 +199,48 @@ func (s *Service) UpdateJobRetryAt(ctx context.Context, db bun.IDB, jobID, jobTy
 	})
 }
 
+// LockPublishTarget locks the post of a publish job until the transaction
+// ends. Two destinations can give up at the same moment, and whoever comes
+// second has to see the first one's result, or neither would settle the post.
+// It comes before any write to the job, and the post's Organization before
+// both, because a person who publishes again locks them in this order.
+func (s *Service) LockPublishTarget(ctx context.Context, tx bun.Tx, jobPayload string) error {
+	var targets publishJobTargets
+	if err := json.Unmarshal([]byte(jobPayload), &targets); err != nil {
+		return err
+	}
+	var publication models.Publication
+	err := tx.NewSelect().Model(&publication).Column("id", "workspace_id").Where("id = ?", targets.PublicationID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return lockPublication(ctx, tx, &publication)
+}
+
 // MarkTerminalPublishFailure stops advertising an automatic retry once the
 // worker has exhausted a publish job's attempts. The worker calls it in the
-// same transaction as its lease-fenced terminal failure write.
+// same transaction as its lease-fenced terminal failure write, after
+// LockPublishTarget.
 func (s *Service) MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string) error {
-	return updateRetryableFailures(ctx, db, jobID, jobType, jobPayload, func(query *bun.UpdateQuery) *bun.UpdateQuery {
+	if jobType != jobregistry.TypePublishPublication {
+		return nil
+	}
+	var targets publishJobTargets
+	if err := json.Unmarshal([]byte(jobPayload), &targets); err != nil {
+		return err
+	}
+	if err := updateRetryableFailures(ctx, db, jobID, jobType, jobPayload, func(query *bun.UpdateQuery) *bun.UpdateQuery {
 		return query.Set("error_retryable = ?", false).Set("error_retry_at = NULL")
-	})
+	}); err != nil {
+		return err
+	}
+	if targets.Action == "reply" {
+		return nil
+	}
+	return s.pushTerminalFailure(ctx, db, jobID, targets.PublicationID)
 }
 
 func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload string) error {
@@ -251,9 +285,16 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 				"platform": rendition.Platform,
 			})
 		}
-		err := s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID)
+		// Before anything about it changes, or a repeated run would send it.
+		err := heldBack(rendition)
+		if err == nil {
+			err = s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID)
+		}
 		if err == nil {
 			err = s.publishRendition(ctx, publication, rendition, receiptByRendition[rendition.ID], readinessIntent)
+		}
+		if err != nil {
+			err = s.keepForReconnect(ctx, publication, rendition, receiptByRendition[rendition.ID], payload.WaitingSince, err)
 		}
 		if err != nil {
 			s.recordRenditionFailure(ctx, publication, rendition, wasRetry, err, &outcome)
@@ -270,9 +311,11 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 func (s *Service) loadAuthorizedRenditions(ctx context.Context, publicationID, renditionID string, receipts []models.PublicationAuthorization) ([]models.Rendition, map[string]*models.PublicationAuthorization, error) {
 	receiptByRendition := make(map[string]*models.PublicationAuthorization, len(receipts))
 	allowedRenditionIDs := make([]string, 0, len(receipts))
+	receiptIDs := make([]string, 0, len(receipts))
 	for index := range receipts {
 		receiptByRendition[receipts[index].RenditionID] = &receipts[index]
 		allowedRenditionIDs = append(allowedRenditionIDs, receipts[index].RenditionID)
+		receiptIDs = append(receiptIDs, receipts[index].ID)
 	}
 	var renditions []models.Rendition
 	query := s.db.NewSelect().Model(&renditions).
@@ -286,6 +329,11 @@ func (s *Service) loadAuthorizedRenditions(ctx context.Context, publicationID, r
 		})).
 		Where("(status != ? OR error_retryable = ?)", models.RenditionStatusFailed, true).
 		Where("id IN (?)", bun.List(allowedRenditionIDs)).
+		// A destination that waits for its account has a job of its own from
+		// then on. A repeated run of this one must not send it as well.
+		Where(`NOT EXISTS (SELECT 1 FROM publication_authorizations AS own JOIN publication_authorizations AS newer
+			ON newer.rendition_id = own.rendition_id AND newer.action = own.action AND newer.job_id <> own.job_id AND newer.confirmed_at > own.confirmed_at
+			WHERE own.id IN (?) AND own.rendition_id = rendition.id)`, bun.List(receiptIDs)).
 		Order("position ASC", "id ASC")
 	if renditionID != "" {
 		query = query.Where("id = ?", renditionID)
@@ -443,7 +491,7 @@ func (s *Service) persistTerminalPreflightFailure(
 
 	var failed []string
 	var status string
-	if err := s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
+	if err := s.publicationTx(ctx, &publication, func(ctx context.Context, tx bun.Tx) error {
 		var txErr error
 		failed, status, txErr = s.failScheduledRenditionsTx(ctx, tx, &publication, receipts, failure)
 		return txErr
@@ -463,6 +511,8 @@ func (s *Service) persistTerminalPreflightFailure(
 	return nil
 }
 
+// failScheduledRenditionsTx runs with the publication's row locked, before the
+// renditions, and leaves that row alone when this job owns no scheduled one.
 func (s *Service) failScheduledRenditionsTx(
 	ctx context.Context,
 	tx bun.Tx,
@@ -471,15 +521,10 @@ func (s *Service) failScheduledRenditionsTx(
 	failure Failure,
 ) ([]string, string, error) {
 	now := time.Now().UTC()
-	// Lock the publication row before renditions to keep the canonical
-	// publications -> renditions lock order without writing the row when
-	// this job owns no scheduled renditions.
-	if err := publishrecovery.LockPublicationRow(ctx, tx, publication.ID); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return nil, "", err
-	}
 	failed := make([]string, 0, len(receipts))
 	for _, receipt := range receipts {
 		result, err := setDeliveryFailure(tx.NewUpdate().Model((*models.Rendition)(nil)), failure, now).
+			Set("reconnect_wait_at = NULL, reconnect_ask_at = NULL").
 			Where("id = ? AND publication_id = ? AND status = ?", receipt.RenditionID, publication.ID, models.RenditionStatusScheduled).
 			Exec(ctx)
 		if err != nil {

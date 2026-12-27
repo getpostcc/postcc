@@ -178,33 +178,46 @@ type PublicationSegmentResponse struct {
 }
 
 type RenditionResponse struct {
-	ID               string                     `json:"id"`
-	PublicationID    string                     `json:"publication_id"`
-	SocialAccountID  string                     `json:"social_account_id"`
-	Account          *RenditionAccountIdentity  `json:"account,omitempty" doc:"Bounded destination account identity resolved from stored account state; no provider I/O"`
-	TargetKey        string                     `json:"target_key"`
-	Platform         string                     `json:"platform"`
-	Profile          string                     `json:"profile"`
-	OutputProfile    string                     `json:"output_profile"`
-	FormatLocked     bool                       `json:"format_locked"`
-	ScheduleOverride string                     `json:"schedule_override,omitempty"`
-	Body             string                     `json:"body"`
-	Title            string                     `json:"title"`
-	Description      string                     `json:"description"`
-	Settings         map[string]interface{}     `json:"settings"`
-	Status           string                     `json:"status"`
-	ExternalID       string                     `json:"external_id,omitempty"`
-	ExternalURL      string                     `json:"external_url,omitempty"`
-	ErrorMessage     string                     `json:"error_message,omitempty"`
-	ErrorKind        string                     `json:"error_kind,omitempty"`
-	ErrorCode        string                     `json:"error_code,omitempty"`
-	ErrorHTTPStatus  int                        `json:"error_http_status,omitempty"`
-	ErrorRetryable   bool                       `json:"error_retryable"`
-	ErrorRetryAt     string                     `json:"error_retry_at,omitempty"`
-	ErrorAction      string                     `json:"error_action,omitempty"`
-	Delivery         *ProviderDeliveryResponse  `json:"delivery,omitempty"`
-	Segments         []RenditionSegmentResponse `json:"segments"`
-	Media            []MediaSummary             `json:"media"`
+	ID               string                    `json:"id"`
+	PublicationID    string                    `json:"publication_id"`
+	SocialAccountID  string                    `json:"social_account_id"`
+	Account          *RenditionAccountIdentity `json:"account,omitempty" doc:"Bounded destination account identity resolved from stored account state; no provider I/O"`
+	TargetKey        string                    `json:"target_key"`
+	Platform         string                    `json:"platform"`
+	Profile          string                    `json:"profile"`
+	OutputProfile    string                    `json:"output_profile"`
+	FormatLocked     bool                      `json:"format_locked"`
+	ScheduleOverride string                    `json:"schedule_override,omitempty"`
+	Body             string                    `json:"body"`
+	Title            string                    `json:"title"`
+	Description      string                    `json:"description"`
+	Settings         map[string]interface{}    `json:"settings"`
+	Status           string                    `json:"status"`
+	ExternalID       string                    `json:"external_id,omitempty"`
+	ExternalURL      string                    `json:"external_url,omitempty"`
+	ErrorMessage     string                    `json:"error_message,omitempty"`
+	ErrorKind        string                    `json:"error_kind,omitempty"`
+	ErrorCode        string                    `json:"error_code,omitempty"`
+	ErrorHTTPStatus  int                       `json:"error_http_status,omitempty"`
+	ErrorRetryable   bool                      `json:"error_retryable"`
+	ErrorRetryAt     string                    `json:"error_retry_at,omitempty"`
+	ErrorAction      string                    `json:"error_action,omitempty"`
+	// ReconnectWaitUntil is set while a planned destination waits.
+	ReconnectWaitUntil string `json:"reconnect_wait_until,omitempty" doc:"Set while a planned post waits for this account to be reconnected. Once the account works again it goes out by itself, unless it is more than 24 hours late by then. It counts as failed at this time."`
+	// LateAnswerUntil is set while its author is asked about a late one.
+	LateAnswerUntil string                     `json:"late_answer_until,omitempty" doc:"Set when the account works again but the planned time is more than 24 hours ago, so PostCC does not send the post by itself. Retry this destination to send it now, give the post a new time, or cancel it. Without an answer it counts as failed at this time."`
+	MissingExtras   []MissingExtraResponse     `json:"missing_extras,omitempty" doc:"What the platform did not take although the post is published there. Retrying the destination adds it and never sends the post again."`
+	Delivery        *ProviderDeliveryResponse  `json:"delivery,omitempty"`
+	Segments        []RenditionSegmentResponse `json:"segments"`
+	Media           []MediaSummary             `json:"media"`
+}
+
+// MissingExtraResponse is a cover, caption file or playlist entry a platform
+// did not take although it has the post.
+type MissingExtraResponse struct {
+	Extra  string `json:"extra" enum:"thumbnail,caption,playlist"`
+	Reason string `json:"reason" enum:"busy,verify_phone,reconnect,permission,daily_quota,not_found,refused" doc:"Why it is missing"`
+	Adding bool   `json:"adding" doc:"It is being added right now, or will be tried again without a person"`
 }
 
 // RenditionAccountIdentity is the bounded destination account identity

@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/organizationguard"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -175,7 +176,21 @@ func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []Save
 		}
 	}
 
+	s.releaseWaitingPosts(ctx, accounts, now)
 	return accounts, nil
+}
+
+// releaseWaitingPosts sends the planned posts that waited for these accounts.
+// The accounts are saved, so a failure here only delays them: the check of
+// scheduled accounts releases them as well.
+func (s *AccountSaver) releaseWaitingPosts(ctx context.Context, accounts []*models.SocialAccount, now time.Time) {
+	ids := make([]string, 0, len(accounts))
+	for _, account := range accounts {
+		ids = append(ids, account.ID)
+	}
+	if err := reconnectwait.Release(ctx, s.db, now, ids...); err != nil {
+		log.Printf("[AccountSaver] Failed to release posts that waited for a reconnected account: %v", err)
+	}
 }
 
 func checkSaveAccountCohort(first SaveAccountInput, inputs []SaveAccountInput) error {

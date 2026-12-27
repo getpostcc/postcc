@@ -309,7 +309,10 @@ const fullPublicationFixture = `{
 			"error_http_status": 502,
 			"error_retryable": true,
 			"error_retry_at": "2026-07-04T21:10:00Z",
-			"error_action": "retry"
+			"error_action": "retry",
+			"missing_extras": [{"extra": "thumbnail", "reason": "busy", "adding": true}],
+			"reconnect_wait_until": "2026-07-11T21:00:00Z",
+			"late_answer_until": "2026-07-13T21:00:00Z"
 		}
 	],
 	"media": [],

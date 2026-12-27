@@ -202,15 +202,17 @@ type MCPHandler struct {
 	providers        map[string]platform.Adapter
 	providersMu      sync.RWMutex
 	dynamicMastodon  bool
-	tokenEncryptor   *servicecrypto.TokenEncryptor
-	tokenSource      AccessTokenSource
-	readiness        *providerreadiness.Service
-	serverVersion    string
-	featureGate      engagementservice.FeatureGate
-	engagement       *engagementservice.Service
-	trackedLinks     *trackedLinkHandler
-	toolMode         mcpToolMode
-	capabilities     *CapabilityResolverHandler
+	// hosted: this is PostCC's own service (SetHosted).
+	hosted         bool
+	tokenEncryptor *servicecrypto.TokenEncryptor
+	tokenSource    AccessTokenSource
+	readiness      *providerreadiness.Service
+	serverVersion  string
+	featureGate    engagementservice.FeatureGate
+	engagement     *engagementservice.Service
+	trackedLinks   *trackedLinkHandler
+	toolMode       mcpToolMode
+	capabilities   *CapabilityResolverHandler
 	// destinationOptions reads the lists that belong to one account.
 	destinationOptions *DestinationOptionsHandler
 	// allowance reads the plan's limits and usage for get_allowance.
@@ -320,6 +322,12 @@ func (h *MCPHandler) SetProviderCatalog(providers map[string]platform.Adapter, d
 	defer h.providersMu.Unlock()
 	h.providers = cloneProviderAdapters(providers)
 	h.dynamicMastodon = dynamicMastodon
+}
+
+// SetHosted says that this is PostCC's own service, which does not support every
+// platform that a self-hosted server can set up.
+func (h *MCPHandler) SetHosted(hosted bool) {
+	h.hosted = hosted
 }
 
 func (h *MCPHandler) SetProvider(name string, adapter platform.Adapter) {

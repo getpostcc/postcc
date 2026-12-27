@@ -34,6 +34,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverText } from '#lib/server-text.svelte.ts';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { createOutreach } from '#lib/outreach.ts';
 	import { formatActivityTime, formatFullTimestamp } from '#lib/relative-time.ts';
 	import {
 		isSubmitShortcut,
@@ -100,6 +101,7 @@
 	// Simple mode keeps one job here: answer comments, or set them aside. Messages,
 	// follow-up flags, saved ideas and automations stay in the full navigation.
 	const simple = $derived(interfaceMode.mode === 'simple');
+	const outreach = createOutreach();
 
 	// The follow-up view lives in the URL so it survives a reload. It shows read items too,
 	// since people usually flag a question while reading it.
@@ -1102,7 +1104,7 @@
 					>
 						<ThemeIcon role="refresh" class="size-4" />{m.engagement_refresh()}
 					</DropdownMenu.Item>
-					{#if !simple}
+					{#if !simple && outreach.offered}
 						<DropdownMenu.Item class="min-h-11">
 							{#snippet child({ props })}
 								<a {...props} href="/grow">

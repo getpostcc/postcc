@@ -304,3 +304,63 @@ func TestRemovingAnAccountLeavesTheProviderAuthorizationAnotherWorkspaceStillUse
 	require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
 	require.Equal(t, "token-harbour", adapter.token)
 }
+
+// Meta withdraws everything a person granted one app, and Facebook Pages and
+// the Instagram accounts linked to them are connected through the same app.
+func TestRemovingAMetaAccountLeavesTheSamePersonsOtherMetaAccountsConnected(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	db := testdb.New(t)
+	seedAccountRemovalWorkspace(t, db)
+	encryptor := crypto.NewTokenEncryptor("test-key")
+	now := time.Now().UTC()
+	for _, connection := range []struct{ id, platform, app, subject string }{
+		{"page", "facebook", "meta-app", "person-1"},
+		{"profile", "instagram", "meta-app", "person-1"},
+		{"stranger", "facebook", "meta-app", "person-2"},
+		{"threads", "threads", "meta-app", "person-1"},
+		{"elsewhere", "instagram", "another-app", "person-1"},
+	} {
+		token, err := encryptor.Encrypt("token-" + connection.id)
+		require.NoError(t, err)
+		_, err = db.NewInsert().Model(&models.OAuthGrant{
+			ID: "grant-" + connection.id, WorkspaceID: "workspace-1", Provider: connection.platform, ProviderProjectID: connection.app,
+			ProviderSubject: connection.subject, AccessTokenEnc: token, TokenVersion: 1, ExecutionMode: "oauth2",
+			AuthorizationEvidence: `{"source":"test"}`, ValidationStatus: "valid", ValidatedAt: now, CreatedAt: now, UpdatedAt: now,
+		}).Exec(ctx)
+		require.NoError(t, err)
+		_, err = db.NewInsert().Model(&models.SocialAccount{
+			ID: "account-" + connection.id, WorkspaceID: "workspace-1", Slug: "account-" + connection.id, Platform: connection.platform,
+			AccountID: "id-" + connection.id, OAuthGrantID: "grant-" + connection.id, AccessTokenEnc: []byte{}, RefreshTokenEnc: []byte{}, IsActive: true,
+		}).Exec(ctx)
+		require.NoError(t, err)
+	}
+	// Connected before the person was recorded with an authorization.
+	legacy, err := encryptor.Encrypt("token-legacy")
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "account-legacy", WorkspaceID: "workspace-1", Slug: "account-legacy", Platform: "facebook",
+		AccountID: "id-legacy", AccessTokenEnc: legacy, RefreshTokenEnc: []byte{}, IsActive: true,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	adapter := &authorizationRevokingAdapter{}
+	handler := NewOAuthHandler(db, encryptor, map[string]platform.Adapter{"facebook": adapter, "instagram": adapter}, testAuthenticator{}, false, "https://app.openpost.test")
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	handler.RevokeAccountGrant(api)
+	for _, step := range []struct{ remove, wantAsked, why string }{
+		{"legacy", "", "nothing says whose login it is"},
+		{"page", "", "the same person's Instagram account would be disconnected too"},
+		{"profile", "token-profile", "it is the person's last account of this app"},
+		{"stranger", "token-stranger", "nobody else's account depends on it"},
+	} {
+		adapter.token = ""
+		response := oauthSelectionRequest(t, e, http.MethodDelete, "/api/v1/accounts/account-"+step.remove+"/grant", nil, true)
+		require.Equal(t, http.StatusNoContent, response.Code, response.Body.String())
+		require.Equal(t, step.wantAsked, adapter.token, step.why)
+		var account models.SocialAccount
+		require.NoError(t, db.NewSelect().Model(&account).Where("id = ?", "account-"+step.remove).Scan(ctx))
+		require.False(t, account.IsActive)
+	}
+}

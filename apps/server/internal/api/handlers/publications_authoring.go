@@ -156,6 +156,10 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 	renditionInputs []RenditionInput,
 	accounts map[string]models.SocialAccount,
 ) error {
+	renditionInputs, positions, err := unpublishedRenditionInputsTx(ctx, tx, publication.ID, renditionInputs, accounts)
+	if err != nil {
+		return err
+	}
 	if err := preserveRenditionMentionInputs(ctx, tx, publication.ID, renditionInputs, accounts); err != nil {
 		return err
 	}
@@ -166,17 +170,14 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 	if err := tx.NewSelect().
 		Model((*models.Rendition)(nil)).
 		Column("id").
-		Where("publication_id = ?", publication.ID).
+		Where("publication_id = ? AND status <> ?", publication.ID, models.RenditionStatusPublished).
 		Scan(ctx, &renditionIDs); err != nil {
 		return err
 	}
 	if err := h.rejectReplyJobsForReplacedTargetsTx(ctx, tx, publication.ID, renditionIDs); err != nil {
 		return err
 	}
-	if _, err := tx.NewDelete().
-		Model((*models.Rendition)(nil)).
-		Where("publication_id = ?", publication.ID).
-		Exec(ctx); err != nil {
+	if err := renditionservice.DeleteRowsTx(ctx, tx, renditionIDs); err != nil {
 		return err
 	}
 	segments, loadedInputs, err := h.loadCanonicalSegmentInputsWithDB(ctx, tx, publication.ID)
@@ -186,7 +187,7 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 	if segmentInputs == nil {
 		segmentInputs = loadedInputs
 	}
-	return h.insertRenditions(ctx, tx, publication, segments, segmentInputs, renditionInputs, nil, accounts, nil)
+	return h.insertRenditions(ctx, tx, publication, segments, segmentInputs, renditionInputs, nil, accounts, positions)
 }
 
 //nolint:gocyclo // The transaction preserves revision checks and both replacement and upsert semantics across renditions.
@@ -208,48 +209,84 @@ func (h *PublicationHandler) upsertRenditions(api huma.API) {
 			return nil, err
 		}
 		userID := middleware.GetUserID(ctx)
-		publication, err := h.loadPublicationForEdit(ctx, input.PathID, userID)
-		if err != nil {
-			return nil, err
+		if strings.TrimSpace(input.IdempotencyKey) != "" {
+			request, err := publicationIdempotencyRequest(ctx, "", "upsert-publication-renditions", input.IdempotencyKey)
+			if err != nil {
+				return nil, err
+			}
+			response, err := h.upsertRenditionsIdempotent(ctx, userID, input.PathID, input.Body.ExpectedRevision, input.Body.Renditions, request)
+			if err != nil {
+				return nil, publicationMutationHTTPError(err, "failed to update publication renditions")
+			}
+			return &PublicationOutput{Body: response}, nil
 		}
-		accountMap, err := h.loadAccounts(ctx, publication.WorkspaceID, renditionAccountIDs(input.Body.Renditions))
+		publication, accountMap, err := h.prepareRenditionUpsert(ctx, userID, input.PathID, input.Body.Renditions)
 		if err != nil {
-			return nil, err
-		}
-		if err := h.validateMediaBelongsToWorkspace(ctx, publication.WorkspaceID, allPublicationMediaIDs(nil, nil, input.Body.Renditions)); err != nil {
 			return nil, err
 		}
 		var response PublicationResponse
-		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, requestErr := mutationIdempotencyRequest(ctx, publication.WorkspaceID, "upsert-publication-renditions", input.IdempotencyKey)
-			if requestErr != nil {
-				return nil, requestErr
-			}
-			request.ResourceID = publication.ID
-			request.RequestHash, requestErr = idempotency.Hash(struct {
-				PublicationID    string           `json:"publication_id"`
-				ExpectedRevision int              `json:"expected_revision"`
-				Renditions       []RenditionInput `json:"renditions"`
-			}{publication.ID, input.Body.ExpectedRevision, input.Body.Renditions})
-			if requestErr != nil {
-				return nil, publicationMutationHTTPError(requestErr, "failed to normalize rendition update")
-			}
-			result, executeErr := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
-				return h.upsertRenditionsTx(txCtx, tx, userID, publication.ID, input.Body.ExpectedRevision, input.Body.Renditions, accountMap)
-			})
-			response, err = result.Value, executeErr
-		} else {
-			err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-				var txErr error
-				response, txErr = h.upsertRenditionsTx(txCtx, tx, userID, publication.ID, input.Body.ExpectedRevision, input.Body.Renditions, accountMap)
-				return txErr
-			})
-		}
-		if err != nil {
+		if err := h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+			var txErr error
+			response, txErr = h.upsertRenditionsTx(txCtx, tx, userID, publication.ID, input.Body.ExpectedRevision, input.Body.Renditions, accountMap)
+			return txErr
+		}); err != nil {
 			return nil, publicationMutationHTTPError(err, "failed to update publication renditions")
 		}
 		return &PublicationOutput{Body: response}, nil
 	})
+}
+
+func (h *PublicationHandler) prepareRenditionUpsert(
+	ctx context.Context, userID, publicationID string, renditions []RenditionInput,
+) (*models.Publication, map[string]models.SocialAccount, error) {
+	publication, err := h.loadPublicationForEdit(ctx, publicationID, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	accountMap, err := h.loadAccounts(ctx, publication.WorkspaceID, renditionAccountIDs(renditions))
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := h.validateMediaBelongsToWorkspace(ctx, publication.WorkspaceID, allPublicationMediaIDs(nil, nil, renditions)); err != nil {
+		return nil, nil, err
+	}
+	return publication, accountMap, nil
+}
+
+// upsertRenditionsIdempotent looks up what an earlier request with the key did
+// before it checks the post and the accounts, which may have changed since.
+func (h *PublicationHandler) upsertRenditionsIdempotent(
+	ctx context.Context,
+	userID string,
+	publicationID string,
+	expectedRevision int,
+	renditions []RenditionInput,
+	request idempotency.Request,
+) (PublicationResponse, error) {
+	publication, err := h.loadPublicationOfEditor(ctx, publicationID, userID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	request.WorkspaceID, request.ResourceID = publication.WorkspaceID, publication.ID
+	request.RequestHash, err = idempotency.Hash(struct {
+		PublicationID    string           `json:"publication_id"`
+		ExpectedRevision int              `json:"expected_revision"`
+		Renditions       []RenditionInput `json:"renditions"`
+	}{publication.ID, expectedRevision, renditions})
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	if replay, found, err := idempotency.Replay[PublicationResponse](ctx, h.db, request); found || err != nil {
+		return replay.Value, err
+	}
+	_, accountMap, err := h.prepareRenditionUpsert(ctx, userID, publicationID, renditions)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	result, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
+		return h.upsertRenditionsTx(txCtx, tx, userID, publication.ID, expectedRevision, renditions, accountMap)
+	})
+	return result.Value, err
 }
 
 //nolint:gocyclo // The transaction preserves revision checks and partial upsert semantics.
@@ -274,6 +311,9 @@ func (h *PublicationHandler) upsertRenditionsTx(
 		return PublicationResponse{}, err
 	}
 	before := response
+	if renditions, _, err = unpublishedRenditionInputsTx(ctx, tx, publication.ID, renditions, accountMap); err != nil {
+		return PublicationResponse{}, err
+	}
 	if err := h.defaultNewTextCardDestinations(ctx, tx, publication.ID, renditions, accountMap); err != nil {
 		return PublicationResponse{}, err
 	}

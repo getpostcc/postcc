@@ -176,6 +176,21 @@ func publishPublicationIdentity(payload string) (Identity, error) {
 	return Identity{ScopeID: publicationID, DedupeKey: "authorization:" + batchID + ":" + target}, nil
 }
 
+// renditionExtrasIdentity allows one active try per published destination.
+func renditionExtrasIdentity(payload string) (Identity, error) {
+	var decoded struct {
+		RenditionID string `json:"rendition_id"`
+	}
+	if err := json.Unmarshal([]byte(payload), &decoded); err != nil {
+		return Identity{}, &InvalidPayloadError{err: fmt.Errorf("decode rendition extras payload: %w", err)}
+	}
+	renditionID := strings.TrimSpace(decoded.RenditionID)
+	if renditionID == "" {
+		return Identity{}, &InvalidPayloadError{err: errors.New("rendition_id is required for adding extras")}
+	}
+	return Identity{ScopeID: renditionID, DedupeKey: "extras"}, nil
+}
+
 // StorageMultipartUpload names an incomplete storage multipart upload that a
 // storage deletion job aborts.
 type StorageMultipartUpload struct {

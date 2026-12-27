@@ -49,6 +49,8 @@ var columnTargets = []columnTarget{
 	{table: "social_accounts", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
 	{table: "oauth_account_selections", primaryKeys: []string{"id"}, columns: []string{"access_token_encrypted", "refresh_token_encrypted"}},
 	{table: "rendition_media_deliveries", primaryKeys: []string{"rendition_id", "media_id"}, columns: []string{"session_state_encrypted"}},
+	{table: "apple_authorizations", primaryKeys: []string{"id"}, columns: []string{"refresh_token_encrypted"}},
+	{table: "push_devices", primaryKeys: []string{"id"}, columns: []string{"token_encrypted"}},
 	{table: "external_webhook_subscriptions", primaryKeys: []string{"id"}, columns: []string{"secret_encrypted"}},
 }
 

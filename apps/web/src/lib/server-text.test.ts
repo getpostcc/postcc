@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { setLocale } from '#lib/paraglide/runtime.js';
+import { locales, setLocale } from '#lib/paraglide/runtime.js';
 import { loadServerText, serverOptionText, serverText } from './server-text.svelte.ts';
 
 afterEach(async () => {
@@ -13,6 +13,18 @@ async function readIn(locale: 'zh' | 'en' | 'de') {
 }
 
 describe('server text', () => {
+	it('says in every language that an account was not reconnected in time', () => {
+		const told = new Set(
+			locales.map((locale) => {
+				setLocale(locale, { reload: false });
+				return serverText(
+					'This account was not reconnected within seven days, so the post did not go out. Reconnect the account, then publish the post again.'
+				);
+			})
+		);
+		expect(told.size).toBe(locales.length);
+	});
+
 	it("shows server text in the reader's language", async () => {
 		await readIn('zh');
 

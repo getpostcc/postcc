@@ -6,7 +6,9 @@ import type { ProviderInfo, SocialAccount } from '#lib/api/client.ts';
 import {
 	HOSTED_FIRST_PLATFORMS,
 	isConnectorProvider,
+	platformIsUnsupported,
 	providerIsClosed,
+	providerIsLeftOut,
 	providerUnavailability
 } from '#lib/components/account-presentation.ts';
 import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
@@ -32,14 +34,18 @@ export type TrialPlatform = { key: string; closed: string };
 /**
  * The list before any account is connected. The hosted service puts what can be
  * connected now first and names the rest as closed, by the same judgement as the
- * window that connects an account. A self-hosted instance lists every platform.
+ * window that connects an account. A self-hosted instance lists every platform,
+ * and so does the hosted service, but for those it does not support, while its
+ * answer is missing.
  */
 export function trialPlatformList(
 	providers: readonly ProviderInfo[] | undefined,
 	hosted: boolean
 ): TrialPlatform[] {
 	if (!hosted || !providers)
-		return TRIAL_PLATFORMS.map((platform) => ({ key: platform, closed: '' }));
+		return TRIAL_PLATFORMS.filter((platform) => !platformIsUnsupported(platform, hosted)).map(
+			(platform) => ({ key: platform, closed: '' })
+		);
 	const direct = new Map(
 		providers
 			.filter((provider) => !isConnectorProvider(provider))
@@ -49,7 +55,7 @@ export function trialPlatformList(
 	const closed: TrialPlatform[] = [];
 	for (const platform of KNOWN_PLATFORMS) {
 		const provider = direct.get(platform);
-		if (!provider) continue;
+		if (!provider || providerIsLeftOut(provider, hosted)) continue;
 		if (!providerIsClosed(provider, hosted)) open.push({ key: platform, closed: '' });
 		else if (TRIAL_PLATFORMS.some((named) => named === platform))
 			closed.push({ key: platform, closed: providerUnavailability(provider, hosted).label });
@@ -81,7 +87,8 @@ export function normalizeTrialPlatforms(platforms: readonly string[]): string[] 
  * The platforms the author marked on this device. Before any choice they follow
  * what the organization said it mostly posts, and are the short-video trio
  * when it said nothing. A platform that cannot be connected yet is never marked
- * for the author: they would find out only after writing the post.
+ * for the author: they would find out only after writing the post. A choice that
+ * the list no longer holds is dropped, since nobody could take it back.
  */
 export function readTrialPlatforms(
 	workspaceId: string,
@@ -95,7 +102,8 @@ export function readTrialPlatforms(
 			.filter((platform) => open.includes(platform))
 			.slice(0, DEFAULT_COUNT);
 	}
-	return normalizeTrialPlatforms(stored.split(','));
+	const listed = new Set(list.map((platform) => platform.key));
+	return normalizeTrialPlatforms(stored.split(',')).filter((platform) => listed.has(platform));
 }
 
 export function writeTrialPlatforms(workspaceId: string, platforms: readonly string[]): void {

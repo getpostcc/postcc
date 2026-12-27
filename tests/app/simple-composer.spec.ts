@@ -555,7 +555,7 @@ test.describe("simple publish page", () => {
     request,
   }) => {
     const auth = await registerUser(request, `simple-hosted-${randomUUID()}@example.com`);
-    await createWorkspace(request, auth.token, "Hosted trial");
+    const workspace = await createWorkspace(request, auth.token, "Hosted trial");
     await page.setViewportSize({ width: 390, height: 844 });
     await markHostedEdition(page);
     let open = ["youtube", "discord", "bluesky", "mastodon"];
@@ -583,7 +583,8 @@ test.describe("simple publish page", () => {
       "Bluesky",
       "Discord",
       "Mastodon",
-      ...["TikTok", "Instagram", "Facebook", "X", "Threads", "LinkedIn"].map(
+      // TikTok is not supported there, so nothing says that it will open.
+      ...["Instagram", "Facebook", "X", "Threads", "LinkedIn"].map(
         (name) => new RegExp(`^\\s*${name}\\s+· Coming later\\s*$`),
       ),
     ]);
@@ -593,15 +594,24 @@ test.describe("simple publish page", () => {
     await expect(marked).toHaveText(["YouTube"]);
 
     // One that is not open can still be looked at, and says so while it is marked.
-    await platforms.filter({ hasText: "TikTok" }).click();
-    await expect(marked).toHaveText(["YouTube", /TikTok\s+· Coming later/]);
+    await platforms.filter({ hasText: "Instagram" }).click();
+    await expect(marked).toHaveText(["YouTube", /Instagram\s+· Coming later/]);
 
     // The same window as always says the same about it.
     await page.getByTestId("simple-composer-primary").click();
     const connect = page.getByTestId("composer-connect-dialog");
     await expect(connect.getByText("Coming later").first()).toBeVisible();
 
-    // The day TikTok opens, the list follows by itself.
+    // Somebody who marked TikTok while the list still had it is rid of it: it could
+    // not be taken back any more.
+    await page.evaluate(
+      (key) => localStorage.setItem(key, "tiktok,discord"),
+      `postcc-trial-platforms:${workspace.id}`,
+    );
+    await page.goto("/");
+    await expect(marked).toHaveText(["Discord"]);
+
+    // The day one opens, the list follows by itself; so does TikTok, for whom it is open.
     open = [...open, "tiktok"];
     await page.evaluate(() => localStorage.clear());
     await authenticatePage(page, auth.token, { interfaceMode: "simple" });
@@ -1670,7 +1680,14 @@ test.describe("simple publish page", () => {
 });
 
 test.describe("choosing a time in Chinese", () => {
-  test.use({ serviceWorkers: "block", locale: "zh-CN", viewport: { width: 390, height: 844 } });
+  // The workspace keeps UTC. In the hours when another zone already has tomorrow, the
+  // calendar's "today" would be a day whose midnight is still ahead.
+  test.use({
+    serviceWorkers: "block",
+    locale: "zh-CN",
+    timezoneId: "UTC",
+    viewport: { width: 390, height: 844 },
+  });
 
   test("starts from the next free slot, which leaves with the window", async ({
     page,
@@ -1788,7 +1805,8 @@ test.describe("simple publish page on a phone", () => {
   });
 
   test("the publish button shows its whole label in every language", async ({ page, request }) => {
-    test.setTimeout(120_000);
+    // Fifteen languages, each on seven screens.
+    test.setTimeout(480_000);
     const auth = await registerUser(request, `simple-label-${randomUUID()}@example.com`);
     const empty = await createWorkspace(request, auth.token, "No account");
     const workspace = await createWorkspace(request, auth.token, "One account");
@@ -1815,6 +1833,17 @@ test.describe("simple publish page on a phone", () => {
       // Three phones; then what a sidebar leaves of a phone on its side, a tablet and half a window.
       for (const width of [375, 390, 414, 768, 844, 932, 1100]) {
         await page.setViewportSize({ width, height: width === 844 ? 390 : 800 });
+        // Measure once the new layout stands still, however busy the machine is.
+        const height = await bar.evaluate(async (element) => {
+          const frame = () => new Promise(requestAnimationFrame);
+          let before: number;
+          do {
+            before = element.getBoundingClientRect().height;
+            await frame();
+            await frame();
+          } while (element.getBoundingClientRect().height !== before);
+          return before;
+        });
         const seen = await primary.evaluate((button) => {
           const frame = button.getBoundingClientRect();
           const range = document.createRange();
@@ -1832,7 +1861,6 @@ test.describe("simple publish page on a phone", () => {
           };
         });
         if (!seen.label || !seen.whole) clipped.push(`${what} ${width}: ${seen.label}`);
-        const height = (await bar.boundingBox())!.height;
         heights.push(height);
         const line = (await status.boundingBox())!;
         if (width >= 768 && (height > 120 || line.width < 200 || line.height > 60))
@@ -1866,6 +1894,15 @@ test.describe("simple publish page on a phone", () => {
       expect([now, queue], `${language}: the bar keeps its height`).toEqual([scheduled, scheduled]);
       await modes.nth(1).tap();
       await expect(primary).toHaveText(/\d/);
+      // The draft must have its time again before the next language opens it.
+      await expect
+        .poll(async () => {
+          const saved = await request.get(`/api/v1/publications/${post.id}`, {
+            headers: { Authorization: `Bearer ${auth.token}` },
+          });
+          return ((await saved.json()) as { scheduled_at?: string }).scheduled_at ?? "";
+        })
+        .toMatch(/^20\d\d-/);
     }
     // The usual iPhone keeps the buttons on one row, in the languages of the first customers.
     for (const language of ["en", "zh"]) {

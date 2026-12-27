@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -8,7 +9,9 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/publisher"
+	"github.com/openpost/backend/internal/services/publishrecovery"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
@@ -53,6 +56,54 @@ func shownRetryTimes(t *testing.T, db *bun.DB) map[string]time.Time {
 		shown[segment.ID] = segment.ErrorRetryAt
 	}
 	return shown
+}
+
+// A person publishes again by hand while the last automatic try fails. Both
+// lock the Organization, the post and its jobs in this order, so one waits for
+// the other.
+func TestTheLastFailureWaitsForSomeonePublishingAgain(t *testing.T) {
+	t.Parallel()
+	db := createTestDB(t)
+	seedRetryingDestinations(t, db, time.Now().UTC())
+	worker := NewWorker(db, "retry-worker", time.Second, Services{Publisher: publisher.NewService(db, nil), Storage: stubStorage{}})
+	job := &models.Job{
+		ID: "publish-a", Type: jobregistry.TypePublishPublication, ScopeID: "publication-terminal",
+		Payload: `{"publication_id":"publication-terminal","rendition_id":"rendition-a"}`,
+		Status:  jobStatusProcessing, LockedBy: worker.workerID, LeaseGeneration: 1, MaxAttempts: 1, RunAt: time.Now().UTC(),
+	}
+	_, err := db.NewInsert().Model(job).Exec(t.Context())
+	require.NoError(t, err)
+
+	failed := make(chan struct{})
+	require.NoError(t, db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, "workspace-10"); err != nil {
+			return err
+		}
+		go func() {
+			defer close(failed)
+			worker.finishFailedJob(t.Context(), job, retryableProviderError())
+		}()
+		require.Eventually(t, func() bool {
+			var waiting int
+			return db.NewRaw("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(ctx, &waiting) == nil && waiting > 0
+		}, 10*time.Second, 20*time.Millisecond, "the failure waits for the Organization")
+		if _, err := tx.ExecContext(ctx, "SET LOCAL lock_timeout = '200ms'"); err != nil {
+			return err
+		}
+		if err := publishrecovery.LockPublicationRow(ctx, tx, "publication-terminal"); err != nil {
+			return err
+		}
+		_, err := tx.NewSelect().Model((*models.Job)(nil)).Where("id = ?", job.ID).For("UPDATE NOWAIT").Exec(ctx)
+		return err
+	}), "the failure must hold neither the post nor its job while it waits")
+	<-failed
+
+	var persisted models.Job
+	require.NoError(t, db.NewSelect().Model(&persisted).Where("id = ?", job.ID).Scan(t.Context()))
+	require.Equal(t, jobStatusFailed, persisted.Status)
+	var rendition models.Rendition
+	require.NoError(t, db.NewSelect().Model(&rendition).Where("id = ?", "rendition-a").Scan(t.Context()))
+	require.False(t, rendition.ErrorRetryable)
 }
 
 func TestLostLeaseDoesNotRewriteShownRetryTime(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/diagnostics"
+	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/pgnotify"
@@ -26,6 +27,7 @@ import (
 	"github.com/openpost/backend/internal/services/externalwebhooks"
 	"github.com/openpost/backend/internal/services/feedback"
 	growthservice "github.com/openpost/backend/internal/services/growth"
+	identityservice "github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/imagegeneration"
 	"github.com/openpost/backend/internal/services/medialifecycle"
 	"github.com/openpost/backend/internal/services/mediastore"
@@ -85,6 +87,9 @@ const (
 // terminalPublishFailureMarker clears a publication's retry projection in
 // the same transaction that fences the job's terminal failure.
 type terminalPublishFailureMarker interface {
+	// LockPublishTarget runs first in that transaction: whoever publishes again
+	// by hand locks the post before its jobs, too.
+	LockPublishTarget(ctx context.Context, tx bun.Tx, jobPayload string) error
 	MarkTerminalPublishFailure(ctx context.Context, db bun.IDB, jobID, jobType, jobPayload string) error
 }
 
@@ -145,6 +150,7 @@ type Services struct {
 	PostImports           *postimportservice.Service
 	AccountPreflight      *accountpreflightservice.Service
 	ExternalWebhooks      *externalwebhooks.Service
+	Identity              *identityservice.Service
 	Telemetry             telemetry.Recorder
 	Diagnostics           *diagnostics.Reporter
 }
@@ -176,6 +182,9 @@ func (w *BackgroundWorker) registerExecutors() {
 	}
 	add(jobregistry.ExecutePublishPublication, s.Publisher != nil, func(ctx context.Context, job *models.Job) error {
 		return s.Publisher.HandlePublishPublicationJob(ctx, job.Payload)
+	})
+	add(jobregistry.ExecuteRenditionExtras, s.Publisher != nil, func(ctx context.Context, job *models.Job) error {
+		return s.Publisher.HandleRenditionExtrasJob(ctx, job.Payload)
 	})
 	add(jobregistry.ExecuteRefreshToken, s.Tokens != nil, func(ctx context.Context, job *models.Job) error {
 		return w.handleRefreshTokenJob(ctx, job.Payload)
@@ -590,6 +599,7 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 	w.recoverStaleJobs(ctx)
 	if ownsRetention {
 		w.pruneFinishedJobs(ctx)
+		w.revokeDepartedAppleSignIns(ctx)
 	}
 	for {
 		select {
@@ -599,6 +609,9 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 			return
 		case <-recovery.C:
 			w.recoverStaleJobs(ctx)
+			if ownsRetention {
+				w.revokeDepartedAppleSignIns(ctx)
+			}
 		case <-retentionTicks:
 			w.pruneFinishedJobs(ctx)
 		}
@@ -619,6 +632,31 @@ func (w *BackgroundWorker) pruneFinishedJobs(ctx context.Context) {
 	}
 	if runs > 0 {
 		log.Printf("[Worker %s] pruned %d finished planning run(s) past retention\n", w.workerID, runs)
+	}
+	replays, err := idempotency.PruneExpired(ctx, w.db, time.Now().UTC())
+	if err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to prune replay records: %v\n", w.workerID, err)
+	}
+	if replays > 0 {
+		log.Printf("[Worker %s] pruned %d expired replay record(s)\n", w.workerID, replays)
+	}
+	if err := identityservice.PruneExpired(ctx, w.db, time.Now().UTC()); err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to prune unfinished sign-ins: %v\n", w.workerID, err)
+	}
+	if w.services.Notifications != nil {
+		if err := w.services.Notifications.PrunePushRecords(ctx); err != nil && ctx.Err() == nil {
+			log.Printf("[Worker %s] failed to prune push records: %v\n", w.workerID, err)
+		}
+	}
+}
+
+// revokeDepartedAppleSignIns tells Apple who left since the last look (PostCC).
+func (w *BackgroundWorker) revokeDepartedAppleSignIns(ctx context.Context) {
+	if w.services.Identity == nil {
+		return
+	}
+	if err := w.services.Identity.RevokeDepartedAppleSignIns(ctx); err != nil && ctx.Err() == nil {
+		log.Printf("[Worker %s] failed to tell Apple about a removed sign-in: %v\n", w.workerID, err)
 	}
 }
 
@@ -933,6 +971,7 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	// Domain projections of this failure commit with the lease-fenced job
 	// write, so an attempt that lost its lease cannot change them.
 	var projectFailure func(context.Context, bun.IDB) error
+	lockTarget := func(context.Context, bun.Tx) error { return nil }
 	switch {
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublicationBuild && w.services.PublicationBuilder != nil:
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
@@ -951,6 +990,9 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 			return w.services.ImageGeneration.MarkTerminalJobFailure(txCtx, tx, job.Payload)
 		}
 	case job.Status == jobStatusFailed && job.Type == jobregistry.TypePublishPublication && w.terminalPublishMarker != nil:
+		lockTarget = func(txCtx context.Context, tx bun.Tx) error {
+			return w.terminalPublishMarker.LockPublishTarget(txCtx, tx, job.Payload)
+		}
 		projectFailure = func(txCtx context.Context, tx bun.IDB) error {
 			return w.terminalPublishMarker.MarkTerminalPublishFailure(txCtx, tx, job.ID, job.Type, job.Payload)
 		}
@@ -961,7 +1003,10 @@ func (w *BackgroundWorker) finishFailedJob(ctx context.Context, job *models.Job,
 	}
 	if projectFailure != nil {
 		dbErr = w.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-			var err error
+			err := lockTarget(txCtx, tx)
+			if err != nil {
+				return err
+			}
 			rows, err = persistFailure(tx)
 			if err != nil || rows == 0 {
 				return err
@@ -1138,6 +1183,10 @@ func (w *BackgroundWorker) classifyJobFailure(ctx context.Context, job *models.J
 		return classifyPublicationBuildFailure(processErr)
 	}
 	result := classifiedJobFailure{retryable: true, message: processErr.Error()}
+	var delayed interface{ RetryDelay() time.Duration }
+	if errors.As(processErr, &delayed) {
+		result.retryAfter = delayed.RetryDelay()
+	}
 	definition, ok := jobregistry.Lookup(job.Type)
 	if !ok {
 		return result

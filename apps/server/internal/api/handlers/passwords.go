@@ -49,6 +49,7 @@ type AuthConfigurationOutput struct {
 		WaitlistEnabled           bool   `json:"waitlist_enabled"`
 		RegistrationFull          bool   `json:"registration_full" doc:"Whether the waitlist is open because the instance reached its account limit"`
 		Preview                   bool   `json:"preview" doc:"Whether this is a preview instance whose data may be removed"`
+		OutreachEnabled           bool   `json:"outreach_enabled" doc:"Whether this instance finds and follows people and answers comments without a person looking at the answer first"`
 		RegistrationEnabled       bool   `json:"registration_enabled"`
 		PasswordResetEnabled      bool   `json:"password_reset_enabled"`
 		EmailVerificationRequired bool   `json:"email_verification_required"`
@@ -137,6 +138,7 @@ func (h *AuthHandler) Configuration(api huma.API) {
 		out.Body.WaitlistEnabled = waitlistOpen
 		out.Body.RegistrationFull = waitlistOpen && !h.admission.Always
 		out.Body.Preview = h.preview
+		out.Body.OutreachEnabled = !h.outreachOff
 		registrationOpen := !h.registrationsDisabled
 		if !registrationOpen && !waitlistOpen {
 			// The first account can always register, so a fresh instance

@@ -213,6 +213,24 @@ export function providerIsClosed(provider: ProviderEntry, hosted: boolean): bool
 	return providerNeedsAdminSetup(provider) || (hosted && !hostedPlatforms.has(provider.platform));
 }
 
+// Platforms the hosted service does not support now, as the website says too
+// (CHANNELS in apps/site/src/content.mjs). Naming one as closed would promise
+// that waiting helps.
+const hostedUnsupported = new Set(['tiktok']);
+
+/** Whether the hosted service does not support this platform now. */
+export function platformIsUnsupported(platform: string, hosted: boolean): boolean {
+	return hosted && hostedUnsupported.has(platform);
+}
+
+/**
+ * Whether a list of platforms leaves this one out. Somebody it is open to, such
+ * as the platform's own reviewer, still finds it among those to connect.
+ */
+export function providerIsLeftOut(provider: ProviderEntry, hosted: boolean): boolean {
+	return platformIsUnsupported(provider.platform, hosted) && providerIsClosed(provider, hosted);
+}
+
 export type ProviderUnavailability = { label: string; note: string };
 
 // What the hosted service itself has to settle before a platform can be

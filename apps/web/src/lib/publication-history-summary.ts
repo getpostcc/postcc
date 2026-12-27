@@ -11,6 +11,7 @@ const plainWords = new Map([
 	['Published to provider', m.publication_history_published],
 	['Provider delivery failed', m.publication_history_send_failed],
 	['Delivery retry started', m.publication_history_sending_again],
+	['Waiting for the account to be reconnected', m.reconnect_wait_state],
 	['Publish action confirmed', m.publication_history_publish_confirmed],
 	['Publication archived', m.publication_history_archived],
 	['Publication activity', m.publication_history_activity]

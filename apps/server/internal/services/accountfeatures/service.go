@@ -87,7 +87,12 @@ type Service struct {
 	analyticsSources   map[string]platform.AnalyticsAdapter
 	planPolicy         PlanPolicy
 	now                func() time.Time
+	outreachOff        bool
 }
+
+// TurnOffOutreach takes finding and following people out of what an account
+// can do. It is called before the service is used.
+func (s *Service) TurnOffOutreach() { s.outreachOff = true }
 
 func NewService(db bun.IDB, providers map[string]platform.Adapter, policy PlanPolicy) *Service {
 	if policy == nil {
@@ -675,6 +680,9 @@ func (s *Service) supportFor(_ context.Context, account models.SocialAccount, fe
 	case FeatureAnalytics:
 		return s.supportForAnalytics(account, adapter)
 	case FeatureGrow:
+		if s.outreachOff {
+			return nil, nil, "Finding and following people is not available on this service.", false
+		}
 		return s.supportForGrow(adapter)
 	default:
 		return nil, nil, "", false

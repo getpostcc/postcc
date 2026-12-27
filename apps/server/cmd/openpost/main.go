@@ -53,6 +53,7 @@ import (
 	"github.com/openpost/backend/internal/services/allowancecarry"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/appversions"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
@@ -68,6 +69,7 @@ import (
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/externalapps"
 	"github.com/openpost/backend/internal/services/externalwebhooks"
+	"github.com/openpost/backend/internal/services/fcm"
 	"github.com/openpost/backend/internal/services/feedback"
 	"github.com/openpost/backend/internal/services/githubstars"
 	growthservice "github.com/openpost/backend/internal/services/growth"
@@ -343,6 +345,8 @@ func main() {
 		AllowHeaders:     []string{echo.HeaderOrigin, echo.HeaderContentType, echo.HeaderAuthorization, "MCP-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID", "X-PostHog-Distinct-ID", "X-PostHog-Session-ID", "X-OpenPost-Client"},
 		AllowCredentials: true,
 	}))
+	appVersionService := appversions.NewService(instanceSettingsService)
+	e.Use(handlers.RefuseOutdatedApps(appVersionService))
 	e.HTTPErrorHandler = handlers.ProblemHTTPErrorHandler(e.DefaultHTTPErrorHandler)
 	installTelemetryErrorHandler(e, telemetryRecorder, diagnosticsReporter)
 
@@ -369,6 +373,13 @@ func main() {
 	if cfg.GoogleAuthClientID != "" {
 		googleIssuer = "https://accounts.google.com"
 	}
+	appleProvider, err := identity.AppleProvider(identity.AppleConfig{
+		TeamID: cfg.AppleAuthTeamID, KeyID: cfg.AppleAuthKeyID, PrivateKey: cfg.AppleAuthPrivateKey,
+		ServicesID: cfg.AppleAuthServicesID, AppID: cfg.AppleAuthAppID,
+	})
+	if err != nil {
+		fatalfWithDiagnostics(diagnosticsReporter, "Sign in with Apple (OPENPOST_AUTH_APPLE_*) is invalid: %v", err)
+	}
 	firstPartyIdentityProviders := []identity.EnvironmentProviderConfig{{
 		ID:           identity.GoogleProviderID,
 		Source:       "first_party",
@@ -378,7 +389,7 @@ func main() {
 		Name:         "Google",
 		Scopes:       []string{"openid", "profile", "email"},
 		JITEnabled:   true,
-	}}
+	}, appleProvider}
 	identityService := identity.NewService(db, tokenEncryptor, identity.Config{
 		PublicURL:                    cfg.PublicURL,
 		NativeCallbackURL:            cfg.OIDCNativeCallbackURL,
@@ -691,9 +702,13 @@ func main() {
 	repostService.SetEntitlement(entitlementService)
 	growthService := growthservice.NewService(db, tokenManager, telemetryRecorder)
 	postImportService := postimportservice.NewService(db, tokenManager)
-	notificationService := notifications.NewService(db, notifications.Options{
-		EmailDelivery: authMailSender, Encryptor: tokenEncryptor, PublicURL: cfg.PublicURL,
-	})
+	notificationOptions := notifications.Options{EmailDelivery: authMailSender, Encryptor: tokenEncryptor, PublicURL: cfg.PublicURL}
+	if pushSender, err := fcm.New(cfg.PushFCMServiceAccount); err != nil {
+		fatalfWithDiagnostics(diagnosticsReporter, "OPENPOST_PUSH_FCM_SERVICE_ACCOUNT is invalid: %v", err)
+	} else if pushSender != nil {
+		notificationOptions.Push = pushSender
+	}
+	notificationService := notifications.NewService(db, notificationOptions)
 	notificationService.SetPlans(entitlementService)
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
@@ -941,11 +956,19 @@ func main() {
 
 	organizationOwnershipService := organizationownership.NewService(db, notificationService, identityService)
 	workflowService := workflows.NewService(db, nil, tokenEncryptor)
+	if !cfg.OutreachEnabled {
+		workflowService.TurnOffOutreach()
+		engagementService.TurnOffOutreach()
+		growthService.TurnOffOutreach()
+	}
 	workflowService.SetTelemetry(telemetryRecorder)
 	workflowService.SetAI(contentGenerator, cfg.TextGenerationModel)
 	workflowService.SetAILimits(cfg.WorkflowsAIEnabled, cfg.WorkflowsAIMonthlyCalls)
 	workflowService.SetDecisionAI(decisionGenerator, cfg.EffectiveDecisionModel())
 	features := accountfeatures.NewService(db, providers, &accountfeatures.EntitlementPlanPolicy{Entitlements: entitlementService})
+	if !cfg.OutreachEnabled {
+		features.TurnOffOutreach()
+	}
 	if telegramConnectionService != nil {
 		features.SetAnalyticsSource(capabilities.ProviderTelegram, telegramConnectionService)
 	}
@@ -1004,6 +1027,7 @@ func main() {
 			PublicationBuilder: publicationBuilderApplication, RepurposeSuggestions: repurposeSuggestions,
 			PlanningRuns: planningRuns, ImageGeneration: imageGeneration, PostImports: postImportService,
 			AccountPreflight: accountPreflightService, ExternalWebhooks: externalWebhookService,
+			Identity:  identityService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
 		// A plan that keeps a published video's file for a limited time is
@@ -1126,6 +1150,7 @@ func main() {
 		mcpHandler.SetUploadURL(cfg.UploadURL)
 		mcpHandler.SetAllowedOrigins(cfg.CORSOrigins)
 		mcpHandler.SetProviderCatalog(providers, mastodonAppService != nil)
+		mcpHandler.SetHosted(cfg.Edition == config.EditionCloud)
 		mcpHandler.SetProviderReadiness(providerReadinessService)
 		mcpHandler.SetTokenEncryptor(tokenEncryptor)
 		mcpHandler.SetTokenSource(tokenManager)
@@ -1160,6 +1185,7 @@ func main() {
 			WaitlistService:           registrationWaitlist,
 			WaitlistAdmission:         waitlist.Admission{Always: cfg.HostedWaitlistEnabled, Limit: cfg.HostedRegistrationLimit},
 			HostedPreview:             cfg.HostedPreview,
+			OutreachOff:               !cfg.OutreachEnabled,
 			SourceURL:                 productbrand.SourceLink(cfg.SourceURL, commit),
 			DB:                        db,
 			WorkflowService:           workflowService,
@@ -1234,6 +1260,7 @@ func main() {
 			FeedbackService:              feedbackService,
 			IdentityService:              identityService,
 			InstanceSettingsService:      instanceSettingsService,
+			AppVersions:                  appVersionService,
 			AIPromptService:              aiPromptService,
 			AnalyticsService:             analyticsService,
 			PostImportService:            postImportService,

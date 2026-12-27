@@ -55,6 +55,8 @@
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { deliveryState } from '#lib/delivery-outcome.ts';
 	import { deliveryRecoveryAction } from '#lib/delivery-presentation.ts';
+	import { missingExtraNames } from '#lib/missing-extras.ts';
+	import { latePost, reconnectWaitSummary } from '#lib/reconnect-wait.ts';
 	import { buildDeliveryReport } from '#lib/delivery-report.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
@@ -668,6 +670,13 @@
 		return accounts.find((account) => account.id === destination.social_account_id);
 	}
 
+	function waitingAccountHref(destinations: ActivityDestination[] = []) {
+		const waiting = destinations.find((destination) => destination.reconnect_wait_until);
+		return resolveAppPath(
+			`/settings?tab=accounts&account_id=${encodeURIComponent(waiting?.social_account_id ?? '')}`
+		);
+	}
+
 	function destinationName(destination: ActivityDestination) {
 		const account = destinationAccount(destination);
 
@@ -1099,9 +1108,51 @@
 
 {#snippet deliveryDetails(post: ActivityItem, accountDestinations: ActivityDestination[])}
 	{@const summaryParts = deliverySummaryParts(post)}
+	{@const missing = missingExtraNames(post.destinations)}
+	{@const waiting = reconnectWaitSummary(post.destinations, destinationName)}
+	{@const late = latePost(post.destinations, destinationName)}
 	{@const destinationStatuses = new Set(
 		post.destinations?.map((destination) => destination.status)
 	)}
+	{#if waiting}
+		<p
+			class="mt-2 flex flex-wrap items-center gap-x-2 text-xs"
+			data-testid="publication-reconnect-wait"
+		>
+			<span class="text-warning-foreground">{waiting}</span>
+			<Button
+				variant="link"
+				size="sm"
+				class="h-auto p-0 text-xs"
+				href={waitingAccountHref(post.destinations)}
+			>
+				{m.common_reconnect_account()}
+			</Button>
+		</p>
+	{/if}
+	{#if late}
+		<p class="mt-2 flex flex-wrap items-center gap-x-2 text-xs" data-testid="publication-late-post">
+			<span class="text-warning-foreground">{m.late_post_row({ accounts: late.accounts })}</span>
+			{#if canEditPosts}
+				<Button variant="link" size="sm" class="h-auto p-0 text-xs" href={post.href}>
+					{m.late_post_decide()}
+				</Button>
+			{/if}
+		</p>
+	{/if}
+	{#if missing}
+		<p
+			class="mt-2 flex flex-wrap items-center gap-x-2 text-xs"
+			data-testid="publication-missing-extras"
+		>
+			<span class="text-warning-foreground">{m.missing_extras_row({ items: missing })}</span>
+			{#if canEditPosts}
+				<Button variant="link" size="sm" class="h-auto p-0 text-xs" href={post.href}>
+					{m.missing_extras_add()}
+				</Button>
+			{/if}
+		</p>
+	{/if}
 	{#if post.destinations?.length && (post.status === 'failed' || destinationStatuses.has('failed') || destinationStatuses.size > 1 || post.destinations.length > accountDestinations.length)}
 		<Disclosure
 			summary={m.activity_delivery_details()}

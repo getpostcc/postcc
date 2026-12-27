@@ -248,6 +248,8 @@ export interface AuthSessionSummary {
 	id: string;
 	user_agent: string;
 	device_name?: string;
+	client?: 'web' | 'ios' | 'android';
+	app_version?: string;
 	ip_address: string;
 	current: boolean;
 	expires_at: string;

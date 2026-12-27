@@ -48,6 +48,7 @@
 	} from '#lib/settings/settings-data.ts';
 	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { sessionLabel } from '#lib/settings/session-label.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
@@ -1255,36 +1256,6 @@
 		}).format(new Date(value));
 	}
 
-	function formatSessionUserAgent(value: string): string {
-		const trimmed = value.trim();
-		if (!trimmed) return m.settings_unknown_browser();
-
-		const browser = sessionBrowserName(trimmed);
-		const device = sessionDeviceName(trimmed);
-		return m.settings_browser_on_device({ browser, device });
-	}
-
-	function sessionBrowserName(userAgent: string): string {
-		if (/Edg\//.test(userAgent)) return 'Edge';
-		if (/OPR\//.test(userAgent) || /Opera\//.test(userAgent)) return 'Opera';
-		if (/Firefox\//.test(userAgent)) return 'Firefox';
-		if (/CriOS\//.test(userAgent)) return 'Chrome';
-		if (/Chrome\//.test(userAgent) || /Chromium\//.test(userAgent)) return 'Chrome';
-		if (/Safari\//.test(userAgent)) return 'Safari';
-		return m.settings_browser();
-	}
-
-	function sessionDeviceName(userAgent: string): string {
-		if (/iPad/.test(userAgent)) return 'iPad';
-		if (/iPhone/.test(userAgent)) return 'iPhone';
-		if (/Android/.test(userAgent))
-			return /Mobile/.test(userAgent) ? m.settings_android_phone() : m.settings_android_tablet();
-		if (/Macintosh|Mac OS X/.test(userAgent)) return 'MacBook';
-		if (/Windows NT/.test(userAgent)) return 'Windows';
-		if (/Linux/.test(userAgent)) return 'Linux';
-		return m.settings_device();
-	}
-
 	function formatSessionTime(value: string): string {
 		if (!value || value.startsWith('0001-01-01')) return m.settings_never();
 		return formatDateTime(value);
@@ -2109,7 +2080,7 @@
 									<Tip label={session.user_agent}>
 										{#snippet trigger(tipProps)}
 											<p {...tipProps} tabindex="-1" class="truncate text-sm font-medium">
-												{formatSessionUserAgent(session.user_agent)}
+												{sessionLabel(session)}
 											</p>
 										{/snippet}
 									</Tip>

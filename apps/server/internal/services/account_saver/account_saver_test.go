@@ -10,6 +10,8 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -257,4 +259,48 @@ func TestReconnectClearsARefusedCredential(t *testing.T) {
 	require.NoError(t, db.NewSelect().Model(&stored).Where("id = ?", account.ID).Scan(t.Context()))
 	require.Empty(t, stored.PreflightFailure)
 	require.False(t, stored.PreflightSuccessAt.IsZero())
+}
+
+// Reconnecting an account sends the planned posts that waited for it, and
+// leaves those of other accounts waiting.
+func TestReconnectSendsThePostsThatWaited(t *testing.T) {
+	db := createTestDB(t)
+	seedWorkspaceMember(t, db, "ws", "user")
+	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-master-key"))
+	since := time.Now().UTC().Add(-23 * time.Hour).Truncate(time.Second)
+	connect := func(name string) *models.SocialAccount {
+		account, err := saver.SaveAccountFromInput(t.Context(), SaveAccountInput{Actor: accountSaverActor("user"), UserID: "user", WorkspaceID: "ws", PlatformName: "discord", AccountID: name, AccountUsername: name, Token: &platform.TokenResult{AccessToken: "token"}})
+		require.NoError(t, err)
+		return account
+	}
+	for _, name := range []string{"back", "broken"} {
+		account := connect(name)
+		for _, row := range []any{
+			&models.Publication{ID: "post-" + name, WorkspaceID: "ws", CreatedByID: "user", Title: name, SourceContent: name, Status: models.PublicationStatusScheduled, ScheduledAt: since, ActualRunAt: since, MetadataJSON: "{}", ReleasePlanJSON: "{}"},
+			&models.Rendition{ID: "for-" + name, PublicationID: "post-" + name, SocialAccountID: account.ID, TargetKey: "discord", Platform: "discord", Profile: "short_text", Status: models.RenditionStatusScheduled, SettingsJSON: "{}"},
+		} {
+			_, err := db.NewInsert().Model(row).Exec(t.Context())
+			require.NoError(t, err)
+		}
+		_, err := db.NewUpdate().Model(account).Set("preflight_failure = 'reconnect_required'").WherePK().Exec(t.Context())
+		require.NoError(t, err)
+		require.NoError(t, db.RunInTx(t.Context(), nil, func(ctx context.Context, tx bun.Tx) error {
+			return reconnectwait.Start(ctx, tx, reconnectwait.Wait{
+				PublicationID: "post-" + name, RenditionID: "for-" + name, ExecutionIntent: "production", PlannedAt: since, Since: since,
+				Actor: publicationauth.Actor{Origin: publicationauth.OriginLegacy, UserID: "user"},
+			}, time.Now())
+		}))
+	}
+
+	connect("back")
+	runAt := func(name string) time.Time {
+		var job models.Job
+		require.NoError(t, db.NewSelect().Model(&job).Where("type = 'publish_publication' AND scope_id = ?", "post-"+name).Scan(t.Context()))
+		return job.RunAt
+	}
+	require.WithinDuration(t, time.Now(), runAt("back"), time.Minute)
+	require.WithinDuration(t, reconnectwait.Until(since), runAt("broken"), time.Second)
+	waiting, err := db.NewSelect().Model((*models.Rendition)(nil)).Column("id").Where("reconnect_wait_at IS NOT NULL").Exists(t.Context())
+	require.NoError(t, err)
+	require.True(t, waiting)
 }

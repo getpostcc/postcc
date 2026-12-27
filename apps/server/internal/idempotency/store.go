@@ -28,6 +28,8 @@ var (
 	ErrConflict   = errors.New("idempotency key was already used with a different request")
 	ErrInProgress = errors.New("idempotent request is still in progress")
 	ErrInvalid    = errors.New("invalid idempotency request")
+	// ErrDeleted answers a repeated request whose result was deleted since.
+	ErrDeleted = errors.New("what this request made was deleted")
 )
 
 type Request struct {
@@ -67,6 +69,35 @@ type record struct {
 	CompletedAt    time.Time `bun:"completed_at,nullzero"`
 }
 
+// ForgetUser deletes the answers kept for a person's repeated requests, in every
+// workspace: they hold the texts of posts. It runs while the person's sessions
+// and tokens still exist, because their requests are kept under those.
+func ForgetUser(ctx context.Context, db bun.IDB, userID string) error {
+	_, err := db.NewRaw(`DELETE FROM idempotency_records WHERE principal_id IN (
+		SELECT 'app:' || ?0 UNION ALL SELECT 'user:' || ?0
+		UNION ALL SELECT 'session:' || id FROM user_sessions WHERE user_id = ?0
+		UNION ALL SELECT 'token:' || id FROM api_tokens WHERE user_id = ?0)`, userID).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("delete a person's replay records: %w", err)
+	}
+	return nil
+}
+
+// ForgetResource empties the answers kept about a resource that is being
+// deleted and keeps their keys: a repeated request must neither read what is
+// gone nor make it a second time. It runs after the resource is locked.
+func ForgetResource(ctx context.Context, db bun.IDB, workspaceID, resourceID string) error {
+	if strings.TrimSpace(workspaceID) == "" || strings.TrimSpace(resourceID) == "" {
+		return ErrInvalid
+	}
+	_, err := db.NewUpdate().Model((*record)(nil)).Set("response_json = ''").
+		Where("workspace_id = ? AND resource_id = ? AND state = ?", workspaceID, resourceID, stateCompleted).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("empty the replay records of a deleted resource: %w", err)
+	}
+	return nil
+}
+
 func Hash(value any) (string, error) {
 	normalized, err := json.Marshal(value)
 	if err != nil {
@@ -98,17 +129,8 @@ func Replay[T any](ctx context.Context, db *bun.DB, request Request) (Result[T],
 	if !existing.ExpiresAt.After(time.Now().UTC()) {
 		return zero, false, nil
 	}
-	if existing.RequestHash != request.RequestHash {
-		return zero, true, ErrConflict
-	}
-	if existing.State != stateCompleted {
-		return zero, true, ErrInProgress
-	}
-	var value T
-	if err := json.Unmarshal([]byte(existing.ResponseJSON), &value); err != nil {
-		return zero, true, fmt.Errorf("decode stored idempotent response: %w", err)
-	}
-	return Result[T]{Value: value, HTTPStatus: existing.HTTPStatus, Replayed: true}, true, nil
+	result, err := replayClaim[T](existing, request)
+	return result, true, err
 }
 
 func Execute[T any](
@@ -199,6 +221,9 @@ func replayClaim[T any](existing record, request Request) (Result[T], error) {
 	}
 	if existing.State != stateCompleted {
 		return Result[T]{}, ErrInProgress
+	}
+	if existing.ResponseJSON == "" {
+		return Result[T]{}, ErrDeleted
 	}
 	var value T
 	if err := json.Unmarshal([]byte(existing.ResponseJSON), &value); err != nil {
@@ -306,6 +331,16 @@ func claim(ctx context.Context, tx bun.Tx, request Request, now time.Time) (bool
 		return false, record{}, fmt.Errorf("load idempotency record: %w", err)
 	}
 	return false, existing, nil
+}
+
+// PruneExpired removes records nobody can replay any more. They hold the stored
+// answers, which quote posts.
+func PruneExpired(ctx context.Context, db bun.IDB, now time.Time) (int64, error) {
+	result, err := db.NewDelete().Model((*record)(nil)).Where("expires_at <= ?", now.UTC()).Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("prune idempotency records: %w", err)
+	}
+	return result.RowsAffected()
 }
 
 func normalize(request Request) Request {

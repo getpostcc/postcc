@@ -158,6 +158,7 @@ func (h *NotificationHandler) RegisterRoutes(api huma.API) {
 	}, h.updateNotificationPreferences)
 
 	h.registerMuteRoutes(api)
+	h.registerPushDeviceRoutes(api)
 	h.registerQueueReminderRoutes(api)
 }
 
@@ -233,7 +234,7 @@ func (h *NotificationHandler) registerMuteRoutes(api huma.API) {
 		OperationID: "create-notification-mute",
 		Method:      http.MethodPost,
 		Path:        "/notifications/mutes",
-		Summary:     "Pause optional notification email temporarily",
+		Summary:     "Pause optional notification email and pushes temporarily",
 		Description: "Creates or replaces the current account-wide or Workspace-specific Mute. In-app notifications remain immediate and Transactional email always bypasses Mutes.",
 		Tags:        []string{tagNotifications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},

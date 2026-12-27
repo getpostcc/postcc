@@ -626,6 +626,9 @@ func (y *YouTubeAdapter) waitForYouTubeShortProcessing(ctx context.Context, acce
 	}
 }
 
+// finalizeYouTubeUpload adds what YouTube takes only once it has the video.
+// The video is out by now. What YouTube does not take is noted and left out
+// where the caller allows it, and can be added later with AddExtra.
 func (y *YouTubeAdapter) finalizeYouTubeUpload(
 	ctx context.Context,
 	accessToken string,
@@ -636,91 +639,87 @@ func (y *YouTubeAdapter) finalizeYouTubeUpload(
 	state *ResumableMediaUploadState,
 	checkpoint MediaUploadCheckpoint,
 ) error {
-	if req.ThumbnailReader != nil && !providerState.ThumbnailApplied {
+	for _, step := range []struct {
+		extra  string
+		wanted bool
+		done   *bool
+	}{
+		{ExtraThumbnail, req.ThumbnailReader != nil, &providerState.ThumbnailApplied},
+		{ExtraPlaylist, settingString(req.Settings, "playlist_id") != "", &providerState.PlaylistApplied},
+		{ExtraCaption, req.CaptionReader != nil, &providerState.CaptionApplied},
+	} {
+		if !step.wanted || *step.done {
+			continue
+		}
+		stopped, err := addExtraGuarded(req, func(req UploadMediaRequest) error {
+			return y.addYouTubeExtra(ctx, accessToken, videoID, step.extra, req, resuming)
+		})
+		if err != nil && (stopped != nil || youtubeVideoFailed(err) || !leaveOutExtra(ctx, req, err)) {
+			return err
+		}
+		*step.done = true
+		state.Extras = append(state.Extras, ExtraOutcome{Extra: step.extra, Err: err})
+		if err := checkpointYouTubeProviderState(state, *providerState, checkpoint); err != nil {
+			return err
+		}
+	}
+	// The upload receipt is durable even while processing continues. Publication
+	// owns positive readiness confirmation and its subsequent reconciliation.
+	_, err := y.checkYouTubeProcessingStatus(ctx, accessToken, videoID)
+	if err != nil && !youtubeVideoFailed(err) && leaveOutExtra(ctx, req, err) {
+		// Publishing asks for the status again and waits for it. Failing here
+		// would call a video that is out a failure.
+		return nil
+	}
+	return err
+}
+
+// youtubeVideoFailed reports whether YouTube gave up on the video itself.
+func youtubeVideoFailed(err error) bool {
+	classification, ok := MediaRetryClassificationForError(err)
+	return ok && classification == MediaRetryTerminal
+}
+
+// AddExtra adds a cover, a caption file or a playlist entry to a video that is
+// already on YouTube. It looks first, so adding twice leaves one.
+func (y *YouTubeAdapter) AddExtra(ctx context.Context, accessToken, videoID, extra string, req UploadMediaRequest) error {
+	if !safeContentID.MatchString(videoID) {
+		return fmt.Errorf("invalid youtube video id")
+	}
+	return y.addYouTubeExtra(ctx, accessToken, videoID, extra, req, true)
+}
+
+// addYouTubeExtra looks first when an earlier answer may have been lost.
+func (y *YouTubeAdapter) addYouTubeExtra(ctx context.Context, accessToken, videoID, extra string, req UploadMediaRequest, resuming bool) error {
+	switch extra {
+	case ExtraThumbnail:
 		if isYouTubeShortUpload(req) {
 			if err := y.waitForYouTubeShortProcessing(ctx, accessToken, videoID); err != nil {
 				return err
 			}
 		}
-		if err := y.setYouTubeThumbnail(ctx, accessToken, videoID, req); err != nil {
+		return y.setYouTubeThumbnail(ctx, accessToken, videoID, req)
+	case ExtraPlaylist:
+		playlistID := settingString(req.Settings, "playlist_id")
+		if resuming {
+			if exists, err := y.youtubePlaylistItemExists(ctx, accessToken, playlistID, videoID); err != nil || exists {
+				return err
+			}
+		}
+		if err := checkUploadWrite(ctx, req); err != nil {
 			return err
 		}
-		providerState.ThumbnailApplied = true
-		if err := checkpointYouTubeProviderState(state, *providerState, checkpoint); err != nil {
-			return err
+		return y.insertYouTubePlaylistItem(ctx, accessToken, playlistID, videoID)
+	case ExtraCaption:
+		if resuming {
+			if exists, err := y.youtubeCaptionExists(ctx, accessToken, videoID, req); err != nil || exists {
+				return err
+			}
 		}
+		return y.insertYouTubeCaption(ctx, accessToken, videoID, req)
+	default:
+		return fmt.Errorf("youtube does not take the extra %q", extra)
 	}
-	if err := y.finalizeYouTubePlaylist(ctx, accessToken, videoID, settingString(req.Settings, "playlist_id"), req, resuming, providerState, state, checkpoint); err != nil {
-		return err
-	}
-	if err := y.finalizeYouTubeCaption(ctx, accessToken, videoID, req, resuming, providerState, state, checkpoint); err != nil {
-		return err
-	}
-	// The upload receipt is durable even while processing continues. Publication
-	// owns positive readiness confirmation and its subsequent reconciliation.
-	_, err := y.checkYouTubeProcessingStatus(ctx, accessToken, videoID)
-	return err
-}
-
-func (y *YouTubeAdapter) finalizeYouTubePlaylist(
-	ctx context.Context,
-	accessToken, videoID, playlistID string,
-	req UploadMediaRequest,
-	resuming bool,
-	providerState *youtubeResumableUploadState,
-	state *ResumableMediaUploadState,
-	checkpoint MediaUploadCheckpoint,
-) error {
-	if playlistID == "" || providerState.PlaylistApplied {
-		return nil
-	}
-	if resuming {
-		exists, err := y.youtubePlaylistItemExists(ctx, accessToken, playlistID, videoID)
-		if err != nil {
-			return err
-		}
-		if exists {
-			providerState.PlaylistApplied = true
-			return checkpointYouTubeProviderState(state, *providerState, checkpoint)
-		}
-	}
-	if err := checkUploadWrite(ctx, req); err != nil {
-		return err
-	}
-	if err := y.insertYouTubePlaylistItem(ctx, accessToken, playlistID, videoID); err != nil {
-		return err
-	}
-	providerState.PlaylistApplied = true
-	return checkpointYouTubeProviderState(state, *providerState, checkpoint)
-}
-
-func (y *YouTubeAdapter) finalizeYouTubeCaption(
-	ctx context.Context,
-	accessToken, videoID string,
-	req UploadMediaRequest,
-	resuming bool,
-	providerState *youtubeResumableUploadState,
-	state *ResumableMediaUploadState,
-	checkpoint MediaUploadCheckpoint,
-) error {
-	if req.CaptionReader == nil || providerState.CaptionApplied {
-		return nil
-	}
-	if resuming {
-		exists, err := y.youtubeCaptionExists(ctx, accessToken, videoID, req)
-		if err != nil {
-			return err
-		}
-		if exists {
-			providerState.CaptionApplied = true
-			return checkpointYouTubeProviderState(state, *providerState, checkpoint)
-		}
-	}
-	if err := y.insertYouTubeCaption(ctx, accessToken, videoID, req); err != nil {
-		return err
-	}
-	providerState.CaptionApplied = true
-	return checkpointYouTubeProviderState(state, *providerState, checkpoint)
 }
 
 func decodeYouTubeResumableState(raw string) (youtubeResumableUploadState, error) {
@@ -775,7 +774,7 @@ func (y *YouTubeAdapter) youtubeCaptionExists(ctx context.Context, accessToken, 
 		if err != nil {
 			return false, fmt.Errorf("youtube caption reconciliation: %w", err)
 		}
-		if err := youtubeAPIError(response); err != nil {
+		if err := youtubeExtraError(response); err != nil {
 			return false, fmt.Errorf("youtube caption reconciliation: %w", err)
 		}
 		var captions youtubeCaptionsListResponse
@@ -813,7 +812,7 @@ func (y *YouTubeAdapter) insertYouTubeCaption(ctx context.Context, accessToken, 
 	if response.statusCode == http.StatusConflict && strings.EqualFold(youtubeErrorReason(response.body), "captionExists") {
 		return nil
 	}
-	return youtubeAPIError(response)
+	return youtubeExtraError(response)
 }
 
 func buildYouTubeCaptionRequest(videoID string, req UploadMediaRequest) (*bytes.Buffer, string, error) {
@@ -914,13 +913,12 @@ func (y *YouTubeAdapter) setYouTubeThumbnail(ctx context.Context, accessToken, v
 	if err != nil {
 		return fmt.Errorf("youtube thumbnail upload: %w", err)
 	}
-	if resp.statusCode < 200 || resp.statusCode >= 300 {
-		_, domain := youtubeErrorDetail(resp.body)
-		if domain == "youtube.thumbnail" {
-			return &HTTPError{StatusCode: resp.statusCode, Code: "youtube:thumbnail_channel_verification_required"}
-		}
+	// Only a 403 says that the channel may not set covers. The same domain also
+	// answers 429 when covers come too fast.
+	if _, domain := youtubeErrorDetail(resp.body); resp.statusCode == http.StatusForbidden && domain == "youtube.thumbnail" {
+		return &HTTPError{StatusCode: resp.statusCode, Code: YouTubeThumbnailVerificationCode}
 	}
-	return youtubeAPIError(resp)
+	return youtubeExtraError(resp)
 }
 
 func (y *YouTubeAdapter) startYouTubeResumableUpload(ctx context.Context, accessToken string, req UploadMediaRequest, metadata youtubeVideoInsertRequest, mediaSize int64) (string, error) {
@@ -1237,7 +1235,7 @@ func (y *YouTubeAdapter) insertYouTubePlaylistItem(ctx context.Context, accessTo
 	if err != nil {
 		return fmt.Errorf("youtube playlist insert: %w", err)
 	}
-	return youtubeAPIError(resp)
+	return youtubeExtraError(resp)
 }
 
 func (y *YouTubeAdapter) youtubePlaylistItemExists(ctx context.Context, accessToken, playlistID, videoID string) (bool, error) {
@@ -1251,7 +1249,7 @@ func (y *YouTubeAdapter) youtubePlaylistItemExists(ctx context.Context, accessTo
 	if err != nil {
 		return false, fmt.Errorf("youtube playlist reconciliation: %w", err)
 	}
-	if err := youtubeAPIError(response); err != nil {
+	if err := youtubeExtraError(response); err != nil {
 		return false, fmt.Errorf("youtube playlist reconciliation: %w", err)
 	}
 	var items youtubePlaylistItemsListResponse

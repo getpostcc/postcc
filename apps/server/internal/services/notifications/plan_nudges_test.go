@@ -162,7 +162,9 @@ func TestWeekUnplannedIsAReminderThatCanBeTurnedOffAndIsNeverEmailed(t *testing.
 	require.True(t, policy.definition.InAppMutable)
 	require.False(t, policy.definition.EmailMutable)
 	require.Equal(t, []EmailFrequency{EmailFrequencyOff}, policy.definition.EmailFrequencies)
-	require.Equal(t, ChannelPreference{InApp: true, EmailFrequency: EmailFrequencyOff}, policy.definition.DefaultPreference)
+	require.True(t, policy.definition.DefaultPreference.InApp)
+	require.Equal(t, EmailFrequencyOff, policy.definition.DefaultPreference.EmailFrequency)
+	require.False(t, policy.definition.DefaultPreference.wantsPush())
 
 	// The three that are worth an email are emailed at once unless the person says otherwise.
 	for _, topic := range []string{TypePublishFailed, TypeAccountNeedsAttention, TypeAllowanceLow} {

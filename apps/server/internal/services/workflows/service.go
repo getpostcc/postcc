@@ -38,6 +38,7 @@ type Service struct {
 	urlPolicy      netguard.URLPolicy
 	client         *http.Client
 	notifications  *notifications.Service
+	outreachOff    bool
 }
 
 func NewService(db *bun.DB, actions Actions, encryptor *servicecrypto.TokenEncryptor) *Service {
@@ -46,6 +47,30 @@ func NewService(db *bun.DB, actions Actions, encryptor *servicecrypto.TokenEncry
 		aiEnabled: true, aiMonthlyCalls: 1000, db: db, actions: actions, encryptor: encryptor,
 		urlPolicy: policy, client: netguard.NewHTTPClient(25*time.Second, policy),
 	}
+}
+
+// TurnOffOutreach refuses workflows that would contact people on their own:
+// private messages, and replies that nobody looks at first. It is called
+// before the service is used.
+func (s *Service) TurnOffOutreach() { s.outreachOff = true }
+
+// checkOutreach refuses such steps when a workflow is switched on. One that
+// was on before is handled where it replies.
+func (s *Service) checkOutreach(definition Definition) error {
+	if !s.outreachOff {
+		return nil
+	}
+	if findStep(definition.Steps, func(step Step) bool {
+		return step.Kind == KindPrivateReply || (step.Kind == KindCommentReply && step.Inputs["channel"].Literal == "private")
+	}) != nil {
+		return invalid("automatic private messages are not available on this service")
+	}
+	if findStep(definition.Steps, func(step Step) bool {
+		return step.Kind == KindCommentReply && step.Inputs["delivery"].Literal == "automatic"
+	}) != nil {
+		return invalid("automatic replies wait in the Inbox for your approval on this service; choose Inbox review")
+	}
+	return nil
 }
 
 func (s *Service) SetTelemetry(recorder telemetry.Recorder) { s.telemetry = recorder }
@@ -188,6 +213,9 @@ func (s *Service) Publish(ctx context.Context, actor workspaceaccess.ActorFacts,
 		return Workflow{}, err
 	}
 	if err := Validate(def, true); err != nil {
+		return Workflow{}, err
+	}
+	if err := s.checkOutreach(def); err != nil {
 		return Workflow{}, err
 	}
 	if err := s.activateWorkflow(ctx, record, def, authority); err != nil {

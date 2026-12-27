@@ -39,6 +39,30 @@ const (
 	ActionProvider  = "open_provider"
 )
 
+// CodeNotReconnected marks a planned post that waited for its account to be
+// reconnected until the wait was over. The app words it in every language.
+const CodeNotReconnected = "reconnect_wait_expired"
+
+// NotReconnected is the failure of such a post.
+func NotReconnected() Failure {
+	return Failure{
+		Kind: KindReconnectRequired, Code: CodeNotReconnected, Action: ActionReconnect,
+		Message: "This account was not reconnected within seven days, so the post did not go out. Reconnect the account, then publish the post again.",
+	}
+}
+
+// CodeNotAnswered marks a planned post nobody decided about after its account
+// came back more than a day late.
+const CodeNotAnswered = "late_post_unanswered"
+
+// NotAnswered is the failure of such a post. It can still be sent by hand.
+func NotAnswered() Failure {
+	return Failure{
+		Kind: KindUnknown, Code: CodeNotAnswered, Action: ActionRetry,
+		Message: "The account was reconnected more than 24 hours after the planned time, and nobody decided whether to still send this post. It did not go out. You can still send it now.",
+	}
+}
+
 type Failure struct {
 	Subcode    string
 	TraceID    string

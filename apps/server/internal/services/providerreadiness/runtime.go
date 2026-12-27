@@ -579,13 +579,12 @@ func AuthorizationForAccount(account models.SocialAccount, grant *models.OAuthGr
 // Permission failures are left out because they are often fixed on the
 // platform, without connecting the account again.
 func credentialRejected(account models.SocialAccount) bool {
-	switch account.PreflightFailure {
-	case "authentication", "auth_expired", "reconnect_required":
-		return true
-	default:
-		return false
-	}
+	return slices.Contains(CredentialRejections, account.PreflightFailure)
 }
+
+// CredentialRejections are the stored account failures that only reconnecting
+// ends. "permission" is not one: it is often fixed on the platform.
+var CredentialRejections = []string{"authentication", "auth_expired", "reconnect_required"}
 
 func AccountKind(account models.SocialAccount) string {
 	return providerpolicy.AccountKind(account)

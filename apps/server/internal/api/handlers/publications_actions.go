@@ -128,7 +128,7 @@ func (h *PublicationHandler) schedulePublication(api huma.API) {
 		var result publicationEnqueueResult
 		replayed := false
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, requestErr := mutationIdempotencyRequest(ctx, "", "schedule-publication", input.IdempotencyKey)
+			request, requestErr := publicationIdempotencyRequest(ctx, "", "schedule-publication", input.IdempotencyKey)
 			if requestErr != nil {
 				return nil, requestErr
 			}
@@ -243,7 +243,7 @@ func (h *PublicationHandler) cancelPublication(api huma.API) {
 		var cancelled PublicationResponse
 		var err error
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, requestErr := mutationIdempotencyRequest(ctx, "", "cancel-publication", input.IdempotencyKey)
+			request, requestErr := publicationIdempotencyRequest(ctx, "", "cancel-publication", input.IdempotencyKey)
 			if requestErr != nil {
 				return nil, requestErr
 			}
@@ -286,7 +286,7 @@ func (h *PublicationHandler) publishNow(api huma.API) {
 		var result publicationEnqueueResult
 		replayed := false
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, requestErr := mutationIdempotencyRequest(ctx, "", "publish-publication-now", input.IdempotencyKey)
+			request, requestErr := publicationIdempotencyRequest(ctx, "", "publish-publication-now", input.IdempotencyKey)
 			if requestErr != nil {
 				return nil, requestErr
 			}
@@ -370,9 +370,10 @@ func (h *PublicationHandler) retryRendition(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        "/publications/{id}/renditions/{account_id}/retry",
 		Summary:     "Retry one failed publication destination",
+		Description: "Sends a failed destination again. For a published destination with missing_extras it adds what the platform did not take, such as the cover or the captions, and never sends the post again. For a destination with late_answer_until it answers that the late post should still go out.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 409},
+		Errors:      []int{400, 403, 404, 409, 429},
 	}, func(ctx context.Context, input *RetryRenditionInput) (*ActionOutput, error) {
 		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err
@@ -391,10 +392,10 @@ func (h *PublicationHandler) retryFailedRenditions(api huma.API) {
 		Method:      http.MethodPost,
 		Path:        "/publications/{id}/retry-failed",
 		Summary:     "Retry every retryable failed publication destination",
-		Description: "Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged.",
+		Description: "Queues one publication job. Destinations that already succeeded and failures that require editing or reconnection are left unchanged. Published destinations with missing_extras get what the platform did not take; their post is never sent again.",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 404, 409},
+		Errors:      []int{400, 403, 404, 409, 429},
 	}, func(ctx context.Context, input *RetryFailedRenditionsInput) (*ActionOutput, error) {
 		if err := h.requireExternalPublicationAccounts(ctx, input.PathID); err != nil {
 			return nil, err
@@ -402,7 +403,7 @@ func (h *PublicationHandler) retryFailedRenditions(api huma.API) {
 		var jobID string
 		var err error
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, requestErr := mutationIdempotencyRequest(ctx, "", "retry-failed-publication-renditions", input.IdempotencyKey)
+			request, requestErr := publicationIdempotencyRequest(ctx, "", "retry-failed-publication-renditions", input.IdempotencyKey)
 			if requestErr != nil {
 				return nil, requestErr
 			}

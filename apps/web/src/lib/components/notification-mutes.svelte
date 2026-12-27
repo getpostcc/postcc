@@ -36,12 +36,14 @@
 		workspaceID = '',
 		workspaceName = '',
 		notify = showToast,
-		queryStatus = 'local'
+		queryStatus = 'local',
+		pushAvailable = false
 	}: {
 		workspaceID?: string;
 		workspaceName?: string;
 		notify?: typeof showToast;
 		queryStatus?: 'local' | 'parent';
+		pushAvailable?: boolean;
 	} = $props();
 	let mutes = $state.raw<NotificationMute[]>([]);
 	let muteScope = $state<'account' | 'workspace'>('account');
@@ -317,7 +319,9 @@
 										})
 									: m.common_all_workspaces()}</span
 							><span class="block text-muted-foreground"
-								>{m.notifications_muted_until({ end: muteEndLabel(mute.ends_at) })}</span
+								>{(pushAvailable ? m.notifications_muted_until_push : m.notifications_muted_until)({
+									end: muteEndLabel(mute.ends_at)
+								})}</span
 							>
 						</p>
 						<Button

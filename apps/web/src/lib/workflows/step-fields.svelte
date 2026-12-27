@@ -15,11 +15,14 @@
 		accounts,
 		connections = [],
 		oninputs,
+		outreach = true,
 		readonly = false,
 		data = {}
 	}: {
 		step: Step;
 		workspaceID: string;
+		/** Whether replies may go out without a person looking at them. */
+		outreach?: boolean;
 		readonly?: boolean;
 		data?: WorkflowData;
 		oninputs: (inputs: Record<string, Value>) => void;
@@ -27,6 +30,13 @@
 		references: Reference[];
 		connections?: Connection[];
 	} = $props();
+	const fields = $derived(
+		stepFields(step.kind, step.inputs).map((field) =>
+			outreach || field.key !== 'delivery'
+				? field
+				: { ...field, options: field.options?.filter((option) => option.value !== 'automatic') }
+		)
+	);
 </script>
 
 <div class="space-y-5">
@@ -51,7 +61,7 @@
 			>
 		</div>
 		<p class="text-xs leading-5 text-muted-foreground">{m.workflows_safe_request()}</p>{/if}
-	{#each stepFields(step.kind, step.inputs) as field (field.key)}<Field
+	{#each fields as field (field.key)}<Field
 			{readonly}
 			{data}
 			id={`workflow-${field.key}`}

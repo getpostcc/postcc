@@ -59,6 +59,10 @@ export async function loadServerText(locale: string = getLocale()): Promise<void
 
 export function serverText(text: string): string {
 	if (!text) return text;
+	// The texts the server stores with such posts; see NotReconnected and NotAnswered in
+	// deliveryfailure.
+	if (text === m.reconnect_wait_expired({}, { locale: 'en' })) return m.reconnect_wait_expired();
+	if (text === m.late_post_unanswered({}, { locale: 'en' })) return m.late_post_unanswered();
 	const account = accountTrouble(text);
 	if (account) return account;
 	const catalog = loaded?.locale === getLocale() ? loaded.catalog : null;

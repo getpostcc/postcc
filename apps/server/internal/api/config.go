@@ -16,7 +16,6 @@ var publicOperationIDs = map[string]struct{}{
 	"consume-user-impersonation-link":    {},
 	"create-purchase-choice":             {},
 	"discover-oidc-provider":             {},
-	"exchange-native-oidc-handoff":       {},
 	"finish-login-passkey":               {},
 	"get-auth-configuration":             {},
 	"get-public-profile":                 {},
@@ -45,8 +44,10 @@ var publicOperationIDs = map[string]struct{}{
 }
 
 var optionalAuthOperationIDs = map[string]struct{}{
-	"get-app-bootstrap":      {},
-	"get-auth-session-state": {},
+	"exchange-native-oidc-handoff": {},
+	"get-app-bootstrap":            {},
+	"get-auth-session-state":       {},
+	"sign-in-with-apple":           {},
 }
 
 var sessionOnlyOperationIDs = map[string]struct{}{

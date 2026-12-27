@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 )
 
@@ -72,12 +74,29 @@ func (h *MCPHandler) listWorkspaces(ctx context.Context, userID string) (any, *m
 	}, nil
 }
 
-func (h *MCPHandler) listProviderCatalog(ctx context.Context) any {
+// hostedUnsupported are the platforms PostCC's own service does not support now,
+// as the website and the web app say too (hostedUnsupported in
+// account-presentation.ts).
+var hostedUnsupported = map[string]bool{"tiktok": true}
+
+// leftOutOfHostedCatalog reports a platform that the hosted service must not
+// name: "needs configuration" would promise that waiting helps. Somebody it is
+// open to, such as the platform's own reviewer, still gets it.
+func leftOutOfHostedCatalog(provider ProviderInfo) bool {
+	return hostedUnsupported[provider.Platform] && !provider.Readiness.Connectable
+}
+
+func (h *MCPHandler) listProviderCatalog(ctx context.Context, userID string) any {
+	// Some platforms are open to chosen people only, and readiness looks for them here.
+	ctx = context.WithValue(ctx, middleware.UserIDKey, userID)
 	providers := applyProviderAvailabilityReadiness(
 		ctx,
 		h.readiness,
 		providerAvailability(h.providerMapSnapshot(), h.dynamicMastodon),
 	)
+	if h.hosted {
+		providers = slices.DeleteFunc(providers, leftOutOfHostedCatalog)
+	}
 	available := make([]string, 0)
 	needsConfiguration := make([]string, 0)
 	planned := make([]string, 0)

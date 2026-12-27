@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/openpost/backend/internal/appclient"
 )
 
 type ManagedSettingKind string
@@ -43,7 +45,20 @@ type ManagedSettingDefinition struct {
 	MaxValue    *int64
 	EnvVars     []string
 	Options     []ManagedSettingOption
+	// Version settings hold a version number such as 1.4.0 (PostCC).
+	Version bool
+	// Live settings are read again while the server runs, so a saved value
+	// needs no restart (PostCC).
+	Live bool
 }
+
+// The phone app's versions (PostCC).
+const (
+	AppIOSMinVersion        = "OPENPOST_APP_IOS_MIN_VERSION"
+	AppIOSLatestVersion     = "OPENPOST_APP_IOS_LATEST_VERSION"
+	AppAndroidMinVersion    = "OPENPOST_APP_ANDROID_MIN_VERSION"
+	AppAndroidLatestVersion = "OPENPOST_APP_ANDROID_LATEST_VERSION"
+)
 
 func int64Ptr(v int64) *int64 { return &v }
 
@@ -57,6 +72,10 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_TERMS_VERSION", Group: "accounts", Label: "Terms version", Description: "Version recorded when a user accepts the terms.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_TERMS_VERSION"}},
 	{Key: "OPENPOST_PRIVACY_VERSION", Group: "accounts", Label: "Privacy version", Description: "Version recorded when a user accepts the privacy policy.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PRIVACY_VERSION"}},
 	{Key: "OPENPOST_SUPPORT_EMAIL", Group: "accounts", Label: "Support email", Description: "Contact address shown in account and policy flows.", Kind: ManagedSettingEmail, Optional: true, EnvVars: []string{"OPENPOST_SUPPORT_EMAIL"}},
+	{Key: AppIOSMinVersion, Group: "accounts", Label: "Oldest iPhone app that still works", Description: "Older versions can still read, but cannot publish or change anything until they are updated. Takes effect within a minute.", Kind: ManagedSettingString, Optional: true, Version: true, Live: true, EnvVars: []string{AppIOSMinVersion}},
+	{Key: AppIOSLatestVersion, Group: "accounts", Label: "Newest iPhone app", Description: "The version in the App Store. The app can suggest an update. Takes effect within a minute.", Kind: ManagedSettingString, Optional: true, Version: true, Live: true, EnvVars: []string{AppIOSLatestVersion}},
+	{Key: AppAndroidMinVersion, Group: "accounts", Label: "Oldest Android app that still works", Description: "Older versions can still read, but cannot publish or change anything until they are updated. Takes effect within a minute.", Kind: ManagedSettingString, Optional: true, Version: true, Live: true, EnvVars: []string{AppAndroidMinVersion}},
+	{Key: AppAndroidLatestVersion, Group: "accounts", Label: "Newest Android app", Description: "The version on Google Play. The app can suggest an update. Takes effect within a minute.", Kind: ManagedSettingString, Optional: true, Version: true, Live: true, EnvVars: []string{AppAndroidLatestVersion}},
 	{Key: "OPENPOST_UPDATE_CHECK_ENABLED", Group: "accounts", Label: "Release checks", Description: "Check for new stable OpenPost releases in Instance settings.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_UPDATE_CHECK_ENABLED"}},
 
 	{Key: "OPENPOST_PADDLE_API_KEY", Group: "billing", Label: "Paddle API key", Description: "Write-only server key used to reconcile customers and subscriptions and create portal sessions.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_API_KEY"}},
@@ -272,6 +291,10 @@ func listBinding(field func(*Config) *[]string) managedSettingBinding {
 }
 
 var managedSettingBindings = map[string]managedSettingBinding{
+	AppIOSMinVersion:                                stringBinding(func(c *Config) *string { return &c.AppIOSMinVersion }),
+	AppIOSLatestVersion:                             stringBinding(func(c *Config) *string { return &c.AppIOSLatestVersion }),
+	AppAndroidMinVersion:                            stringBinding(func(c *Config) *string { return &c.AppAndroidMinVersion }),
+	AppAndroidLatestVersion:                         stringBinding(func(c *Config) *string { return &c.AppAndroidLatestVersion }),
 	"OPENPOST_DISABLE_REGISTRATIONS":                registrationsBinding(),
 	"OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED":   boolBinding(func(c *Config) *bool { return &c.OAuthDCR }),
 	"OPENPOST_PUBLIC_PROFILES_ENABLED":              boolBinding(func(c *Config) *bool { return &c.PublicProfilesEnabled }),
@@ -427,6 +450,9 @@ func ValidateManagedValue(definition ManagedSettingDefinition, raw string) (stri
 	value := strings.TrimSpace(raw)
 	if value == "" && definition.Optional {
 		return "", nil
+	}
+	if definition.Version && !appclient.IsVersion(value) {
+		return "", fmt.Errorf("must be a version number such as 1.4.0")
 	}
 	validator, ok := managedSettingValidators[definition.Kind]
 	if !ok {

@@ -23,6 +23,8 @@ func TestDeleteWorkspaceDataRemovesDesignsThatProtectMedia(t *testing.T) {
 		`INSERT INTO design_media_references (design_document_id, design_page_id, media_id) VALUES ('design-1', 'page-1', 'media-1')`,
 		`INSERT INTO design_revisions (id, design_document_id, revision, kind, snapshot, created_by_id) VALUES ('revision-1', 'design-1', 1, 'manual', '{}', 'user-1')`,
 		`INSERT INTO design_revision_media_references (revision_id, media_id) VALUES ('revision-1', 'media-1')`,
+		`INSERT INTO idempotency_records (id, principal_id, workspace_id, operation_id, idempotency_key, request_hash, state, response_json, expires_at, created_at)
+			VALUES ('replay-1', 'app:user-1', 'ws-1', 'create-publication', 'key-1', 'hash', 'completed', '{"source_text":"A post"}', now() + interval '30 days', now())`,
 	} {
 		_, err := db.ExecContext(ctx, statement)
 		require.NoError(t, err, statement)
@@ -36,7 +38,7 @@ func TestDeleteWorkspaceDataRemovesDesignsThatProtectMedia(t *testing.T) {
 	require.NoError(t, DeleteWorkspaceData(ctx, tx, []string{"ws-1"}))
 	require.NoError(t, tx.Commit())
 
-	for _, table := range []string{"workspaces", "media_attachments", "design_documents", "design_pages", "design_revisions", "design_media_references", "design_revision_media_references"} {
+	for _, table := range []string{"workspaces", "media_attachments", "design_documents", "design_pages", "design_revisions", "design_media_references", "design_revision_media_references", "idempotency_records"} {
 		var count int
 		require.NoError(t, db.QueryRowContext(ctx, "SELECT count(*) FROM "+table).Scan(&count))
 		require.Zero(t, count, table)

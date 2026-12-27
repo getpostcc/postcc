@@ -401,7 +401,7 @@ func (h *MCPHandler) callReadOnlyGlobalTool(ctx context.Context, userID, toolNam
 	case mcpToolWorkspaces:
 		return h.listWorkspaces(ctx, userID)
 	case mcpToolProviders:
-		return h.listProviderCatalog(ctx), nil
+		return h.listProviderCatalog(ctx, userID), nil
 	case mcpToolSearchDocs:
 		return h.searchDocs(args)
 	default:

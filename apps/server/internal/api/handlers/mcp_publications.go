@@ -57,6 +57,15 @@ type mcpPublicationStatus struct {
 	ErrorKind            string `json:"error_kind,omitempty"`
 	ErrorAction          string `json:"error_action,omitempty"`
 	ErrorMessage         string `json:"error_message,omitempty"`
+	// MissingExtrasCount counts published destinations whose platform did not
+	// take the cover, captions or playlist. get_post names them.
+	MissingExtrasCount int `json:"missing_extras_count,omitempty"`
+	// ReconnectWaitUntil is when the first destination that waits for its
+	// account to be reconnected stops waiting.
+	ReconnectWaitUntil string `json:"reconnect_wait_until,omitempty"`
+	// LateAnswerUntil is when the first destination that came back too late
+	// stops waiting for the answer whether it should still go out.
+	LateAnswerUntil string `json:"late_answer_until,omitempty"`
 }
 
 // mcpPublicationStatusFromResponse renders the list summary for one
@@ -71,6 +80,11 @@ func mcpPublicationStatusFromResponse(publication PublicationResponse) mcpPublic
 		UpdatedAt: publication.UpdatedAt, RenditionCount: len(publication.Renditions),
 	}
 	for _, rendition := range publication.Renditions {
+		if len(rendition.MissingExtras) > 0 {
+			status.MissingExtrasCount++
+		}
+		status.ReconnectWaitUntil = earlierEnd(status.ReconnectWaitUntil, rendition.ReconnectWaitUntil)
+		status.LateAnswerUntil = earlierEnd(status.LateAnswerUntil, rendition.LateAnswerUntil)
 		if rendition.Status != models.RenditionStatusFailed {
 			continue
 		}
@@ -82,6 +96,15 @@ func mcpPublicationStatusFromResponse(publication PublicationResponse) mcpPublic
 		}
 	}
 	return status
+}
+
+// earlierEnd is the earlier of two times in the API's format, either of which
+// may be missing.
+func earlierEnd(one, other string) string {
+	if one == "" || (other != "" && other < one) {
+		return other
+	}
+	return one
 }
 
 func (h *MCPHandler) createPublication(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {
@@ -165,7 +188,9 @@ func validateMCPCreatePublicationInput(input mcpCreatePublicationInput, now time
 	if strings.TrimSpace(input.SourceText) == "" {
 		return &mcpError{Code: -32602, Message: "source_text is required"}
 	}
-	if input.ScheduledAt != nil {
+	// With a key the time is checked once it is clear that no earlier request
+	// made the post: repeating that request must return it at any time.
+	if input.ScheduledAt != nil && strings.TrimSpace(input.IdempotencyKey) == "" {
 		if err := validateFuturePublicationSchedule(*input.ScheduledAt, now); err != nil {
 			return &mcpError{Code: -32602, Message: err.Error()}
 		}
@@ -360,7 +385,7 @@ func publicationMutationMCPError(err error, fallback string) *mcpError {
 		case publicationservice.ErrorInvalidInput, publicationservice.ErrorAccessDenied,
 			publicationservice.ErrorNotFound, publicationservice.ErrorRevisionConflict,
 			publicationservice.ErrorInvalidLifecycleState, publicationservice.ErrorProviderReadiness,
-			publicationservice.ErrorPlanLimit:
+			publicationservice.ErrorPlanLimit, publicationservice.ErrorRateLimited:
 			return &mcpError{Code: mcpCodeInvalidParams, Kind: string(category), Message: err.Error()}
 		case publicationservice.ErrorTemporaryUnavailable:
 			return &mcpError{Code: mcpCodeInternal, Kind: string(category), Message: fallback}
@@ -415,37 +440,18 @@ func (h *MCPHandler) setPublicationRenditions(ctx context.Context, userID string
 		return nil, &mcpError{Code: -32602, Message: "invalid set_post_variants arguments"}
 	}
 	if strings.TrimSpace(input.IdempotencyKey) != "" {
-		publication, err := handler.publicationApplication().Get(ctx, userID, strings.TrimSpace(input.PublicationID))
-		if err != nil {
-			return nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "post not found or unavailable"}
-		}
-		accountMap, err := handler.loadAccounts(ctx, publication.WorkspaceID, renditionAccountIDs(input.Renditions))
-		if err != nil {
-			return nil, publicationMutationMCPError(err, "failed to update post variants")
-		}
-		if err := handler.validateMediaBelongsToWorkspace(ctx, publication.WorkspaceID, allPublicationMediaIDs(nil, nil, input.Renditions)); err != nil {
-			return nil, publicationMutationMCPError(err, "failed to update post variants")
-		}
-		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, publication.WorkspaceID, "upsert-publication-renditions", args)
+		request, ok, rpcErr := mcpBuildIdempotencyRequest(ctx, "", "upsert-publication-renditions", args)
 		if rpcErr != nil {
 			return nil, rpcErr
 		}
 		if ok {
-			request.ResourceID = publication.ID
-			request.RequestHash, err = idempotency.Hash(struct {
-				PublicationID    string           `json:"publication_id"`
-				ExpectedRevision int              `json:"expected_revision"`
-				Renditions       []RenditionInput `json:"renditions"`
-			}{publication.ID, input.ExpectedRevision, input.Renditions})
-			if err != nil {
-				return nil, &mcpError{Code: -32603, Message: "failed to normalize variant update"}
+			publication, err := handler.upsertRenditionsIdempotent(
+				ctx, userID, strings.TrimSpace(input.PublicationID), input.ExpectedRevision, input.Renditions, request,
+			)
+			if errors.Is(err, idempotency.ErrConflict) {
+				return nil, mcpIdempotencyError(err, "failed to update post variants")
 			}
-			if _, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (PublicationResponse, error) {
-				return handler.upsertRenditionsTx(txCtx, tx, userID, publication.ID, input.ExpectedRevision, input.Renditions, accountMap)
-			}); err != nil {
-				if errors.Is(err, idempotency.ErrConflict) {
-					return nil, mcpIdempotencyError(err, "failed to update post variants")
-				}
+			if err != nil {
 				return nil, publicationMutationMCPError(err, "failed to update post variants")
 			}
 			return h.mcpPostResult(ctx, userID, publication.ID, "Post variants updated: "+publication.ID, "", args)

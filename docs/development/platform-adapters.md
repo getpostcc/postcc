@@ -37,6 +37,8 @@ Automatic publication reconciliation ends 24 hours after the original send, usin
 
 Pending publication checks keep posts and variants in `publishing`; they do not emit failure or retry lifecycle events. Confirmed failures and exhausted reconciliation produce actionable errors.
 
+A provider that takes a cover, captions or a playlist entry only after it has the post reports each of them through `UploadMediaRequest.LeaveOutExtra` and `ResumableMediaUploadState.Extras`. One that fails never fails the post: people would publish it again. The rendition keeps it in `missing_extras`, and the `rendition_extras` job adds it later through `platform.ExtrasAdder`, which must not be able to create a post and must look before it adds. YouTube is the first adapter with it. A person can ask for three tries an hour for each destination, because everybody on the server shares the platform's daily quota; asking never moves a try that already waits. Only an answer of the platform counts as a refusal. A file or row PostCC cannot read itself is tried again. The app words the reason codes of `deliveryfailure/extras.go` in `apps/web/src/lib/missing-extras.ts`.
+
 YouTube upload finalization retains the uploaded video ID while publication waits for `processingStatus=succeeded` or `uploadStatus=processed`. Private and unlisted choices remain valid; an accepted future `publish_at` remains a provider schedule. X media processing makes at most three additional status reads per invocation, within one minute and the stored media expiry, then yields for durable reconciliation without repeating the upload or `FINALIZE`.
 
 ## Provider app configuration

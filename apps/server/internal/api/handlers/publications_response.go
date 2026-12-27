@@ -9,6 +9,8 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 )
 
@@ -49,31 +51,61 @@ func renditionResponse(rendition models.Rendition, media []MediaSummary) Renditi
 	settings := map[string]interface{}{}
 	_ = json.Unmarshal([]byte(rendition.SettingsJSON), &settings)
 	return RenditionResponse{
-		ID:               rendition.ID,
-		PublicationID:    rendition.PublicationID,
-		SocialAccountID:  rendition.SocialAccountID,
-		TargetKey:        rendition.TargetKey,
-		Platform:         rendition.Platform,
-		Profile:          rendition.Profile,
-		OutputProfile:    publicationFirstNonEmpty(rendition.OutputProfile, rendition.Platform+".post"),
-		FormatLocked:     rendition.FormatLocked,
-		ScheduleOverride: formatOptionalTime(rendition.ScheduleOverride),
-		Body:             rendition.Body,
-		Title:            rendition.Title,
-		Description:      rendition.Description,
-		Settings:         settings,
-		Status:           rendition.Status,
-		ExternalID:       rendition.ExternalID,
-		ExternalURL:      rendition.ExternalURL,
-		ErrorMessage:     rendition.ErrorMessage,
-		ErrorKind:        rendition.ErrorKind,
-		ErrorCode:        rendition.ErrorCode,
-		ErrorHTTPStatus:  rendition.ErrorHTTPStatus,
-		ErrorRetryable:   rendition.ErrorRetryable,
-		ErrorRetryAt:     formatOptionalTime(rendition.ErrorRetryAt),
-		ErrorAction:      rendition.ErrorAction,
-		Media:            media,
+		ID:                 rendition.ID,
+		PublicationID:      rendition.PublicationID,
+		SocialAccountID:    rendition.SocialAccountID,
+		TargetKey:          rendition.TargetKey,
+		Platform:           rendition.Platform,
+		Profile:            rendition.Profile,
+		OutputProfile:      publicationFirstNonEmpty(rendition.OutputProfile, rendition.Platform+".post"),
+		FormatLocked:       rendition.FormatLocked,
+		ScheduleOverride:   formatOptionalTime(rendition.ScheduleOverride),
+		Body:               rendition.Body,
+		Title:              rendition.Title,
+		Description:        rendition.Description,
+		Settings:           settings,
+		Status:             rendition.Status,
+		ExternalID:         rendition.ExternalID,
+		ExternalURL:        rendition.ExternalURL,
+		ErrorMessage:       rendition.ErrorMessage,
+		ErrorKind:          rendition.ErrorKind,
+		ErrorCode:          rendition.ErrorCode,
+		ErrorHTTPStatus:    rendition.ErrorHTTPStatus,
+		ErrorRetryable:     rendition.ErrorRetryable,
+		ErrorRetryAt:       formatOptionalTime(rendition.ErrorRetryAt),
+		ErrorAction:        rendition.ErrorAction,
+		MissingExtras:      missingExtrasResponse(rendition),
+		ReconnectWaitUntil: waitUntil(rendition, rendition.ReconnectWaitAt),
+		LateAnswerUntil:    waitUntil(rendition, rendition.ReconnectAskAt),
+		Media:              media,
 	}
+}
+
+// waitUntil is when a planned destination that waits for its account or for its
+// author since the given time counts as failed.
+func waitUntil(rendition models.Rendition, since time.Time) string {
+	if since.IsZero() || rendition.Status != models.RenditionStatusScheduled {
+		return ""
+	}
+	return formatOptionalTime(reconnectwait.Until(since))
+}
+
+// extrasAddingFor bounds how long an extra is shown as being added, should the
+// job that says so ever be lost. The job itself takes under an hour.
+const extrasAddingFor = 2 * time.Hour
+
+func missingExtrasResponse(rendition models.Rendition) []publicationservice.MissingExtraResponse {
+	if rendition.Status != models.RenditionStatusPublished {
+		return nil
+	}
+	missing := make([]publicationservice.MissingExtraResponse, 0, len(rendition.MissingExtras))
+	for _, item := range rendition.MissingExtras {
+		missing = append(missing, publicationservice.MissingExtraResponse{
+			Extra: item.Extra, Reason: item.Reason,
+			Adding: !item.AddingSince.IsZero() && time.Since(item.AddingSince) < extrasAddingFor,
+		})
+	}
+	return missing
 }
 
 func providerDeliveryResponse(delivery models.ProviderDelivery) *ProviderDeliveryResponse {

@@ -48,12 +48,20 @@ var topicCatalogue = []topicPolicy{
 	newTransactionalTopic(TypeCriticalBilling, "account", materializeRequiredAccountOutcome),
 }
 
+// pushDefault turns pushes on for what a person waits to hear about: a post
+// went out or did not, an account stopped working, somebody answered. Every
+// other topic can be turned on.
+func pushDefault(id string) *bool {
+	on := id == TypePostPublished || id == TypePublishFailed || id == TypeAccountNeedsAttention || id == TypeNewEngagement
+	return &on
+}
+
 func newOptionalTopic(id, group string, inApp inAppPolicy, defaultEmail EmailFrequency, materialize func(semanticOutcome) (createInput, error)) topicPolicy {
 	return topicPolicy{materialize: materialize, definition: TopicDefinition{
 		ID: id, Group: group, PresentationKey: "notifications.event." + id,
 		CriticalInApp: inApp == inAppRequired, InAppMutable: inApp != inAppRequired, EmailMutable: true, MuteApplies: true,
 		EmailFrequencies:  []EmailFrequency{EmailFrequencyOff, EmailFrequencyImmediate, EmailFrequencyDaily},
-		DefaultPreference: ChannelPreference{InApp: inApp != inAppOptIn, EmailFrequency: defaultEmail},
+		DefaultPreference: ChannelPreference{InApp: inApp != inAppOptIn, EmailFrequency: defaultEmail, Push: pushDefault(id)},
 	}}
 }
 
@@ -64,7 +72,7 @@ func newInAppOnlyTopic(id, group string, materialize func(semanticOutcome) (crea
 		ID: id, Group: group, PresentationKey: "notifications.event." + id,
 		InAppMutable: true, EmailMutable: false, MuteApplies: true,
 		EmailFrequencies:  []EmailFrequency{EmailFrequencyOff},
-		DefaultPreference: ChannelPreference{InApp: true, EmailFrequency: EmailFrequencyOff},
+		DefaultPreference: ChannelPreference{InApp: true, EmailFrequency: EmailFrequencyOff, Push: pushDefault(id)},
 	}}
 }
 
@@ -73,7 +81,7 @@ func newTransactionalTopic(id, group string, materialize func(semanticOutcome) (
 		ID: id, Group: group, PresentationKey: "notifications.event." + id,
 		CriticalInApp: true, Transactional: true, InAppMutable: false, EmailMutable: false,
 		MuteApplies: false, EmailFrequencies: []EmailFrequency{EmailFrequencyImmediate},
-		DefaultPreference: ChannelPreference{InApp: true, EmailFrequency: EmailFrequencyImmediate},
+		DefaultPreference: ChannelPreference{InApp: true, EmailFrequency: EmailFrequencyImmediate, Push: pushDefault(id)},
 	}}
 }
 
@@ -93,6 +101,7 @@ func TopicDefinitions() []TopicDefinition {
 	for _, policy := range topicCatalogue {
 		definition := policy.definition
 		definition.EmailFrequencies = append([]EmailFrequency(nil), definition.EmailFrequencies...)
+		definition.DefaultPreference.Push = pushDefault(definition.ID)
 		definitions = append(definitions, definition)
 	}
 	return definitions

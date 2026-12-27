@@ -69,7 +69,21 @@ type Claims struct {
 	UserID    string `json:"user_id"`
 	Email     string `json:"email"`
 	SessionID string `json:"session_id,omitempty"`
+	// CredentialVersion tells a phone app session's current credential from the
+	// ones it replaced. Every other token leaves it out.
+	CredentialVersion int `json:"credential_version,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// AppCredential describes a phone app credential. The same description always
+// signs to the same token, so a lost one can be issued again.
+type AppCredential struct {
+	UserID    string
+	Email     string
+	SessionID string
+	Version   int
+	IssuedAt  time.Time
+	ExpiresAt time.Time
 }
 
 func (s *Service) GenerateToken(userID, email string) (string, error) {
@@ -77,20 +91,26 @@ func (s *Service) GenerateToken(userID, email string) (string, error) {
 }
 
 func (s *Service) GenerateTokenWithSession(userID, email, sessionID string, expiresAt time.Time) (string, error) {
-	claims := &Claims{
-		UserID:    userID,
-		Email:     email,
-		SessionID: sessionID,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(expiresAt.UTC()),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-			Issuer:    "openpost",
-		},
-	}
-	if sessionID != "" {
-		claims.ID = sessionID
-	}
+	return s.sign(&Claims{UserID: userID, Email: email, SessionID: sessionID}, time.Now(), expiresAt)
+}
 
+// GenerateAppToken signs the credential of a phone app session.
+func (s *Service) GenerateAppToken(credential AppCredential) (string, error) {
+	return s.sign(&Claims{
+		UserID:            credential.UserID,
+		Email:             credential.Email,
+		SessionID:         credential.SessionID,
+		CredentialVersion: credential.Version,
+	}, credential.IssuedAt, credential.ExpiresAt)
+}
+
+func (s *Service) sign(claims *Claims, issuedAt, expiresAt time.Time) (string, error) {
+	claims.RegisteredClaims = jwt.RegisteredClaims{
+		ID:        claims.SessionID,
+		ExpiresAt: jwt.NewNumericDate(expiresAt.UTC()),
+		IssuedAt:  jwt.NewNumericDate(issuedAt),
+		Issuer:    "openpost",
+	}
 	if len(s.jwtSecret) == 0 {
 		return "", ErrMissingSigningSecret
 	}

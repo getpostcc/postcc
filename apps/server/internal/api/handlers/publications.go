@@ -320,7 +320,7 @@ func (h *PublicationHandler) createPublication(api huma.API) {
 		Summary:     "Create a publication",
 		Tags:        []string{tagPublications},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403},
+		Errors:      []int{400, 403, 410},
 	}, func(ctx context.Context, input *CreatePublicationInput) (*PublicationOutput, error) {
 		if input.Body.ScheduledAt != nil {
 			if err := requireExternalDelegatedScope(ctx, "publications:schedule"); err != nil {
@@ -336,7 +336,7 @@ func (h *PublicationHandler) createPublication(api huma.API) {
 			return &PublicationOutput{Body: publication}, nil
 		}
 
-		request, err := mutationIdempotencyRequest(ctx, input.Body.WorkspaceID, "create-publication", input.IdempotencyKey)
+		request, err := publicationIdempotencyRequest(ctx, input.Body.WorkspaceID, "create-publication", input.IdempotencyKey)
 		if err != nil {
 			return nil, err
 		}
@@ -347,6 +347,23 @@ func (h *PublicationHandler) createPublication(api huma.API) {
 
 		return &PublicationOutput{Body: publication}, nil
 	})
+}
+
+// appReplayRetention is how long a phone app can send a post again without
+// making a second one. A phone may be offline for days with posts in its outbox.
+const appReplayRetention = 30 * 24 * time.Hour
+
+// publicationIdempotencyRequest is mutationIdempotencyRequest for posts. For the
+// phone app the key belongs to the person instead of the sign-in, because the
+// app may have to sign in again before its outbox empties.
+func publicationIdempotencyRequest(ctx context.Context, workspaceID, operationID, key string) (idempotency.Request, error) {
+	request, err := mutationIdempotencyRequest(ctx, workspaceID, operationID, key)
+	if err != nil || middleware.GetSessionApp(ctx) == nil {
+		return request, err
+	}
+	request.PrincipalID = "app:" + middleware.GetUserID(ctx)
+	request.ExpiresAt = time.Now().UTC().Add(appReplayRetention)
+	return request, nil
 }
 
 func mutationIdempotencyRequest(
@@ -510,7 +527,7 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 		}
 		userID := middleware.GetUserID(ctx)
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
-			request, err := mutationIdempotencyRequest(ctx, "", "update-publication", input.IdempotencyKey)
+			request, err := publicationIdempotencyRequest(ctx, "", "update-publication", input.IdempotencyKey)
 			if err != nil {
 				return nil, err
 			}

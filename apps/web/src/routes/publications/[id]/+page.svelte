@@ -14,7 +14,7 @@
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { buildDeliveryReport } from '#lib/delivery-report.ts';
-	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import { goto } from '$app/navigation';
 	import { ThemeIcon, ProtectedIcon } from '@openpost/ui/themes/icons/index';
 	import { resolve } from '$app/paths';
@@ -39,6 +39,11 @@
 	import { createComposerPublicationClient } from '#lib/composer/publication-client.ts';
 	import * as Sheet from '@openpost/ui/components/sheet';
 	import { deliveryIsSettled } from '#lib/delivery-outcome.ts';
+	import { publicationIsAddingExtras } from '#lib/missing-extras.ts';
+	import LatePost from '#lib/components/late-post.svelte';
+	import ReconnectWait from '#lib/components/reconnect-wait.svelte';
+	import { latePost } from '#lib/reconnect-wait.ts';
+	import { showToast } from '#lib/toast.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationStatusLabel, publicationStatusTone } from '#lib/publication-status.ts';
@@ -83,8 +88,11 @@
 		initialWorkspaceId || workspaceCtx.currentWorkspace?.id || ''
 	);
 	const initialMediaIds = $derived(page.url.searchParams.getAll('media_id'));
+	// A late post somebody just decided to send. It is followed like one that is on its way.
+	let sentLate = $state('');
 	const readOnlyPublication = $derived(
 		!workspaceCtx.currentWorkspace?.can_edit ||
+			(sentLate !== '' && sentLate === publication?.id) ||
 			publication?.status === 'published' ||
 			publication?.status === 'publishing' ||
 			publication?.status === 'failed' ||
@@ -295,8 +303,11 @@
 	// A retried or due post is sent by a background job: read it again until every
 	// account's result is known, so the page never keeps an outdated state.
 	const FOLLOW_INTERVAL_MS = 3_000;
+	// What PostCC adds by itself can take minutes.
+	const EXTRAS_FOLLOW_INTERVAL_MS = 6_000;
 	function awaitingResults(current: Publication) {
 		const renditions = current.renditions ?? [];
+		if (publicationIsAddingExtras(renditions)) return true;
 		if (deliveryIsSettled(renditions)) return false;
 		if (renditions.some((rendition) => rendition.status === 'publishing')) return true;
 		return renditions.some((rendition) => {
@@ -325,8 +336,26 @@
 	$effect(() => {
 		const current = publication;
 		if (!current || !readOnlyPublication || !awaitingResults(current)) return;
-		const timer = setTimeout(() => void followResults(current), FOLLOW_INTERVAL_MS);
+		const timer = setTimeout(
+			() => void followResults(current),
+			deliveryIsSettled(current.renditions ?? []) ? EXTRAS_FOLLOW_INTERVAL_MS : FOLLOW_INTERVAL_MS
+		);
 		return () => clearTimeout(timer);
+	});
+
+	// What waits for the reader comes before the previews, and stays there while it is
+	// being dealt with.
+	let attentionFor = $state('');
+	$effect(() => {
+		if (
+			publication?.renditions?.some(
+				(rendition) =>
+					rendition.missing_extras?.length ||
+					rendition.reconnect_wait_until ||
+					rendition.late_answer_until
+			)
+		)
+			attentionFor = publication.id;
 	});
 
 	async function handleSuccess() {
@@ -338,6 +367,11 @@
 		const currentPublication = publication;
 		const rendition = currentPublication?.renditions?.find((item) => item.id === renditionID);
 		if (!currentPublication || !rendition) return;
+		// The same request adds what a published post is missing.
+		const extrasOnly = Boolean(rendition.missing_extras?.length);
+		let failedMessage = extrasOnly
+			? m.missing_extras_failed()
+			: m.publication_delivery_retry_failed();
 		const operation = captureDetailOperation(
 			currentPublication.id,
 			currentPublication.workspace_id
@@ -347,7 +381,7 @@
 		recoveryMessage = '';
 		recoveryFailed = false;
 		try {
-			const { error: retryError } = await client.POST(
+			const { error: retryError, response } = await client.POST(
 				'/publications/{id}/renditions/{account_id}/retry',
 				{
 					params: {
@@ -356,18 +390,61 @@
 					}
 				}
 			);
-			if (retryError) throw new Error(m.publication_delivery_retry_failed());
+			if (extrasOnly && response.status === 429) failedMessage = m.missing_extras_too_many();
+			if (retryError) throw new Error(failedMessage);
 			if (!(await reconcilePublicationRecovery(operation))) return;
 			if (!recoveryViewIsCurrent(operation, requestSequence)) return;
-			recoveryMessage = m.publication_delivery_retry_queued();
+			recoveryMessage = extrasOnly
+				? m.missing_extras_queued()
+				: m.publication_delivery_retry_queued();
 			await loadPublication(currentPublication.id, currentPublication.workspace_id, true);
 		} catch {
 			if (recoveryViewIsCurrent(operation, requestSequence)) {
 				recoveryFailed = true;
-				recoveryMessage = m.publication_delivery_retry_failed();
+				recoveryMessage = failedMessage;
 			}
 		} finally {
 			if (recoveryViewIsCurrent(operation, requestSequence)) retryingRenditionID = '';
+		}
+	}
+
+	const late = $derived(
+		latePost(
+			publication?.renditions,
+			(rendition) => renditionLabel(rendition) ?? getPlatformName(rendition.platform)
+		)
+	);
+	let decidingLate = $state(false);
+	let lateError = $state('');
+	async function decideLate(send: boolean) {
+		const current = publication;
+		const question = late;
+		if (!current || !question || decidingLate) return;
+		const operation = captureDetailOperation(current.id, current.workspace_id);
+		const posts = createComposerPublicationClient(current.workspace_id);
+		decidingLate = true;
+		lateError = '';
+		try {
+			if (send) {
+				for (const rendition of question.renditions) {
+					await posts.retry(current.id, rendition.social_account_id, rendition.target_key);
+				}
+			} else {
+				await posts.cancel(current.id, current.revision);
+			}
+			invalidatePublicationActivity(current.workspace_id);
+			if (!detailViewIsCurrent(operation)) return;
+			if (send) sentLate = current.id;
+			showToast(send ? m.late_post_sent() : m.late_post_cancelled(), 'success');
+			await loadPublication(current.id, current.workspace_id, true);
+		} catch (cause) {
+			if (!detailViewIsCurrent(operation)) return;
+			const message = toUserMessage(cause, m.common_save_failed());
+			// Some of the accounts may have been settled before one was refused.
+			await loadPublication(current.id, current.workspace_id, true);
+			if (detailViewIsCurrent(operation)) lateError = message;
+		} finally {
+			decidingLate = false;
 		}
 	}
 
@@ -493,6 +570,8 @@
 			copying = false;
 			copyError = '';
 			copyRequestKey = '';
+			sentLate = '';
+			lateError = '';
 			requestedPublicationKey = requestKey;
 			loadPublication(publicationId, publicationWorkspaceId);
 		}
@@ -515,6 +594,43 @@
 			: m.publication_edit_loading_title()} - {m.common_openpost()}</title
 	>
 </svelte:head>
+
+{#snippet lateQuestion(publication: Publication, canMove: boolean)}
+	{#if late}
+		<LatePost
+			accounts={late.accounts}
+			planned={publication.scheduled_at || publication.created_at}
+			until={late.until}
+			{canMove}
+			busy={decidingLate}
+			errorMessage={lateError}
+			onSend={canEdit ? () => decideLate(true) : undefined}
+			onCancel={canEdit && late.onlyThese ? () => decideLate(false) : undefined}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet destinations(publication: Publication)}
+	<section aria-labelledby="publication-destinations-heading">
+		<h2 id="publication-destinations-heading" class="mb-3 text-base font-semibold">
+			{m.common_destinations()}
+		</h2>
+		<div class="divide-y rounded-xl border bg-card px-4">
+			{#each publication.renditions ?? [] as rendition (rendition.id)}
+				<PublicationDeliveryCard
+					{rendition}
+					variant="compact"
+					destinationLabel={renditionLabel(rendition)}
+					accountAvatarUrl={renditionAccount(rendition)?.account_avatar_url}
+					retrying={retryingRenditionID === rendition.id}
+					onRetry={canEdit ? retryRendition : undefined}
+					onEdit={canEdit ? copyAsDraft : undefined}
+					onManualResolution={canEdit ? reviewDestination : undefined}
+				/>
+			{/each}
+		</div>
+	</section>
+{/snippet}
 
 {#if loading || (error && !publication) || (publication && readOnlyPublication)}
 	<PageContainer
@@ -578,6 +694,8 @@
 				{#if copyError}
 					<InlineNotice tone="error" message={copyError} />
 				{/if}
+				{@render lateQuestion(publication, false)}
+				{#if attentionFor === publication.id}{@render destinations(publication)}{/if}
 
 				<section class="rounded-xl border bg-card p-4 sm:p-6">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
@@ -622,25 +740,7 @@
 					<PublicationReviewPreview {publication} accounts={accountsQuery.data ?? []} />
 				{/if}
 
-				<section aria-labelledby="publication-destinations-heading">
-					<h2 id="publication-destinations-heading" class="mb-3 text-base font-semibold">
-						{m.common_destinations()}
-					</h2>
-					<div class="divide-y rounded-xl border bg-card px-4">
-						{#each publication.renditions ?? [] as rendition (rendition.id)}
-							<PublicationDeliveryCard
-								{rendition}
-								variant="compact"
-								destinationLabel={renditionLabel(rendition)}
-								accountAvatarUrl={renditionAccount(rendition)?.account_avatar_url}
-								retrying={retryingRenditionID === rendition.id}
-								onRetry={canEdit ? retryRendition : undefined}
-								onEdit={canEdit ? copyAsDraft : undefined}
-								onManualResolution={canEdit ? reviewDestination : undefined}
-							/>
-						{/each}
-					</div>
-				</section>
+				{#if attentionFor !== publication.id}{@render destinations(publication)}{/if}
 
 				<PublicationHistory
 					publicationId={publication.id}
@@ -661,6 +761,20 @@
 				<InlineNotice tone="error" message={copyError} />
 			</div>
 		{/if}
+		{#if late}
+			<div class="shrink-0 px-3 pt-2 sm:px-4">{@render lateQuestion(publication, true)}</div>
+		{/if}
+		{#each publication.renditions ?? [] as rendition (rendition.id)}
+			{#if rendition.reconnect_wait_until}
+				<div class="shrink-0 px-3 pt-2 sm:px-4">
+					<ReconnectWait
+						until={rendition.reconnect_wait_until}
+						accountName={renditionLabel(rendition)}
+						onReconnect={canEdit ? () => reviewDestination(rendition.id) : undefined}
+					/>
+				</div>
+			{/if}
+		{/each}
 		<composer.ComposeTextPost
 			layout="simple"
 			initialPublication={publication}

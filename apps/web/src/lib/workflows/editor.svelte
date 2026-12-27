@@ -52,6 +52,7 @@
 	import { workflowReadiness, describeRunError } from './readiness';
 	import BuildTestPreview from './build-test-preview.svelte';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
+	import { createOutreach } from '#lib/outreach.ts';
 	import { publicationBuilderConfigQuery } from '#lib/query/publication-builds.ts';
 	import { branchSteps, testConfiguration } from './operations';
 	import RouterFields from './router-fields.svelte';
@@ -227,6 +228,7 @@
 	});
 	const issues = $derived(workflowIssues(doc.definition, inputData.source));
 	const aiWriting = createAIAvailability();
+	const outreach = createOutreach();
 	const builderConfig = createQuery(() => publicationBuilderConfigQuery());
 	const readiness = $derived(
 		workflowReadiness(doc.definition, { aiAvailable: builderConfig.data?.available, accounts })
@@ -887,7 +889,8 @@
 				services={{
 					writing: aiWriting.available,
 					decisions: aiWriting.decisions,
-					shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled)
+					shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled),
+					outreach: outreach.offered
 				}}
 				onrecipe={(id) => insertSteps(recipeSteps(id))}
 				onclose={() => (picker = false)}
@@ -1073,6 +1076,7 @@
 											workspaceID={initial.workspace_id}
 											{step}
 											{references}
+											outreach={!outreach.off}
 											readonly={!canAdmin}
 											data={inputData}
 											oninputs={(inputs) =>

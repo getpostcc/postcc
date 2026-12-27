@@ -215,7 +215,7 @@ func (s *Service) prepareSegmentRequest(
 	}
 	upload := *rendition
 	upload.Title, upload.Body, upload.Description, upload.SettingsJSON = segment.title, segment.body, segment.description, mustPublisherJSON(settings)
-	target := mediaUploadTarget{publication: publication, rendition: &upload, account: account, provider: plan.provider}
+	target := mediaUploadTarget{publication: publication, rendition: &upload, account: account, provider: plan.provider, refreshable: plan.refreshable}
 	_, publishesMediaDirectly := plan.provider.(platform.DirectMediaPublisher)
 	platformMediaIDs := make([]string, 0, len(segment.media))
 	mediaItems := make([]platform.MediaItem, 0, len(segment.media))
@@ -232,8 +232,8 @@ func (s *Service) prepareSegmentRequest(
 		s.recordPublicationLifecycleEvent(ctx, publication.WorkspaceID, publication.ID, rendition.ID, lifecycle.EventUploadStarted, lifecycle.StatusStarted, message, metadata)
 		if !publishesMediaDirectly {
 			var mediaID string
-			err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, _ bool) error {
-				target.token = token
+			err := s.withFreshToken(ctx, plan.deliveryTarget, func(token string, refreshed bool) error {
+				target.token, target.refreshed = token, refreshed
 				var uploadErr error
 				mediaID, uploadErr = s.platformMediaID(ctx, &target, media)
 				return uploadErr

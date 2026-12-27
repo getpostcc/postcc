@@ -218,6 +218,31 @@ it('keeps native Instagram sign-in options when Zernio is unavailable', async ()
 		.not.toBeInTheDocument();
 });
 
+it('offers only the Instagram sign-in that is set up on the hosted service', async () => {
+	const edition = document.createElement('meta');
+	edition.name = 'openpost-edition';
+	edition.content = 'cloud';
+	document.head.append(edition);
+	try {
+		await openNetwork({ native: true, modes: ['oauth'], available: false });
+		await expect
+			.element(page.getByRole('button', { name: /Continue with Facebook/ }))
+			.toBeEnabled();
+		await expect
+			.element(page.getByRole('button', { name: /Continue with Instagram/ }))
+			.not.toBeInTheDocument();
+	} finally {
+		edition.remove();
+	}
+});
+
+it('says on a self-hosted instance which Instagram sign-in is not set up', async () => {
+	await openNetwork({ native: true, modes: ['oauth'], available: false });
+	await expect
+		.element(page.getByRole('button', { name: /Continue with Instagram/ }))
+		.toBeDisabled();
+});
+
 it('keeps native Instagram sign-in first and all connection choices in view on a small phone', async () => {
 	await page.viewport(320, 568);
 	try {
@@ -986,7 +1011,11 @@ it.each([true, false])(
 								auth_mode: 'oauth',
 								configured: false,
 								status: 'needs_setup',
-								readiness: { state: 'needs_configuration', connectable: false, action: 'configure' }
+								readiness: {
+									state: 'needs_configuration',
+									connectable: false,
+									action: 'configure'
+								}
 							}
 						]
 					: []
@@ -1110,16 +1139,13 @@ it('tells a hosted member which platforms are in review and which are not open',
 			'provider-card-mastodon'
 		]);
 		const unavailable = page.getByTestId('unavailable-provider-list');
-		const tiktok = unavailable.getByTestId('provider-card-tiktok');
-		await expect.element(tiktok).toHaveTextContent('In review');
+		const pinterest = unavailable.getByTestId('provider-card-pinterest');
+		await expect.element(pinterest).toHaveTextContent('In review');
 		await expect
-			.element(tiktok)
+			.element(pinterest)
 			.toHaveTextContent(
-				'TikTok is still reviewing PostCC. You can connect here once it approves.'
+				'Pinterest is still reviewing PostCC. You can connect here once it approves.'
 			);
-		await expect
-			.element(unavailable.getByTestId('provider-card-pinterest'))
-			.toHaveTextContent('In review');
 		const x = unavailable.getByTestId('provider-card-x');
 		await expect.element(x).toHaveTextContent('Coming later');
 		await expect.element(x).not.toHaveTextContent('admin');
@@ -1127,8 +1153,8 @@ it('tells a hosted member which platforms are in review and which are not open',
 		await expect.element(telegram).toHaveTextContent('Coming later');
 		await expect.element(telegram).not.toHaveTextContent('review');
 		const rows = unavailable.getByRole('listitem').elements();
+		// TikTok is not supported there, so nothing says that it will open.
 		expect(rows.map((row) => row.dataset.testid)).toEqual([
-			'provider-card-tiktok',
 			'provider-card-x',
 			'provider-card-pinterest',
 			'provider-card-telegram'

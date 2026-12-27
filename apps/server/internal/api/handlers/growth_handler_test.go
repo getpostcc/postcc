@@ -119,3 +119,29 @@ func TestGrowthRefreshSuccessAndFollowConflict(t *testing.T) {
 	follow := srv.request(t, http.MethodPost, "/api/v1/growth/rec-pending/follow", map[string]string{"workspace_id": "ws-1"}, "web-token")
 	require.Equal(t, http.StatusConflict, follow.Code, follow.Body.String())
 }
+
+// A server that contacts nobody on its own refuses to find and to follow
+// people, whoever asks and whatever the account's switch says.
+func TestGrowthIsRefusedWhereOutreachIsOff(t *testing.T) {
+	t.Parallel()
+	srv := newGrowthTestServer(t)
+	srv.svc.TurnOffOutreach()
+	now := time.Now().UTC()
+	_, err := srv.db.NewInsert().Model(&models.GrowthRecommendation{
+		ID: "rec", WorkspaceID: "ws-1", SocialAccountID: "acc-bluesky", Platform: "bluesky", RemoteAccountID: "remote",
+		Handle: "person", GenerationID: "gen", CreatedAt: now, UpdatedAt: now, LastSeenAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
+	for path, body := range map[string]map[string]string{
+		"/api/v1/growth/refresh":    {"workspace_id": "ws-1", "account_id": "acc-bluesky"},
+		"/api/v1/growth/rec/follow": {"workspace_id": "ws-1"},
+	} {
+		refused := srv.request(t, http.MethodPost, path, body, "web-token")
+		require.Equal(t, http.StatusForbidden, refused.Code, refused.Body.String())
+		require.Contains(t, refused.Body.String(), "not available on this service")
+	}
+	jobs, err := srv.db.NewSelect().Model((*models.Job)(nil)).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, jobs)
+}

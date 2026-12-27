@@ -17,6 +17,7 @@ const (
 	ErrorInvalidLifecycleState ErrorCategory = "invalid_lifecycle_state"
 	ErrorProviderReadiness     ErrorCategory = "provider_readiness"
 	ErrorPlanLimit             ErrorCategory = "plan_limit"
+	ErrorRateLimited           ErrorCategory = "rate_limited"
 	ErrorTemporaryUnavailable  ErrorCategory = "temporary_unavailable"
 )
 

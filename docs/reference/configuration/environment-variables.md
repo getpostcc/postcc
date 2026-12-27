@@ -84,6 +84,9 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_ENCRYPTION_KEY` | Yes | none | Secret used to encrypt stored OAuth tokens. Must be at least 32 characters. |
 | `OPENPOST_AUTH_GOOGLE_CLIENT_ID` | No | empty | Google OAuth client ID. Enables first-party Google sign-in and account linking when paired with its secret. |
 | `OPENPOST_AUTH_GOOGLE_CLIENT_SECRET` | Required when the Google client ID is configured | empty | Google OAuth client secret. Prefer `OPENPOST_AUTH_GOOGLE_CLIENT_SECRET_FILE` in production. |
+| `OPENPOST_AUTH_APPLE_TEAM_ID`, `OPENPOST_AUTH_APPLE_KEY_ID`, `OPENPOST_AUTH_APPLE_PRIVATE_KEY` | No | empty | Sign in with Apple: the developer team, the ID of its Sign in with Apple key, and the contents of that key's `.p8` file. Prefer `OPENPOST_AUTH_APPLE_PRIVATE_KEY_FILE` in production. The server does not start with some of the five Apple values missing or with a key it cannot read. |
+| `OPENPOST_AUTH_APPLE_SERVICES_ID` | With the Apple key | empty | Services ID for the web and Android. Register the return URL `<public URL>/api/v1/auth/oidc/apple/callback` on it, and group it with the App ID. |
+| `OPENPOST_AUTH_APPLE_APP_ID` | With the Apple key | empty | App ID of the iPhone app, such as `com.getpostcc.app`. Sign-ins from the iPhone must be meant for it. |
 | `OPENPOST_OIDC_ISSUER` | No | empty | Exact issuer for the optional instance-wide OIDC provider. Private network issuers are allowed because this is trusted operator configuration. |
 | `OPENPOST_OIDC_CLIENT_ID` | Required when OIDC issuer is set | empty | Client ID for the instance-wide OIDC provider. |
 | `OPENPOST_OIDC_CLIENT_SECRET` | No | empty | OIDC client secret. Prefer `OPENPOST_OIDC_CLIENT_SECRET_FILE` in production. |
@@ -92,7 +95,10 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_OIDC_JIT_ENABLED` | No | `false` | Creates a passwordless local user after a verified first login. Existing accounts with the same email are never linked automatically. |
 | `OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST` | No | empty | Comma-separated exact issuer-and-subject pairs or emails that may become instance admin during environment-provider JIT. |
 | `OPENPOST_SSO_BREAK_GLASS_EMAILS` | No | empty | Existing instance admins that may bypass required workspace SSO. Each account must already have a local password and TOTP or passkey. |
-| `OPENPOST_OIDC_NATIVE_CALLBACK_URL` | No | `openpost://oidc/callback` | Universal or app link that receives an opaque, one-time native handoff code. It never receives an OpenPost JWT. |
+| `OPENPOST_OIDC_NATIVE_CALLBACK_URL` | No | `openpost://oidc/callback` | Address that opens the phone app after a browser sign-in. It receives a one-time code or an error code, never a credential, and the app needs the value it kept when it started to exchange the code. The PostCC app uses `postcc://oidc/callback`. |
+| `OPENPOST_PUSH_FCM_SERVICE_ACCOUNT` | No | empty | JSON key of a Google service account that may send Firebase Cloud Messaging messages for the project the phone app belongs to. Supports `OPENPOST_PUSH_FCM_SERVICE_ACCOUNT_FILE`. Empty turns pushes to the phone app off; a value that is not such a key stops the server at startup. |
+| `OPENPOST_APP_IOS_MIN_VERSION`, `OPENPOST_APP_ANDROID_MIN_VERSION` | No | empty | Oldest version of the phone app that still works, such as `1.2.0`. An older one can read, sign in and sign out; whatever it sends to publish or change something answers `426` with the code `app_outdated`. A value saved under Settings wins over the variable and takes effect within a minute, without a restart. |
+| `OPENPOST_APP_IOS_LATEST_VERSION`, `OPENPOST_APP_ANDROID_LATEST_VERSION` | No | empty | Newest version in the App Store and on Google Play. The app reads both numbers from `GET /app/bootstrap` and can suggest an update. |
 | `OPENPOST_STORAGE_DRIVER` | Required as `s3` in cloud mode | `local` | Media storage driver. Valid values: `local`, `s3`. |
 | `OPENPOST_MEDIA_PATH` | No | `./media` | Local directory for uploaded media. |
 | `OPENPOST_MEDIA_URL` | No | `/media`, resolved against the public app URL | Public base URL for media files. Set an absolute URL only for a separate media origin or path. |
@@ -119,6 +125,7 @@ Bootstrap and data-plane settings stay deployment-only because OpenPost needs th
 | `OPENPOST_TEXT_GENERATION_MODEL` | No | `openai/gpt-6-luna` | AI endpoint model ID used to build publication copy from an idea. |
 | `OPENPOST_WORKFLOW_DECISION_MODEL` | No | `typesafe/jev-1.13` | OpenRouter Decisions model for workflow Yes/No branches. Uses TypeSafe routing and the content AI ZDR setting. With a custom endpoint, selects a chat-completions model with structured JSON output support instead. |
 | `OPENPOST_WORKFLOWS_AI_ENABLED` | No | `true` | Enables new autonomous workflow AI calls. Set false for an operator kill switch. |
+| `OPENPOST_OUTREACH_ENABLED` | No | `true` self-hosted, `false` in cloud | Whether the server contacts people on its own: finds and follows them, sends private messages from a workflow, and posts a workflow's comment replies without a person approving each one. When it is off, the server refuses the first two and puts the replies in the Inbox for approval. |
 | `OPENPOST_WORKFLOWS_AI_MONTHLY_CALL_LIMIT` | No | `1000` | Calls per Workspace UTC month, including failures. Zero explicitly permits unlimited calls; negative values are invalid. |
 | `OPENPOST_IMAGE_CAPTION_PROVIDER` | No | empty | Exact OpenRouter provider slug allowed for automatic image alt text. An empty value uses normal eligible-provider routing. |
 | `OPENPOST_IMAGE_CAPTION_REQUIRE_ZDR` | No | `false` | Require OpenRouter to use a zero-data-retention endpoint for automatic image alt text. Verify the configured model/provider pair supports ZDR before enabling. |

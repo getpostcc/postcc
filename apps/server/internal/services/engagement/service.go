@@ -71,7 +71,16 @@ type Service struct {
 	now                  func() time.Time
 	featureGate          FeatureGate
 	xDailyReadBudget     int
+	outreachOff          bool
 }
+
+// ErrOutreachOff refuses what this server does not do on its own.
+var ErrOutreachOff = errors.New("automatic private messages are not available on this service")
+
+// TurnOffOutreach stops the server from contacting people on its own: a reply
+// that a workflow wrote waits in the Inbox for a person, and private messages
+// are refused. It is called before the service is used.
+func (s *Service) TurnOffOutreach() { s.outreachOff = true }
 
 func NewService(db *bun.DB, tokenSource TokenSource, notificationService *notifications.Service) *Service {
 	return &Service{

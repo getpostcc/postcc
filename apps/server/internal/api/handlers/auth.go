@@ -17,8 +17,10 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/appclient"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/publicprofiles"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
@@ -72,6 +74,7 @@ type AuthHandler struct {
 	admission                 waitlist.Admission
 	publicProfilesEnabled     bool
 	preview                   bool
+	outreachOff               bool
 	sourceURL                 string
 	limiter                   *ratelimit.Limiter
 	passwordResetSender       passwordmail.PasswordResetSender
@@ -120,6 +123,10 @@ func (h *AuthHandler) SetPublicProfilesEnabled(enabled bool) {
 func (h *AuthHandler) SetSourceURL(url string) {
 	h.sourceURL = url
 }
+
+// TurnOffOutreach tells the pages that this instance contacts nobody on its
+// own, so they do not offer it.
+func (h *AuthHandler) TurnOffOutreach() { h.outreachOff = true }
 
 // SetPreview marks the instance as a preview whose data may be removed, which
 // the sign-in pages and the app tell people.
@@ -386,6 +393,8 @@ type UserSessionSummary struct {
 	ExpiresAt  time.Time `json:"expires_at" doc:"Session expiry time"`
 	LastUsedAt time.Time `json:"last_used_at" doc:"Last successful use time"`
 	CreatedAt  time.Time `json:"created_at" doc:"Session creation time"`
+	Client     string    `json:"client" enum:"web,ios,android" doc:"Client that signed in: a browser or the phone app"`
+	AppVersion string    `json:"app_version,omitempty" doc:"Phone app version last seen on this session"`
 }
 
 type ListUserSessionsOutput struct {
@@ -2123,6 +2132,9 @@ func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) 
 }
 
 func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (issuedAuthSession, error) {
+	if app := middleware.GetRequestApp(ctx); app != nil && h.sessions != nil {
+		return h.issueAppSession(ctx, user, app)
+	}
 	expiresAt := time.Now().UTC().Add(auth.TokenTTL)
 	sessionID := ""
 	if h.sessions != nil {
@@ -2462,15 +2474,31 @@ func userSessionSummaries(items []models.UserSession, currentSessionID string) [
 		out = append(out, UserSessionSummary{
 			ID:         session.ID,
 			UserAgent:  session.UserAgent,
-			DeviceName: summarizeUserAgent(session.UserAgent),
+			DeviceName: sessionDeviceName(session),
 			IPAddress:  session.IPAddress,
 			Current:    session.ID == currentSessionID,
 			ExpiresAt:  session.ExpiresAt,
 			LastUsedAt: session.LastUsedAt,
 			CreatedAt:  session.CreatedAt,
+			Client:     session.Client,
+			AppVersion: session.AppVersion,
 		})
 	}
 	return out
+}
+
+func sessionDeviceName(session models.UserSession) string {
+	switch session.Client {
+	case appclient.IOS:
+		if strings.Contains(session.UserAgent, "iPad") {
+			return productbrand.Name + " on iPad"
+		}
+		return productbrand.Name + " on iPhone"
+	case appclient.Android:
+		return productbrand.Name + " on Android"
+	default:
+		return summarizeUserAgent(session.UserAgent)
+	}
 }
 
 func summarizeUserAgent(userAgent string) string {

@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
 )
@@ -367,6 +368,11 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	if err := h.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
 		return "", err
 	}
+	if policyMode == publicationauth.PolicyImmediate {
+		if err := h.rejectDueImmediatePublicationJobTx(ctx, tx, publicationID); err != nil {
+			return "", err
+		}
+	}
 	if err := h.rejectProtectedPrimaryPublicationJobTx(ctx, tx, publicationID); err != nil {
 		return "", err
 	}
@@ -515,13 +521,17 @@ func (h *PublicationHandler) lockActivePrimaryPublicationJobsTx(ctx context.Cont
 		Scan(ctx, &jobIDs)
 }
 
+// deletePendingPrimaryPublicationJobsTx takes back every planned delivery of a
+// post, those that wait for their account to be reconnected included.
 func (h *PublicationHandler) deletePendingPrimaryPublicationJobsTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	_, err := tx.NewDelete().
+	if _, err := tx.NewDelete().
 		Model((*models.Job)(nil)).
 		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusPending).
-		Exec(ctx)
-	return err
+		Exec(ctx); err != nil {
+		return err
+	}
+	return reconnectwait.End(ctx, tx, publicationID)
 }
 
 func (h *PublicationHandler) rejectProcessingPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
@@ -539,11 +549,37 @@ func (h *PublicationHandler) rejectProcessingPrimaryPublicationJobTx(ctx context
 	return nil
 }
 
+// rejectDueImmediatePublicationJobTx refuses to publish a post again while the
+// same revision is about to go out, such as when two phones press Publish
+// together. A delivery that waits to be retried can still be sent at once.
+func (h *PublicationHandler) rejectDueImmediatePublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
+	due, err := tx.NewSelect().
+		TableExpr("jobs AS due_job").
+		Join("JOIN publication_authorizations AS due_authorization ON due_authorization.job_id = due_job.id").
+		Join("JOIN publications AS due_publication ON due_publication.id = due_authorization.publication_id").
+		Where(aliasedPrimaryPublishPublicationJobWhere("due_job"), jobTypePublishPublication, publicationID).
+		Where("due_job.status = ? AND due_job.attempts = 0 AND due_job.run_at <= ?", jobStatusPending, time.Now().UTC()).
+		Where("due_authorization.policy_mode = ?", publicationauth.PolicyImmediate).
+		Where("due_authorization.publication_revision = due_publication.revision").
+		Exists(ctx)
+	if err != nil {
+		return err
+	}
+	if due {
+		return errPublicationAlreadyProcessing
+	}
+	return nil
+}
+
+// rejectPendingPrimaryPublicationJobTx keeps one destination from being sent by
+// two jobs. The job of a destination that waits for its account sends no other,
+// so it does not count.
 func (h *PublicationHandler) rejectPendingPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
 	count, err := tx.NewSelect().
 		Model((*models.Job)(nil)).
 		Where(primaryPublishPublicationJobWhere(), jobTypePublishPublication, publicationID).
 		Where("status = ?", jobStatusPending).
+		Where("COALESCE(payload ->> 'waiting_since', '') = ''").
 		Count(ctx)
 	if err != nil {
 		return err

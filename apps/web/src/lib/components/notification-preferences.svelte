@@ -81,6 +81,8 @@
 	let savedSnapshot = $state('');
 	let emailAvailable = $state(false);
 	let emailAddress = $state('');
+	// PostCC: servers without a push service have no phones to offer.
+	let pushAvailable = $state(false);
 	let digestTime = $state('09:00');
 	let digestTimezone = $state('UTC');
 	const dirty = $derived(
@@ -153,6 +155,7 @@
 		});
 		emailAvailable = data.email_available;
 		emailAddress = data.email_address;
+		pushAvailable = data.push_available;
 	}
 
 	function preferenceFor(definition: NotificationTopicDefinition): ChannelPreference {
@@ -172,6 +175,14 @@
 		preferences = {
 			...preferences,
 			[eventType]: { ...preferenceForID(eventType), in_app: enabled }
+		};
+		scheduleSave();
+	}
+
+	function updatePush(eventType: string, enabled: boolean) {
+		preferences = {
+			...preferences,
+			[eventType]: { ...preferenceForID(eventType), push: enabled }
 		};
 		scheduleSave();
 	}
@@ -338,6 +349,7 @@
 			{emailAvailable
 				? m.notifications_email_recipient({ email: emailAddress })
 				: m.notifications_email_unavailable()}
+			{#if pushAvailable}{m.notifications_push_devices()}{/if}
 		</p>
 
 		<div class="hidden overflow-hidden rounded-lg border md:block">
@@ -348,6 +360,9 @@
 						<th class="w-28 px-4 py-3 text-center font-medium">
 							{m.notifications_in_app()}
 						</th>
+						{#if pushAvailable}
+							<th class="w-28 px-4 py-3 text-center font-medium">{m.notifications_push()}</th>
+						{/if}
 						<th class="w-44 px-4 py-3 text-center font-medium">
 							{m.notifications_email_frequency()}
 						</th>
@@ -356,7 +371,11 @@
 				{#each eventGroups as group (group.id)}
 					<tbody class="divide-y border-b last:border-b-0">
 						<tr class="bg-muted/20">
-							<th colspan="3" scope="rowgroup" class="px-4 py-2 text-start text-xs font-semibold">
+							<th
+								colspan={pushAvailable ? 4 : 3}
+								scope="rowgroup"
+								class="px-4 py-2 text-start text-xs font-semibold"
+							>
 								{group.label}
 							</th>
 						</tr>
@@ -391,6 +410,17 @@
 										{/if}
 									</span>
 								</td>
+								{#if pushAvailable}
+									<td class="px-4 py-3 text-center">
+										<span class="inline-flex min-h-11 min-w-11 items-center justify-center">
+											<Checkbox
+												checked={preference.push ?? false}
+												aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_push()}`}
+												onCheckedChange={(checked) => updatePush(eventType, checked)}
+											/>
+										</span>
+									</td>
+								{/if}
 								<td class="px-4 py-3 text-center">
 									{@render emailFrequencyControl(definition, preference, '')}
 								</td>
@@ -438,7 +468,21 @@
 											{m.notifications_in_app_required()}
 										</p>
 									{/if}
-									{@render emailFrequencyControl(definition, preference, 'min-h-11 w-full')}
+									{#if pushAvailable}
+										<label
+											class="flex min-h-11 items-center gap-3 rounded-md bg-muted/30 px-3 text-sm"
+										>
+											<Checkbox
+												checked={preference.push ?? false}
+												aria-label={`${notificationTopicLabel(eventType)} · ${m.notifications_push()}`}
+												onCheckedChange={(checked) => updatePush(eventType, checked)}
+											/>
+											{m.notifications_push()}
+										</label>
+									{/if}
+									<div class={pushAvailable ? 'col-span-2' : ''}>
+										{@render emailFrequencyControl(definition, preference, 'min-h-11 w-full')}
+									</div>
 								</div>
 							</div>
 						{/each}
@@ -473,7 +517,13 @@
 			</div>
 		{/if}
 
-		<NotificationMutes {workspaceID} {workspaceName} {notify} queryStatus="parent" />
+		<NotificationMutes
+			{workspaceID}
+			{workspaceName}
+			{notify}
+			{pushAvailable}
+			queryStatus="parent"
+		/>
 	</div>
 {/if}
 

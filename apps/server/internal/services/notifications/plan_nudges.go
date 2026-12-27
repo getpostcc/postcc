@@ -2,12 +2,15 @@ package notifications
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/publishingrhythm"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/uptrace/bun"
@@ -151,6 +154,14 @@ func (s *Service) RunPlanNudgeSweep(ctx context.Context) error {
 // later sweep that finds the same state sends nothing.
 func (s *Service) tellOnce(ctx context.Context, workspaceID, kind, period string, outcomeFor func(userID string) (Outcome, error)) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The notifications take the Organization's lock, so it comes before the
+		// marker, as everywhere else.
+		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
 		marker := models.WorkspaceNudge{WorkspaceID: workspaceID, Kind: kind, Period: period, CreatedAt: s.now().UTC()}
 		result, err := tx.NewInsert().Model(&marker).On("CONFLICT DO NOTHING").Exec(ctx)
 		if err != nil {

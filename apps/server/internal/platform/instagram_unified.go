@@ -2,9 +2,7 @@ package platform
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strings"
 
@@ -14,32 +12,14 @@ import (
 // A config_id also supports legacy Facebook Login for Business user tokens.
 // Inspect the token once during exchange; its lifetime does not identify the flow.
 func (i *InstagramAdapter) configuredLoginConnectionType(ctx context.Context, accessToken string) (string, error) {
-	query := url.Values{
-		"input_token":         {accessToken},
-		oauthParamAccessToken: {i.clientID + "|" + i.clientSecret},
-	}
-	body, err := doMetaRequest(ctx, http.MethodGet, i.graphURL("debug_token")+"?"+query.Encode(), nil, nil)
+	inspected, err := inspectMetaToken(ctx, i.graphURL, i.clientID, i.clientSecret, "instagram configured login", accessToken)
 	if err != nil {
-		return "", fmt.Errorf("instagram configured login token inspection: %w", err)
+		return "", err
 	}
-	var response struct {
-		Data struct {
-			AppID   string `json:"app_id"`
-			IsValid bool   `json:"is_valid"`
-			Type    string `json:"type"`
-		} `json:"data"`
-		Error json.RawMessage `json:"error"`
-	}
-	if err := json.Unmarshal(body, &response); err != nil {
-		return "", fmt.Errorf("decoding Instagram configured login token inspection: %w", err)
-	}
-	if err := metaGraphEmbeddedError(response.Error); err != nil {
-		return "", fmt.Errorf("instagram configured login token inspection: %w", err)
-	}
-	if !response.Data.IsValid || response.Data.AppID != i.clientID {
+	if !inspected.IsValid || inspected.AppID != i.clientID {
 		return "", fmt.Errorf("instagram configured login token is invalid for this app")
 	}
-	switch response.Data.Type {
+	switch inspected.Type {
 	case "USER":
 		return "facebook_login", nil
 	case "SYSTEM_USER":

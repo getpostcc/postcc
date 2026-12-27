@@ -197,6 +197,10 @@ func TestHeartbeatCancelsJobWhenItsLeaseIsReclaimed(t *testing.T) {
 
 type recordingPublishMarker struct{ marked []string }
 
+func (marker *recordingPublishMarker) LockPublishTarget(context.Context, bun.Tx, string) error {
+	return nil
+}
+
 func (marker *recordingPublishMarker) MarkTerminalPublishFailure(_ context.Context, _ bun.IDB, _, jobType, payload string) error {
 	marker.marked = append(marker.marked, jobType+" "+payload)
 	return nil

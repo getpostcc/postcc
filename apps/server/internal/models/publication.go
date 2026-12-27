@@ -211,8 +211,32 @@ type Rendition struct {
 	ErrorRetryable   bool      `bun:"error_retryable,notnull,default:false" json:"error_retryable"`
 	ErrorRetryAt     time.Time `bun:"error_retry_at,nullzero" json:"error_retry_at"`
 	ErrorAction      string    `bun:"error_action,notnull,default:''" json:"error_action"`
-	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	// MissingExtras is what the platform did not take although the post is out.
+	MissingExtras []MissingExtra `bun:"missing_extras,type:jsonb,nullzero" json:"-"`
+	// ReconnectWaitAt is when a planned destination began to wait for its
+	// account to be reconnected. See services/reconnectwait.
+	ReconnectWaitAt time.Time `bun:"reconnect_wait_at,nullzero" json:"-"`
+	// ReconnectAskAt is since when its author is asked whether it should still
+	// go out, because the account came back more than a day after the planned time.
+	ReconnectAskAt time.Time `bun:"reconnect_ask_at,nullzero" json:"-"`
+	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+}
+
+// MissingExtra is a cover, caption file or playlist entry a platform did not
+// take although it has the post.
+type MissingExtra struct {
+	Extra string `json:"extra"`
+	// Reason is one of deliveryfailure's Extra constants.
+	Reason string `json:"reason"`
+	// PostID is the post on the platform that misses it.
+	PostID string `json:"post_id"`
+	// Settings hold what adding it needs.
+	Settings map[string]any `json:"settings,omitempty"`
+	// AddingSince is set while PostCC is still trying to add it.
+	AddingSince time.Time `json:"adding_since,omitzero"`
+	// Asked holds when people asked for a try in the last hour.
+	Asked []time.Time `json:"asked,omitempty"`
 }
 
 type RenditionSegment struct {

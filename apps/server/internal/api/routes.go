@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/services/aiprompts"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/appversions"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
@@ -137,10 +138,13 @@ type RouteDeps struct {
 	// WaitlistAdmission says when WaitlistService takes over from sign-up.
 	WaitlistAdmission waitlist.Admission
 	// HostedPreview marks an instance whose data may be removed.
-	HostedPreview                bool
+	HostedPreview bool
+	// OutreachOff marks an instance that contacts nobody on its own.
+	OutreachOff                  bool
 	SourceURL                    string
 	IdentityService              *identity.Service
 	InstanceSettingsService      *instancesettings.Service
+	AppVersions                  *appversions.Service
 	AIPromptService              *aiprompts.Service
 	AnalyticsService             *analyticsservice.Service
 	PostImportService            *postimport.Service
@@ -239,6 +243,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	authHandler.SetWaitlist(deps.WaitlistService)
 	authHandler.SetAdmission(deps.WaitlistAdmission)
 	authHandler.SetPreview(deps.HostedPreview)
+	if deps.OutreachOff {
+		authHandler.TurnOffOutreach()
+	}
 	authHandler.SetSourceURL(deps.SourceURL)
 	authHandler.JoinWaitlist(api)
 	authHandler.SetSessionService(deps.SessionService)
@@ -273,6 +280,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	authHandler.SecurityStatus(api)
 	authHandler.ListSessions(api)
 	authHandler.RevokeSession(api)
+	authHandler.RenewAppSession(api)
 	authHandler.BeginTOTPSetup(api)
 	authHandler.ConfirmTOTPSetup(api)
 	authHandler.AcknowledgeTOTPSetup(api)
@@ -294,6 +302,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.IdentityService,
 	)
 	bootstrapHandler.SetDeploymentFeatures(features)
+	bootstrapHandler.SetAppVersions(deps.AppVersions)
 	bootstrapHandler.RegisterRoutes(api)
 	handlers.NewEmailChangeHandler(
 		deps.EmailChangeService,
@@ -314,6 +323,8 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	)
 	accountLifecycleHandler.SetIdentityService(deps.IdentityService)
 	accountLifecycleHandler.SetInvitationDecryptor(deps.TokenEncryptor)
+	accountLifecycleHandler.SetRateLimiter(ratelimit.NewShared(deps.DB))
+	accountLifecycleHandler.SetNotices(deps.IdentityEmailSender, deps.PublicURL, deps.AccountPolicy.SupportEmail)
 	accountLifecycleHandler.RegisterRoutes(api)
 
 	handlers.NewAPITokenHandler(deps.APITokenService, deps.Authenticator, deps.DB).RegisterRoutes(api)
@@ -506,6 +517,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	oauthHandler.ListPixelfedServers(api)
 	oauthHandler.GetAuthURL(api)
 	oauthHandler.Callback(api)
+	oauthHandler.CompleteAppConnection(api)
 	oauthHandler.ExchangeCode(api)
 	oauthHandler.BlueskyLogin(api)
 	oauthHandler.DevNullLogin(api)
@@ -529,6 +541,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 			policy = &accountfeatures.EntitlementPlanPolicy{Entitlements: deps.Entitlement}
 		}
 		afhService = accountfeatures.NewService(deps.DB, oauthHandler.ProviderMap(), policy)
+		if deps.OutreachOff {
+			afhService.TurnOffOutreach()
+		}
 	}
 	afhHandler := handlers.NewAccountFeaturesHandler(afhService, deps.Authenticator)
 	afhHandler.ReadFeatures(api)

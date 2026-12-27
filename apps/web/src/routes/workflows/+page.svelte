@@ -17,6 +17,7 @@
 		workspaceAccountsQueryOptions
 	} from '@openpost/query-catalog';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
+	import { createOutreach } from '#lib/outreach.ts';
 	import { workflowQueryAPI } from '#lib/query/workflows.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
@@ -30,7 +31,6 @@
 	} from '#lib/workflows/api.ts';
 	import {
 		offeredTemplates,
-		commentTemplates,
 		findStep,
 		sourceLabel,
 		runStateLabel,
@@ -125,7 +125,15 @@
 	$effect(() => {
 		const requested = page.url.searchParams.get('template') ?? '';
 		if (!requested || handledTemplate === page.url.href) return;
-		const template = commentTemplates().find((item) => item.id === requested);
+		if (outreach.pending) return;
+		const offered = offeredTemplates(services);
+		// A link to the private-message campaign opens the plain replies where
+		// this server sends no private messages.
+		const template =
+			offered.find((item) => item.id === requested) ??
+			(requested === 'instagram-playbook'
+				? offered.find((item) => item.id === 'comment-resource')
+				: undefined);
 		if (!template) return;
 		handledTemplate = page.url.href;
 		const source = template.definition.source;
@@ -149,6 +157,13 @@
 			selectedRun = '';
 	});
 	const aiWriting = createAIAvailability();
+	const outreach = createOutreach();
+	const services = $derived({
+		writing: aiWriting.available,
+		decisions: aiWriting.decisions,
+		shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled),
+		outreach: outreach.offered
+	});
 	const accountsQuery = createQuery(() => ({
 		...workspaceAccountsQueryOptions(queryAPI, workspaceID),
 		enabled: Boolean(
@@ -360,17 +375,14 @@
 						template={replyTemplate}
 						accounts={accountsQuery.data ?? []}
 						{workspaceID}
+						outreach={outreach.offered}
 						{busy}
 						onsubmit={create}
 						onclose={() => (replyTemplate = null)}
 					/>
 				{/key}
 			{:else}
-				{@const all = offeredTemplates({
-					writing: aiWriting.available,
-					decisions: aiWriting.decisions,
-					shortLinks: Boolean(workspaceCtx.currentWorkspace?.short_links_enabled)
-				})}
+				{@const all = offeredTemplates(services)}
 				{#each [{ id: 'publishing', label: m.notifications_group_publishing(), items: all.filter((item) => item.definition.source.kind !== 'comment_received') }, { id: 'replies', label: m.workflows_template_group_replies(), items: all.filter((item) => item.definition.source.kind === 'comment_received') }] as group (group.id)}
 					<section class="space-y-3" aria-labelledby={`templates-${group.id}`}>
 						<h2 id={`templates-${group.id}`} class="text-sm font-medium text-muted-foreground">

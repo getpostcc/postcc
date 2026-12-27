@@ -194,6 +194,10 @@ type UploadMediaRequest struct {
 	// Resumable adapters use it after a worker restart or an ambiguous network
 	// response; ordinary upload adapters can keep using Reader.
 	OpenReaderAt func(offset int64) (io.ReadCloser, error)
+	// LeaveOutExtra reports whether the post stands without an extra that the
+	// provider did not take. An adapter that has no answer here returns the
+	// error. See ExtrasAdder for adding it later.
+	LeaveOutExtra func(err error) bool
 }
 
 func checkUploadWrite(ctx context.Context, req UploadMediaRequest) error {
@@ -609,6 +613,8 @@ type ResumableMediaUploadState struct {
 	LastCheckedAt       time.Time
 	Status              MediaUploadStatus
 	RetryClassification MediaRetryClassification
+	// Extras is how the extras of this call ended so far. It is not restored.
+	Extras []ExtraOutcome
 }
 
 type MediaUploadCheckpoint func(state ResumableMediaUploadState) error

@@ -391,6 +391,7 @@ var lifecycleSummaries = map[string]string{
 	lifecycle.EventPublished:              "Published to provider",
 	lifecycle.EventFailed:                 "Provider delivery failed",
 	lifecycle.EventRetried:                "Delivery retry started",
+	lifecycle.EventReconnectWait:          "Waiting for the account to be reconnected",
 	lifecycle.EventCancelled:              "Schedule cancelled",
 	lifecycle.EventCommentActionSucceeded: "Comment action completed",
 	lifecycle.EventModerationActionFailed: "Comment action failed",

@@ -8,6 +8,7 @@
 	import InboxReadSwitch from './inbox-read-switch.svelte';
 	import CommunicationsNavigation from './communications-navigation.svelte';
 	import { accountName, type InboxFilters } from './inbox-shared.svelte.ts';
+	import { createOutreach } from '#lib/outreach.ts';
 	import SocialAccountIdentity from '#lib/components/social-account-identity.svelte';
 	import { Button } from '@openpost/ui/components/button';
 	import { Checkbox } from '@openpost/ui/components/checkbox';
@@ -39,6 +40,7 @@
 		simple?: boolean;
 		children?: Snippet;
 	} = $props();
+	const outreach = createOutreach();
 
 	const selectedAccount = $derived(accounts.find((account) => account.id === filters.accountId));
 	const activeFilterCount = $derived(
@@ -139,7 +141,7 @@
 				</Popover.Content>
 			</Popover.Root>
 		</div>
-		{#if !simple}
+		{#if !simple && outreach.offered}
 			{@render findPeople()}
 		{/if}
 	</div>

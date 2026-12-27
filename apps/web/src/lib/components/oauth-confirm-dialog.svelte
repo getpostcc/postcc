@@ -4,6 +4,7 @@
 	import type { ProviderInfo } from '#lib/api/client.ts';
 	import { providerHasNativeConnection, providerReadiness } from './account-presentation';
 	import { resolveAppPath } from '#lib/app-path.ts';
+	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import ConnectSteps from './connect-steps.svelte';
 	import PlatformIcon from './platform-icon.svelte';
@@ -34,6 +35,12 @@
 	const zernio = $derived(provider?.zernio_available);
 	const native = $derived(provider && providerHasNativeConnection(provider));
 	let instagramModes = $derived(provider?.configured_connection_modes ?? ['oauth']);
+	// On the hosted service nobody who sees this can set up the missing method.
+	const offeredModes = $derived(
+		(['instagram_login', 'oauth'] as const).filter(
+			(mode) => instagramModes.includes(mode) || !isHostedEdition()
+		)
+	);
 </script>
 
 <Dialog.Root bind:open>
@@ -61,7 +68,7 @@
 		{#if instagram || zernio}
 			<div class="grid min-w-0 gap-2">
 				{#if native && instagram}
-					{#each ['instagram_login', 'oauth'] as const as mode (mode)}
+					{#each offeredModes as mode (mode)}
 						{@const direct = mode === 'instagram_login'}
 						{@const available = instagramModes.includes(mode)}
 						<Button

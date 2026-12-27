@@ -34,6 +34,16 @@ Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes b
 
 Each lane's maintenance loop runs beside the lane and recovers that lane's jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes), every 30 seconds. Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. A publication job that cannot be recovered safely is failed with a visible reason instead of blocking other recovery. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
 
+## Posts that wait for a reconnected account
+
+A scheduled destination whose account must be signed in again does not fail. `services/reconnectwait` keeps it scheduled for up to seven days, sets `renditions.reconnect_wait_at` and moves its publish job to the end of that time. Only destinations that have sent nothing wait. "Post now" never waits, because the person is there to reconnect.
+
+- The wait starts in the publisher, either when the readiness check refuses the account or when the provider rejects the sign-in before anything went out. A post waits once: if the provider still refuses after a reconnection, it fails.
+- Saving the account releases its waiting posts in the order of their planned times. Each goes out at least 5 minutes away from the others and from everything else the account sends. The `scheduled_account_preflight` job does the same for an account that recovered without a new connection, and sends the reminders.
+- A post that would go out more than 24 hours after its planned time is not sent. `renditions.reconnect_ask_at` replaces `reconnect_wait_at`, its author is asked in the app, by email and on the phone, and the job moves to seven days later. Retrying the destination sends it, a new time or a cancellation works as usual.
+- The job that runs at the end of the seven days never sends the post. It fails the destination with `reconnect_wait_expired`, or with `late_post_unanswered` when nobody decided.
+- An edit keeps the wait or the question. A new time or a cancellation ends it.
+
 ## Retention
 
 The general lane's maintenance loop prunes finished jobs hourly, by their last run time. Completed jobs are kept for 30 days and failed jobs for 90 days, because the Posts page lists failed delivery jobs. Completed runs of recurring collection, sweep and maintenance kinds (`recurringJobTypes` in `jobregistry/retention.go`) are kept for 48 hours: they repeat every few minutes and their outcome lives in the owning sync state. Pending and processing jobs are never pruned. Publications, renditions, lifecycle events, authorization receipts and provider write attempts keep the durable record of each post.

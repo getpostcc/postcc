@@ -44,6 +44,14 @@ type AutomationReplyRequest struct {
 // runs and ambiguous provider writes; a retry never creates another send.
 func (s *Service) AdvanceAutomationReply(ctx context.Context, in AutomationReplyRequest) (AutomationReply, error) {
 	var reply AutomationReply
+	if s.outreachOff {
+		if in.Channel == "private" {
+			return reply, ErrOutreachOff
+		}
+		if in.Delivery == "automatic" {
+			in.Delivery = "review"
+		}
+	}
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(ctx, tx, in.Authority.WorkspaceID); err != nil {
 			return err
@@ -257,6 +265,9 @@ func (s *Service) StopAutomation(ctx context.Context, actor Actor, workspaceID, 
 func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item models.EngagementItem, input engagementActionJob) error {
 	if input.AutomationID == "" {
 		return nil
+	}
+	if s.outreachOff && input.Action == "private_reply" {
+		return ErrOutreachOff
 	}
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, item.WorkspaceID, Actor{UserID: input.UserID}, workspaceaccess.LevelAdminister)
 	if err != nil {

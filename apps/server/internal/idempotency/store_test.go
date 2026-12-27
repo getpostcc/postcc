@@ -180,3 +180,78 @@ func TestExecuteTakesOverAnExpiredRecord(t *testing.T) {
 	require.NoError(t, db.NewRaw("SELECT count(*) FROM idempotency_records").Scan(t.Context(), &count))
 	require.Equal(t, 1, count)
 }
+
+func TestPruneExpiredKeepsRecordsThatCanStillBeReplayed(t *testing.T) {
+	t.Parallel()
+	db := newStoreTestDB(t)
+	execute := func(context.Context, bun.Tx) (testResult, error) { return testResult{ID: "publication-1"}, nil }
+	live := requestFor("live")
+	live.ExpiresAt = time.Now().Add(30 * 24 * time.Hour)
+	for _, request := range []Request{requestFor("old"), live} {
+		_, err := Execute(t.Context(), db, request, execute)
+		require.NoError(t, err)
+	}
+	pruned, err := PruneExpired(t.Context(), db, time.Now().Add(29*24*time.Hour))
+	require.NoError(t, err)
+	require.Equal(t, int64(1), pruned)
+	replay, err := Execute(t.Context(), db, live, execute)
+	require.NoError(t, err)
+	require.True(t, replay.Replayed)
+}
+
+func TestForgetUserDeletesEverythingKeptForThePerson(t *testing.T) {
+	t.Parallel()
+	db := newStoreTestDB(t)
+	for _, statement := range []string{
+		"INSERT INTO users (id, email, username) VALUES ('user-1', 'one@example.com', 'one'), ('user-2', 'two@example.com', 'two')",
+		"INSERT INTO user_sessions (id, user_id, expires_at) VALUES ('session-1', 'user-1', now()), ('session-2', 'user-2', now())",
+		"INSERT INTO api_tokens (id, user_id, name, token_hash, token_prefix, scope) VALUES ('token-1', 'user-1', 'a', 'hash-1', 'op_1', 'mcp:full'), ('token-2', 'user-2', 'b', 'hash-2', 'op_2', 'mcp:full')",
+	} {
+		_, err := db.ExecContext(t.Context(), statement)
+		require.NoError(t, err)
+	}
+	keep := []string{"app:user-2", "user:user-2", "session:session-2", "token:token-2"}
+	for _, principal := range append([]string{"app:user-1", "user:user-1", "session:session-1", "token:token-1"}, keep...) {
+		request := requestFor("event-1")
+		request.PrincipalID = principal
+		_, err := Execute(t.Context(), db, request, func(context.Context, bun.Tx) (testResult, error) { return testResult{ID: principal}, nil })
+		require.NoError(t, err)
+	}
+	require.NoError(t, ForgetUser(t.Context(), db, "user-1"))
+	var left []string
+	require.NoError(t, db.NewSelect().Model((*record)(nil)).Column("principal_id").Scan(t.Context(), &left))
+	require.ElementsMatch(t, keep, left)
+}
+
+func TestForgetResourceKeepsTheKeyAndDropsTheAnswer(t *testing.T) {
+	t.Parallel()
+	db := newStoreTestDB(t)
+	runs := 0
+	execute := func(context.Context, bun.Tx) (testResult, error) { runs++; return testResult{ID: "publication-1"}, nil }
+	gone, other := requestFor("gone"), requestFor("other")
+	gone.ResourceID, other.ResourceID = "publication-1", "publication-2"
+	elsewhere := gone
+	elsewhere.WorkspaceID = "workspace-2"
+	for _, request := range []Request{gone, other, elsewhere} {
+		_, err := Execute(t.Context(), db, request, execute)
+		require.NoError(t, err)
+	}
+	require.NoError(t, ForgetResource(t.Context(), db, gone.WorkspaceID, "publication-1"))
+	require.ErrorIs(t, ForgetResource(t.Context(), db, gone.WorkspaceID, " "), ErrInvalid)
+
+	_, err := Execute(t.Context(), db, gone, execute)
+	require.ErrorIs(t, err, ErrDeleted)
+	_, found, err := Replay[testResult](t.Context(), db, gone)
+	require.True(t, found)
+	require.ErrorIs(t, err, ErrDeleted)
+	changed := gone
+	changed.RequestHash = "another request"
+	_, err = Execute(t.Context(), db, changed, execute)
+	require.ErrorIs(t, err, ErrConflict)
+	for _, request := range []Request{other, elsewhere} {
+		replay, err := Execute(t.Context(), db, request, execute)
+		require.NoError(t, err)
+		require.True(t, replay.Replayed)
+	}
+	require.Equal(t, 3, runs)
+}

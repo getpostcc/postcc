@@ -20,6 +20,9 @@ type publishJobPayload struct {
 	Media                    []map[string]any `json:"media"`
 	AuthorizationScheduledAt string           `json:"authorization_scheduled_at"`
 	ReadinessIntent          string           `json:"readiness_intent"`
+	// WaitingSince is set on the job of a destination that waits for its
+	// account to be reconnected.
+	WaitingSince string `json:"waiting_since"`
 }
 
 func (s *Service) preflightPublicationAuthorization(

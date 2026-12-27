@@ -97,6 +97,7 @@
 	import { createLastChoiceSeeder } from './compose/last-choices.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { deliveryAwaitsLink, deliveryIsSettled } from '#lib/delivery-outcome.ts';
+	import { publicationIsAddingExtras } from '#lib/missing-extras.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import {
@@ -887,6 +888,13 @@
 	);
 	const totalChars = $derived(posts.reduce((sum, p) => sum + p.content.length, 0));
 	const textComposerMode = $derived<ComposerModeKey>(isThread ? 'thread' : 'post');
+	// Accounts this post waits for, or its author has to decide about. It can still be changed,
+	// moved and cancelled.
+	const waitedAccountIds = $derived(
+		(initialPublication?.renditions ?? [])
+			.filter((rendition) => rendition.reconnect_wait_until || rendition.late_answer_until)
+			.map((rendition) => rendition.social_account_id)
+	);
 	const autoSavesDraft = $derived(!isEditMode || initialPublication?.status === 'draft');
 	const composerWorkspaceStateDirty = $derived(
 		hasPendingPasteMediaUploads ||
@@ -1101,12 +1109,13 @@
 		let enabled = !hasPendingPasteMediaUploads && localBlockers.length === 0;
 		for (const { account, blockers } of deliveryAccounts) {
 			const readiness = accountReadiness(account, operation);
-			if (readiness.canProceed && blockers.length === 0) continue;
+			const canProceed =
+				readiness.canProceed ||
+				(operation === 'publish_scheduled' && waitedAccountIds.includes(account.id));
+			if (canProceed && blockers.length === 0) continue;
 			enabled = false;
 			const network = destinationPlatformName(account);
-			const messages = readiness.canProceed
-				? blockers
-				: [...blockers, readinessReason(account, readiness)];
+			const messages = canProceed ? blockers : [...blockers, readinessReason(account, readiness)];
 			for (const message of messages) {
 				reasons.push(message.includes(network) ? message : `${network}: ${message}`);
 			}
@@ -4027,7 +4036,9 @@
 			if (!targetPublicationID) {
 				throw new UserFacingError(error || m.compose_save_publication_failed());
 			}
-			if (scheduledAt) {
+			// Saving keeps such a post waiting, or moves it. Asking for its schedule again
+			// would only be refused until the account is reconnected.
+			if (scheduledAt && waitedAccountIds.length === 0) {
 				try {
 					await (await sessionFor(selectedWorkspaceId, targetPublicationID)).schedule();
 				} catch (scheduleError) {
@@ -4246,6 +4257,11 @@
 	async function retryDeliveryRendition(renditionID: string) {
 		const rendition = deliveryOutcomes.find((item) => item.id === renditionID);
 		if (!deliveryPublicationID || !rendition) return;
+		// The same request adds what a published post is missing.
+		const extrasOnly =
+			deliveryQuery.data?.renditions?.some(
+				(item) => item.id === renditionID && item.missing_extras?.length
+			) ?? false;
 		retryingDeliveryRenditionID = renditionID;
 		error = '';
 		try {
@@ -4255,9 +4271,12 @@
 			deliveryFeedback = action.renditions ?? [];
 			deliveryFollowedSince = Date.now();
 			void deliveryQuery.refetch();
-			success = m.publication_delivery_retry_queued();
+			success = extrasOnly ? m.missing_extras_queued() : m.publication_delivery_retry_queued();
 		} catch (cause: unknown) {
-			error = toUserMessage(cause, m.publication_delivery_retry_failed());
+			error = toUserMessage(
+				cause,
+				extrasOnly ? m.missing_extras_failed() : m.publication_delivery_retry_failed()
+			);
 		} finally {
 			retryingDeliveryRenditionID = '';
 		}
@@ -4752,6 +4771,7 @@
 		refetchInterval: (query) => {
 			const early = Date.now() - deliveryFollowedSince < 60_000;
 			const renditions = query.state.data?.renditions ?? [];
+			if (publicationIsAddingExtras(renditions)) return early ? 3_000 : 10_000;
 			// Not every platform gives a link, so nobody waits long for one.
 			if (query.state.data && deliveryIsSettled(renditions))
 				return early && deliveryAwaitsLink(renditions) ? 2_000 : false;

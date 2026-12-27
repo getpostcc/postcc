@@ -281,6 +281,22 @@ export interface PostVariantAccountIdentity {
   avatar_url?: string;
 }
 
+/** A cover, caption file or playlist entry that a published post is missing. */
+export interface MissingExtra {
+  extra: "thumbnail" | "caption" | "playlist" | (string & {});
+  reason:
+    | "busy"
+    | "verify_phone"
+    | "reconnect"
+    | "permission"
+    | "daily_quota"
+    | "not_found"
+    | "refused"
+    | (string & {});
+  /** PostCC is adding it now, or tries again by itself. */
+  adding: boolean;
+}
+
 /**
  * A post's variant for one account, with its status, provider result (`external_id`, `external_url`), and error fields. The API calls it a rendition.
  */
@@ -312,6 +328,12 @@ export interface PostVariant {
   error_http_status?: number;
   error_retry_at?: string;
   error_retryable?: boolean;
+  /** What the platform did not take although the post is published. Retrying the variant adds it; the post is not sent again. */
+  missing_extras?: MissingExtra[];
+  /** Set while a planned post waits for this account to be reconnected. Once the account works again it goes out by itself, unless it is more than 24 hours late by then. It counts as failed at this time. */
+  reconnect_wait_until?: string;
+  /** Set when the account works again but the planned time is more than 24 hours ago. Retry the variant to send it now, give the post a new time, or cancel it. Without an answer it counts as failed at this time. */
+  late_answer_until?: string;
 }
 
 /**

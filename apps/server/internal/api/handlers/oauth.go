@@ -313,6 +313,7 @@ type GetAuthURLInput struct {
 	ServerName     string `query:"server_name" doc:"Mastodon server name from config (required for mastodon)"`
 	InstanceURL    string `query:"instance_url" doc:"Mastodon instance URL to dynamically register"`
 	Intent         string `query:"intent" enum:"production,certification_test" default:"production" doc:"Typed execution intent; certification_test requires an unscoped instance administrator"`
+	Client         string `query:"client" enum:"app" doc:"Set to app to return to the phone app instead of the web app. The app then finishes with complete-app-account-connection."`
 }
 
 type GetAuthURLOutput struct {

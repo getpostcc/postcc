@@ -74,6 +74,9 @@ export default defineConfig({
   // flakes so they keep getting fixed.
   retries: process.env.CI ? 1 : Number(process.env.OPENPOST_APP_E2E_RETRIES ?? 1),
   failOnFlakyTests: process.env.GITHUB_EVENT_NAME === "schedule",
+  // A machine that is busy with other work can take longer than 5 seconds to
+  // show a page. Waiting longer hides no failure, it only reports it later.
+  expect: { timeout: Number(process.env.OPENPOST_APP_E2E_EXPECT_TIMEOUT ?? 5_000) },
   reporter: process.env.CI
     ? [["github"], ["html", { open: "never", outputFolder: `${repositoryRoot}/playwright-report` }]]
     : "list",
