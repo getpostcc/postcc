@@ -25,10 +25,9 @@ func projectedVisibility(item ContentOverview) *ContentVisibility {
 	return nil
 }
 
-func addVisibility(summary *MetricSummary, visibility *ContentVisibility) {
+func addVisibility(tally *Tally, item ContentOverview, visibility *ContentVisibility) {
 	if visibility != nil {
-		summary.Value += visibility.Value
-		summary.Measured++
+		tally.Add(item.Platform, item.AccountID, visibility.Value)
 	}
 }
 
@@ -40,6 +39,10 @@ func buildVisibilityBreakdown(content []ContentOverview) []VisibilityBreakdown {
 		}
 		v := item.Visibility
 		key := item.Platform + ":" + v.Metric + ":" + v.Basis
+		if ReportedOnly(item.Platform) {
+			// One line per account: these numbers are not added across accounts.
+			key += ":" + item.AccountID
+		}
 		if groups[key] == nil {
 			groups[key] = &VisibilityBreakdown{Platform: item.Platform, Metric: v.Metric, Basis: v.Basis}
 		}
@@ -62,7 +65,7 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 	byID := map[string]*AccountPerformance{}
 	publications := map[string]map[string]bool{}
 	for _, account := range accounts {
-		row := &AccountPerformance{AccountID: account.ID, Platform: account.Platform, Username: account.Username, AvatarURL: account.AvatarURL, Status: account.Status, FollowerDelta: account.FollowerDelta}
+		row := &AccountPerformance{AccountID: account.ID, Platform: account.Platform, Username: account.Username, AvatarURL: account.AvatarURL, Status: account.Status, FollowerDelta: account.FollowerDelta, ReportedOnly: account.ReportedOnly}
 		if value, ok := compatibleCountMetricValue(account.Metrics, account.MetricMetadata, platform.MetricFollowers, platform.AnalyticsMetricAggregationCurrentSnapshot); ok {
 			row.Followers = &value
 		}
@@ -71,7 +74,7 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 	for _, item := range content {
 		row := byID[item.AccountID]
 		if row == nil {
-			row = &AccountPerformance{AccountID: item.AccountID, Platform: item.Platform, Username: item.Username, Status: "inactive"}
+			row = &AccountPerformance{AccountID: item.AccountID, Platform: item.Platform, Username: item.Username, Status: "inactive", ReportedOnly: item.ReportedOnly}
 			byID[item.AccountID] = row
 		}
 		row.Published++
@@ -79,10 +82,13 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 			publications[item.AccountID] = map[string]bool{}
 		}
 		publications[item.AccountID][item.PublicationID] = true
-		addVisibility(&row.Visibility, item.Visibility)
-		values := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		if platform.HasEngagementMetric(values) {
-			row.Engagement.Value += platform.EngagementTotal(values)
+		if item.Visibility != nil {
+			row.Visibility.Value += item.Visibility.Value
+			row.Visibility.Measured++
+			row.Visibility.ReportedOnly = item.ReportedOnly
+		}
+		if engagement, measured := contentEngagement(item); measured {
+			row.Engagement.Value += engagement
 			row.Engagement.Measured++
 		}
 	}
@@ -102,6 +108,9 @@ func buildAccountPerformance(content []ContentOverview, accounts []AccountOvervi
 }
 
 func accountPerformanceBefore(left, right AccountPerformance) bool {
+	if left.ReportedOnly != right.ReportedOnly {
+		return right.ReportedOnly
+	}
 	if (left.Visibility.Measured > 0) != (right.Visibility.Measured > 0) {
 		return left.Visibility.Measured > 0
 	}
@@ -133,7 +142,8 @@ func contentMetricKnown(item ContentOverview, order string) bool {
 	case "newest":
 		return true
 	default:
-		return platform.HasEngagementMetric(compatibleContentValues(item.Metrics, item.MetricMetadata))
+		_, measured := contentEngagement(item)
+		return measured
 	}
 }
 
@@ -141,7 +151,7 @@ func buildHighlights(content []ContentOverview, order string) []ContentOverview 
 	result := []ContentOverview{}
 	seen := map[string]bool{}
 	for _, item := range content {
-		if !contentMetricKnown(item, order) || seen[item.PublicationID] {
+		if ReportedOnly(item.Platform) || !contentMetricKnown(item, order) || seen[item.PublicationID] {
 			continue
 		}
 		seen[item.PublicationID] = true
@@ -160,13 +170,16 @@ func projectContentVisibility(content []ContentOverview) {
 }
 
 func applyPublicationVisibility(publications []PublicationOverview, population []ContentOverview) {
-	byID := map[string]MetricSummary{}
+	byID := map[string]*Tally{}
 	for _, item := range population {
-		summary := byID[item.PublicationID]
-		addVisibility(&summary, item.Visibility)
-		byID[item.PublicationID] = summary
+		if byID[item.PublicationID] == nil {
+			byID[item.PublicationID] = &Tally{}
+		}
+		addVisibility(byID[item.PublicationID], item, item.Visibility)
 	}
 	for i := range publications {
-		publications[i].Visibility = byID[publications[i].PublicationID]
+		if tally := byID[publications[i].PublicationID]; tally != nil {
+			publications[i].Visibility = tally.Summary()
+		}
 	}
 }

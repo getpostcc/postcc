@@ -30,8 +30,8 @@ for (const { name, viewport, width } of [
 			'X 390',
 			'Mastodon 140',
 			'TikTok 0',
-			'YouTube Not measured',
-			'Instagram Not measured'
+			'Instagram Not measured',
+			'YouTube 90K'
 		]);
 		await page.screenshot({
 			path: `${shots}/${name}-visibility.png`,
@@ -44,7 +44,7 @@ for (const { name, viewport, width } of [
 		};
 		await pick('Follower growth');
 		await expect.poll(() => rowsText(root)[0]).toBe('LinkedIn +750');
-		expect(rowsText(root).slice(-2)).toEqual(['X −12', 'Instagram Not measured']);
+		expect(rowsText(root).slice(-2)).toEqual(['Instagram Not measured', 'YouTube –']);
 		await page.screenshot({
 			path: `${shots}/${name}-growth.png`,
 			element: root.parentElement!
@@ -59,9 +59,9 @@ for (const { name, viewport, width } of [
 				'X 1.8%',
 				'Threads 1.1%',
 				'LinkedIn 1.1%',
-				'YouTube Not measured',
 				'TikTok Not measured',
-				'Instagram Not measured'
+				'Instagram Not measured',
+				'YouTube –'
 			]);
 		expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
 	});

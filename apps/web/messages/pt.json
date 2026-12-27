@@ -7870,5 +7870,7 @@
 	"passkey_unsupported": "Este navegador não suporta chaves de acesso. Usa outro navegador ou outro método de início de sessão.",
 	"passkey_register_cancelled": "O registo da chave de acesso foi cancelado. Tenta novamente quando quiseres.",
 	"passkey_verify_cancelled": "A verificação com chave de acesso foi cancelada. Tenta novamente quando quiseres.",
-	"common_team": "Equipa"
+	"common_team": "Equipa",
+	"analytics_reported_only_note": "{platforms}: os números aparecem tal como a plataforma os comunica. As suas regras não permitem somá-los aos de outras contas, compará-los com um período anterior nem calcular a interação a partir deles, por isso aí é mostrado um traço.",
+	"analytics_total_without": "sem {platforms}"
 }

@@ -7869,5 +7869,7 @@
 	"reauth_no_method": "Aggiungi una passkey o collega un servizio di accesso aziendale per continuare.",
 	"passkey_unsupported": "Questo browser non supporta le passkey. Usa un altro browser o un altro metodo di accesso.",
 	"passkey_register_cancelled": "La registrazione della passkey è stata annullata. Riprova quando vuoi.",
-	"passkey_verify_cancelled": "La verifica con passkey è stata annullata. Riprova quando vuoi."
+	"passkey_verify_cancelled": "La verifica con passkey è stata annullata. Riprova quando vuoi.",
+	"analytics_reported_only_note": "{platforms}: i numeri sono mostrati come li comunica la piattaforma. Le sue regole non consentono di sommarli a quelli di altri account, confrontarli con un periodo precedente o calcolarne l'interazione, perciò in quei punti compare un trattino.",
+	"analytics_total_without": "senza {platforms}"
 }

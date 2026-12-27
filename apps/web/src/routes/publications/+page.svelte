@@ -78,7 +78,7 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { dismissToast, showToast } from '#lib/toast.ts';
-	import { formatSocialAccountName } from '#lib/utils.ts';
+	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import { createInfiniteQuery, createQuery, type InfiniteData } from '@tanstack/svelte-query';
 	import {
 		activityPublicationsInfiniteQueryOptions,
@@ -1204,7 +1204,10 @@
 				views: formatCount(performance.views, getLocaleTag()),
 				likes: formatCount(performance.likes, getLocaleTag()),
 				comments: formatCount(performance.comments, getLocaleTag())
-			})}</span
+			})}{#if performance.without}
+				· {m.analytics_total_without({
+					platforms: performance.without.map(getPlatformName).join(', ')
+				})}{/if}</span
 		>
 	{/if}
 {/snippet}

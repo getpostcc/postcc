@@ -21,6 +21,9 @@ type decodedAnalyticsSnapshot struct {
 func dailyFollowerTrend(accounts []AccountOverview) []DailyBreakdownPoint {
 	byDate := map[string][]DailyBreakdownItem{}
 	for _, account := range accounts {
+		if ReportedOnly(account.Platform) {
+			continue
+		}
 		for index := 1; index < len(account.FollowerSeries); index++ {
 			current := account.FollowerSeries[index]
 			delta := current.Value - account.FollowerSeries[index-1].Value
@@ -145,6 +148,9 @@ func appendRenditionTrend(
 	visibilityByDate map[string][]DailyBreakdownItem,
 ) {
 	head := history[0]
+	if ReportedOnly(head.Platform) {
+		return
+	}
 	label := textutil.FirstNonEmpty(head.Title, head.SourceText, head.SourceContent)
 	var previous *decodedAnalyticsSnapshot
 	for _, snapshot := range history {

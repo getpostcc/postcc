@@ -7870,5 +7870,7 @@
 	"passkey_unsupported": "Este navegador no admite claves de acceso. Usa otro navegador u otro método de inicio de sesión.",
 	"passkey_register_cancelled": "Se canceló el registro de la clave de acceso. Inténtalo de nuevo cuando quieras.",
 	"passkey_verify_cancelled": "Se canceló la verificación con clave de acceso. Inténtalo de nuevo cuando quieras.",
-	"common_team": "Equipo"
+	"common_team": "Equipo",
+	"analytics_reported_only_note": "{platforms}: las cifras aparecen tal como las comunica la plataforma. Sus normas no permiten sumarlas a las de otras cuentas, compararlas con un periodo anterior ni calcular la interacción con ellas, por eso ahí se muestra un guion.",
+	"analytics_total_without": "sin {platforms}"
 }

@@ -23,6 +23,9 @@
 		followers: number | null;
 		growth: number | null;
 		posts: number;
+		/** Shown as reported: no rate, change or place in the ranking. */
+		reportedOnly: boolean;
+		accounts: number;
 		/** Rate inputs only from accounts that measured both, so disjoint accounts cannot pair up. */
 		rateEngagement: number;
 		rateVisibility: number;
@@ -41,23 +44,32 @@
 				followers: null,
 				growth: null,
 				posts: 0,
+				reportedOnly: Boolean(item.reported_only),
+				accounts: 0,
 				rateEngagement: 0,
 				rateVisibility: 0
 			};
 			if (item.visibility.measured > 0)
 				current.visibility = add(current.visibility, item.visibility.value);
-			if (item.engagement.measured > 0)
+			if (item.engagement.measured > 0 && !item.reported_only)
 				current.engagement = add(current.engagement, item.engagement.value);
 			if (item.followers != null) current.followers = add(current.followers, item.followers);
-			if (item.follower_delta != null) current.growth = add(current.growth, item.follower_delta);
-			if (item.visibility.measured > 0 && item.engagement.measured > 0) {
+			if (item.follower_delta != null && !item.reported_only)
+				current.growth = add(current.growth, item.follower_delta);
+			current.accounts += 1;
+			if (item.visibility.measured > 0 && item.engagement.measured > 0 && !item.reported_only) {
 				current.rateVisibility += item.visibility.value;
 				current.rateEngagement += item.engagement.value;
 			}
 			current.posts += item.publication_count;
 			byPlatform.set(item.platform, current);
 		}
-		return [...byPlatform.values()];
+		// Channels of a reported-only platform are not added together.
+		return [...byPlatform.values()].map((network) =>
+			network.reportedOnly && network.accounts > 1
+				? { ...network, visibility: null, followers: null }
+				: network
+		);
 	});
 
 	const percent = $derived(
@@ -107,9 +119,15 @@
 	// Missing values sink below measured ones; bars scale to the largest magnitude.
 	const rows = $derived.by(() => {
 		const read = networks.map((network) => ({ network, value: measure.read(network) }));
-		const scale = Math.max(0, ...read.map(({ value }) => Math.abs(value ?? 0)));
+		// Counting posts is ours to do; the platform's own numbers are not ranked.
+		const ranks = (network: Totals) => !network.reportedOnly || measure.key === 'posts';
+		const scale = Math.max(
+			0,
+			...read.map(({ network, value }) => (ranks(network) ? Math.abs(value ?? 0) : 0))
+		);
 		return read
 			.toSorted((left, right) => {
+				if (ranks(left.network) !== ranks(right.network)) return ranks(left.network) ? -1 : 1;
 				if (left.value === null || right.value === null)
 					return left.value === null ? (right.value === null ? 0 : 1) : -1;
 				return right.value - left.value;
@@ -118,10 +136,16 @@
 				platform: network.platform,
 				name: getPlatformName(network.platform),
 				value,
-				text: value === null ? m.analytics_no_measurement() : measure.text(value),
+				text:
+					value === null
+						? network.reportedOnly
+							? '–'
+							: m.analytics_no_measurement()
+						: measure.text(value),
 				// A non-zero value always shows a sliver, so it never reads as missing.
-				width: value && scale > 0 ? Math.max(2, (Math.abs(value) / scale) * 100) : 0,
-				leads: value !== null && value > 0 && Math.abs(value) === scale
+				width:
+					value && scale > 0 && ranks(network) ? Math.max(2, (Math.abs(value) / scale) * 100) : 0,
+				leads: value !== null && ranks(network) && value > 0 && Math.abs(value) === scale
 			}));
 	});
 </script>

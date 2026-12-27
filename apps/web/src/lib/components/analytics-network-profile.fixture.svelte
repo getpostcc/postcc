@@ -35,7 +35,8 @@
 		account('threads', 5900, 66, 88, 7, 7),
 		// Engagement without visibility must not inflate the Threads rate.
 		account('threads', null, 40, null, null, 1),
-		account('youtube', null, null, 5100, 0, 0),
+		// The server marks a platform whose numbers are only shown: no rate, change or rank.
+		{ ...account('youtube', 90000, 800, 5100, 0, 0), reported_only: true },
 		account('x', 390, 7, 750, -12, 3),
 		account('tiktok', 0, 0, 1000, 0, 0),
 		account('instagram', null, null, 1000, null, 0),

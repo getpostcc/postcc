@@ -269,7 +269,7 @@ func exportFetchedAt(at time.Time) any {
 }
 
 func exportEngagement(item ContentOverview) any {
-	if item.MetricAvailability != "available" {
+	if item.MetricAvailability != "available" || ReportedOnly(item.Platform) {
 		return nil
 	}
 	var total int64
@@ -310,9 +310,23 @@ type exportBucket struct {
 	posts        int
 	engagement   int64
 	measuredEng  bool
-	metrics      map[string]int64
+	metrics      map[string]*Tally
 	oldestFetch  time.Time
 	unknownFetch bool
+}
+
+func (bucket *exportBucket) add(metric string, item ContentOverview, value int64) {
+	if bucket.metrics[metric] == nil {
+		bucket.metrics[metric] = &Tally{}
+	}
+	bucket.metrics[metric].Add(item.Platform, item.AccountID, value)
+}
+
+func (bucket *exportBucket) total(metric string) MetricSummary {
+	if tally := bucket.metrics[metric]; tally != nil {
+		return tally.Summary()
+	}
+	return MetricSummary{}
 }
 
 func (bucket *exportBucket) includeFetchedAt(at time.Time) {
@@ -336,7 +350,7 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 		key, label := exportGroupKey(item, groupBy, location)
 		bucket := buckets[key]
 		if bucket == nil {
-			bucket = &exportBucket{key: key, label: label, metrics: map[string]int64{}, oldestFetch: item.CollectedAt}
+			bucket = &exportBucket{key: key, label: label, metrics: map[string]*Tally{}, oldestFetch: item.CollectedAt}
 			buckets[key] = bucket
 		}
 		bucket.posts++
@@ -348,14 +362,14 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 		for _, metric := range metrics {
 			if metric == "visibility" {
 				if item.Visibility != nil {
-					bucket.metrics[metric] += item.Visibility.Value
+					bucket.add(metric, item, item.Visibility.Value)
 				}
 				continue
 			}
 			// Publish-date buckets can sum lifetime counters, not averages or
 			// values measured over separate provider reporting periods.
 			if value, ok := compatibleCountMetricValue(item.Metrics, item.MetricMetadata, metric, platform.AnalyticsMetricAggregationLifetimeTotal); ok {
-				bucket.metrics[metric] += value
+				bucket.add(metric, item, value)
 			}
 		}
 	}
@@ -389,8 +403,8 @@ func exportGroupedTable(content []ContentOverview, metrics []string, groupBy str
 			row[2] = bucket.engagement
 		}
 		for _, metric := range metrics {
-			if value, ok := bucket.metrics[metric]; ok {
-				row = append(row, value)
+			if total := bucket.total(metric); total.Measured > 0 {
+				row = append(row, total.Value)
 			} else {
 				row = append(row, nil)
 			}

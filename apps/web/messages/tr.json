@@ -7869,5 +7869,7 @@
 	"reauth_no_method": "Devam etmek için bir geçiş anahtarı ekleyin veya bir iş oturum açma hizmeti bağlayın.",
 	"passkey_unsupported": "Bu tarayıcı geçiş anahtarlarını desteklemiyor. Başka bir tarayıcı veya oturum açma yöntemi kullanın.",
 	"passkey_register_cancelled": "Geçiş anahtarı kaydı iptal edildi. Hazır olduğunuzda yeniden deneyin.",
-	"passkey_verify_cancelled": "Geçiş anahtarı doğrulaması iptal edildi. Hazır olduğunuzda yeniden deneyin."
+	"passkey_verify_cancelled": "Geçiş anahtarı doğrulaması iptal edildi. Hazır olduğunuzda yeniden deneyin.",
+	"analytics_reported_only_note": "{platforms}: sayılar platformun bildirdiği şekilde gösterilir. Kuralları, bu sayıların başka hesapların sayılarıyla toplanmasına, önceki dönemle karşılaştırılmasına veya bunlardan etkileşim hesaplanmasına izin vermez; bu nedenle o yerlerde çizgi görünür.",
+	"analytics_total_without": "{platforms} hariç"
 }

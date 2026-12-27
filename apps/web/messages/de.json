@@ -7869,5 +7869,7 @@
 	"reauth_no_method": "Füge einen Passkey hinzu oder verknüpfe einen Firmen-Anmeldedienst, um fortzufahren.",
 	"passkey_unsupported": "Dieser Browser unterstützt keine Passkeys. Nutze einen anderen Browser oder eine andere Anmeldemethode.",
 	"passkey_register_cancelled": "Die Passkey-Registrierung wurde abgebrochen. Versuche es erneut, wenn du bereit bist.",
-	"passkey_verify_cancelled": "Die Passkey-Prüfung wurde abgebrochen. Versuche es erneut, wenn du bereit bist."
+	"passkey_verify_cancelled": "Die Passkey-Prüfung wurde abgebrochen. Versuche es erneut, wenn du bereit bist.",
+	"analytics_reported_only_note": "{platforms}: Die Zahlen erscheinen so, wie die Plattform sie meldet. Ihre Regeln erlauben es nicht, sie mit denen anderer Konten zusammenzurechnen, mit einem früheren Zeitraum zu vergleichen oder daraus die Interaktion zu berechnen. Dort steht deshalb ein Strich.",
+	"analytics_total_without": "ohne {platforms}"
 }

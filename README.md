@@ -13,7 +13,7 @@ bun install
 bun run build -- frontend
 docker build --file deploy/docker/Dockerfile \
   --build-context frontend_artifact=apps/server/cmd/openpost/public \
-  --build-arg COMMIT=d1d53e1253d407541c54dd63abec430de8dd2f70 --tag postcc .
+  --build-arg COMMIT=3d0dd46b663d38047093b4710734f8f739f1ea28 --tag postcc .
 
 printf 'OPENPOST_JWT_SECRET=%s\nOPENPOST_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
 docker run --env-file .env -p 8080:8080 -v postcc_data:/data postcc
@@ -25,7 +25,7 @@ The image uses the database bundled with it. The name `OpenPost` remains in vari
 
 ## Version
 
-This copy is commit `d1d53e1253d4` (2026-12-24) of PostCC. The "Source code" link in the running app points to the copy that matches it. History is not included.
+This copy is commit `3d0dd46b663d` (2026-12-27) of PostCC. The "Source code" link in the running app points to the copy that matches it. History is not included.
 
 ## Support
 
@@ -45,7 +45,7 @@ PostCC 是 [OpenPost](https://github.com/getopenpost/openpost) 的修改版，�
 
 ## 版本
 
-这一份对应 PostCC 的提交 `d1d53e1253d4`（2026-12-24）。运行中的应用里「源码」链接指向和它一致的那一份。不带提交历史。
+这一份对应 PostCC 的提交 `3d0dd46b663d`（2026-12-27）。运行中的应用里「源码」链接指向和它一致的那一份。不带提交历史。
 
 ## 支持
 

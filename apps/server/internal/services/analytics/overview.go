@@ -25,6 +25,12 @@ type MetricSummary struct {
 	Value    int64  `json:"value"`
 	Delta    *int64 `json:"delta,omitempty"`
 	Measured int    `json:"measured"`
+	// Excluded counts measurements left out because their provider's numbers
+	// may not be added to another account's.
+	Excluded int `json:"excluded,omitempty" doc:"Measurements left out of the total because the platform does not allow adding them to other accounts' numbers"`
+	// ReportedOnly marks a total made of such a provider's numbers alone. It may
+	// be shown but not compared.
+	ReportedOnly bool `json:"reported_only,omitempty" doc:"The platform allows showing this number but not comparing it or calculating from it"`
 }
 
 type Summary struct {
@@ -89,6 +95,7 @@ type AccountOverview struct {
 	LastSyncedAt         time.Time                                   `json:"last_synced_at,omitempty"`
 	NextSyncAt           time.Time                                   `json:"next_sync_at,omitempty"`
 	Stale                bool                                        `json:"stale"`
+	ReportedOnly         bool                                        `json:"reported_only,omitempty" doc:"This platform's numbers are shown as reported: no changes, rates, rankings or totals are made from them"`
 }
 
 type ContentReference struct {
@@ -130,6 +137,7 @@ type ContentOverview struct {
 	LastSyncedAt       time.Time                                   `json:"last_synced_at,omitempty"`
 	NextSyncAt         time.Time                                   `json:"next_sync_at,omitempty"`
 	Stale              bool                                        `json:"stale"`
+	ReportedOnly       bool                                        `json:"reported_only,omitempty" doc:"This platform's numbers are shown as reported: engagement is not added up, and the item is not ranked or compared"`
 }
 
 type PublicationOverview struct {
@@ -455,9 +463,12 @@ func (s *Service) buildAccountOverviews(
 	for _, account := range accounts {
 		overview := s.buildAccountOverview(account, stateByID[stateID(subjectAccount, account.ID)])
 		overview.FollowerSeries, overview.FollowerDelta = followerSeriesDelta(history[account.ID])
-		addFollowerSummary(&summary.Followers, overview)
+		if overview.ReportedOnly {
+			overview.FollowerDelta = nil
+		}
 		overviews = append(overviews, overview)
 	}
+	summary.Followers = selectedFollowerSummary(overviews)
 	return overviews
 }
 
@@ -473,6 +484,7 @@ func (s *Service) buildAccountOverview(account models.SocialAccount, state model
 		FollowerSeries:       []SeriesPoint{},
 		MissingAccountScopes: []string{},
 		MissingContentScopes: []string{},
+		ReportedOnly:         ReportedOnly(account.Platform),
 	}
 	adapter := s.analyticsAdapter(account)
 	if adapter == nil {
@@ -514,23 +526,22 @@ func applyAnalyticsSupport(overview *AccountOverview, account models.SocialAccou
 	}
 }
 
-func addFollowerSummary(summary *MetricSummary, overview AccountOverview) {
+func addFollowerSummary(tally *Tally, delta **int64, overview AccountOverview) {
 	if followers, ok := compatibleCountMetricValue(
 		overview.Metrics,
 		overview.MetricMetadata,
 		platform.MetricFollowers,
 		platform.AnalyticsMetricAggregationCurrentSnapshot,
 	); ok {
-		summary.Value += followers
-		summary.Measured++
+		tally.Add(overview.Platform, overview.ID, followers)
 	}
 	if overview.FollowerDelta == nil {
 		return
 	}
-	if summary.Delta == nil {
-		summary.Delta = new(int64)
+	if *delta == nil {
+		*delta = new(int64)
 	}
-	*summary.Delta += *overview.FollowerDelta
+	**delta += *overview.FollowerDelta
 }
 
 func buildContentOverviews(
@@ -542,6 +553,7 @@ func buildContentOverviews(
 	summary *Summary,
 ) []ContentOverview {
 	content := make([]ContentOverview, 0, len(renditions))
+	var tallies contentTallies
 	for _, rendition := range renditions {
 		publication, publicationExists := publicationByID[rendition.PublicationID]
 		account, accountExists := accountByID[rendition.SocialAccountID]
@@ -559,17 +571,13 @@ func buildContentOverviews(
 			state,
 			now,
 		)
-		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
-		summary.Engagement.Value += platform.EngagementTotal(compatible)
-		if platform.HasEngagementMetric(compatible) {
-			summary.Engagement.Measured++
+		if !item.ReportedOnly {
+			item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
 		}
-		addMeasuredSummary(&summary.Views, compatible, platform.MetricViews)
-		addMeasuredSummary(&summary.Impressions, compatible, platform.MetricImpressions)
-		addMeasuredSummary(&summary.Reach, compatible, platform.MetricReach)
+		tallies.add(item)
 		content = append(content, item)
 	}
+	tallies.apply(summary)
 	sort.SliceStable(content, func(i, j int) bool {
 		if content[i].Engagement != content[j].Engagement {
 			return content[i].Engagement > content[j].Engagement
@@ -615,6 +623,7 @@ func buildContentOverview(
 		Metrics:            platform.AnalyticsValues{},
 		MetricMetadata:     map[string]platform.AnalyticsMetricMetadata{},
 		Measurements:       map[string]ContentMeasurement{},
+		ReportedOnly:       ReportedOnly(rendition.Platform),
 	}
 	if state.ID != "" {
 		item.Status = state.Status
@@ -642,6 +651,8 @@ func analyticsStateStale(state models.AnalyticsSyncState, now time.Time) bool {
 
 func buildPublicationOverviews(content []ContentOverview) []PublicationOverview {
 	byID := make(map[string]*PublicationOverview)
+	visibility := map[string]*Tally{}
+	metrics := map[string]map[string]*Tally{}
 	order := make([]string, 0)
 	for _, item := range content {
 		publication := byID[item.PublicationID]
@@ -656,18 +667,23 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 				Renditions:    []ContentOverview{},
 			}
 			byID[item.PublicationID] = publication
+			visibility[item.PublicationID] = &Tally{}
+			metrics[item.PublicationID] = map[string]*Tally{}
 			order = append(order, item.PublicationID)
 		}
 		publication.Renditions = append(publication.Renditions, item)
-		addVisibility(&publication.Visibility, projectedVisibility(item))
-		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		publication.Engagement += platform.EngagementTotal(compatible)
-		if platform.HasEngagementMetric(compatible) {
+		addVisibility(visibility[item.PublicationID], item, projectedVisibility(item))
+		if engagement, measured := contentEngagement(item); measured {
+			publication.Engagement += engagement
 			publication.EngagementMeasured++
 		}
-		for metric, value := range compatible {
-			publication.Metrics[metric] += value
-			publication.Measured[metric]++
+		for metric, value := range compatibleContentValues(item.Metrics, item.MetricMetadata) {
+			tally := metrics[item.PublicationID][metric]
+			if tally == nil {
+				tally = &Tally{}
+				metrics[item.PublicationID][metric] = tally
+			}
+			tally.Add(item.Platform, item.AccountID, value)
 		}
 		if item.LastSyncedAt.After(publication.LastSyncedAt) {
 			publication.LastSyncedAt = item.LastSyncedAt
@@ -676,6 +692,13 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 	publications := make([]PublicationOverview, 0, len(order))
 	for _, id := range order {
 		publication := byID[id]
+		publication.Visibility = visibility[id].Summary()
+		for metric, tally := range metrics[id] {
+			if total := tally.Summary(); total.Measured > 0 {
+				publication.Metrics[metric] = total.Value
+				publication.Measured[metric] = total.Measured
+			}
+		}
 		sort.SliceStable(publication.Renditions, func(i, j int) bool {
 			if publication.Renditions[i].Platform != publication.Renditions[j].Platform {
 				return publication.Renditions[i].Platform < publication.Renditions[j].Platform
@@ -719,6 +742,7 @@ func overviewPopulationRevision(content []ContentOverview) string {
 }
 
 func combinedFollowerSeries(accounts []AccountOverview) []SeriesPoint {
+	accounts = summableFollowerAccounts(accounts)
 	dateSet := map[string]struct{}{}
 	for _, account := range accounts {
 		for _, point := range account.FollowerSeries {
@@ -776,13 +800,55 @@ func decodeAnalyticsValues(raw string) platform.AnalyticsValues {
 	return values
 }
 
-func addMeasuredSummary(summary *MetricSummary, values platform.AnalyticsValues, metric string) {
-	value, ok := values[metric]
-	if !ok {
-		return
+// summableFollowerAccounts applies Tally's rule to the daily counts: the
+// accounts that can be added up, or else the only account there is.
+func summableFollowerAccounts(accounts []AccountOverview) []AccountOverview {
+	var shared, reported []AccountOverview
+	for _, account := range accounts {
+		switch {
+		case len(account.FollowerSeries) == 0:
+		case ReportedOnly(account.Platform):
+			reported = append(reported, account)
+		default:
+			shared = append(shared, account)
+		}
 	}
-	summary.Value += value
-	summary.Measured++
+	if len(shared) == 0 && len(reported) == 1 {
+		return reported
+	}
+	return shared
+}
+
+// contentTallies adds up the measurements of a set of published outputs.
+type contentTallies struct {
+	visibility, views, impressions, reach Tally
+	engagement                            MetricSummary
+}
+
+func (t *contentTallies) add(item ContentOverview) {
+	addVisibility(&t.visibility, item, projectedVisibility(item))
+	values := compatibleContentValues(item.Metrics, item.MetricMetadata)
+	if engagement, measured := contentEngagement(item); measured {
+		t.engagement.Value += engagement
+		t.engagement.Measured++
+	} else if item.ReportedOnly && platform.HasEngagementMetric(values) {
+		t.engagement.Excluded++
+	}
+	for metric, tally := range map[string]*Tally{
+		platform.MetricViews: &t.views, platform.MetricImpressions: &t.impressions, platform.MetricReach: &t.reach,
+	} {
+		if value, ok := values[metric]; ok {
+			tally.Add(item.Platform, item.AccountID, value)
+		}
+	}
+}
+
+func (t *contentTallies) apply(summary *Summary) {
+	summary.Visibility = t.visibility.Summary()
+	summary.Engagement = t.engagement
+	summary.Views = t.views.Summary()
+	summary.Impressions = t.impressions.Summary()
+	summary.Reach = t.reach.Summary()
 }
 
 // loadManagedContent returns one entry per published destination output in
@@ -834,17 +900,11 @@ func (s *Service) loadManagedContent(
 // publications. See loadManagedContent and Summary.Published.
 func summarizeWholeAccountContent(content []ContentOverview) Summary {
 	summary := Summary{Published: len(content)}
+	var tallies contentTallies
 	for _, item := range content {
-		addVisibility(&summary.Visibility, projectedVisibility(item))
-		compatible := compatibleContentValues(item.Metrics, item.MetricMetadata)
-		summary.Engagement.Value += platform.EngagementTotal(compatible)
-		if platform.HasEngagementMetric(compatible) {
-			summary.Engagement.Measured++
-		}
-		addMeasuredSummary(&summary.Views, compatible, platform.MetricViews)
-		addMeasuredSummary(&summary.Impressions, compatible, platform.MetricImpressions)
-		addMeasuredSummary(&summary.Reach, compatible, platform.MetricReach)
+		tallies.add(item)
 	}
+	tallies.apply(&summary)
 	return summary
 }
 
@@ -955,10 +1015,13 @@ func filterOverviewAccounts(accounts []AccountOverview, ids []string) []AccountO
 }
 
 func selectedFollowerSummary(accounts []AccountOverview) MetricSummary {
-	result := MetricSummary{}
+	var tally Tally
+	var delta *int64
 	for _, account := range accounts {
-		addFollowerSummary(&result, account)
+		addFollowerSummary(&tally, &delta, account)
 	}
+	result := tally.Summary()
+	result.Delta = delta
 	return result
 }
 

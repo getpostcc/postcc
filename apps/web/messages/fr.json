@@ -7869,5 +7869,7 @@
 	"reauth_no_method": "Ajoutez une clé d’accès ou liez un service de connexion professionnel pour continuer.",
 	"passkey_unsupported": "Ce navigateur ne prend pas en charge les clés d’accès. Utilisez un autre navigateur ou une autre méthode de connexion.",
 	"passkey_register_cancelled": "L’enregistrement de la clé d’accès a été annulé. Réessayez quand vous êtes prêt.",
-	"passkey_verify_cancelled": "La vérification par clé d’accès a été annulée. Réessayez quand vous êtes prêt."
+	"passkey_verify_cancelled": "La vérification par clé d’accès a été annulée. Réessayez quand vous êtes prêt.",
+	"analytics_reported_only_note": "{platforms} : les chiffres sont affichés tels que la plateforme les fournit. Ses règles interdisent de les additionner à ceux d'autres comptes, de les comparer à une période précédente ou d'en calculer l'engagement ; un tiret s'affiche donc à ces endroits.",
+	"analytics_total_without": "sans {platforms}"
 }

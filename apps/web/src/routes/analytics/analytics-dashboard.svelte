@@ -43,6 +43,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import AppToast from '#lib/components/app-toast.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
+	import ReportedOnlyNote from '#lib/components/analytics-reported-only-note.svelte';
 	import AnalyticsNetworkProfile from '#lib/components/analytics-network-profile.svelte';
 	import { StatCard } from '@openpost/ui/components/dither';
 	import SocialSetControl from '#lib/components/social-set-control.svelte';
@@ -334,6 +335,7 @@
 							: undefined
 						: item.followers;
 			if (value === undefined) continue;
+			if (item.reported_only) return '';
 			totals.set(item.platform, (totals.get(item.platform) ?? 0) + value);
 		}
 		const ranked = [...totals.entries()].toSorted((left, right) => right[1] - left[1]);
@@ -1305,6 +1307,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 						</StatCard>
 					{/each}
 				</div>
+				<ReportedOnlyNote accounts={scopedAccounts} />
 				{#if secondarySummaryMetrics.length}
 					<p class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
 						{#each secondarySummaryMetrics as item (item.key)}

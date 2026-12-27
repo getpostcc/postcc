@@ -7870,5 +7870,7 @@
 	"passkey_unsupported": "Este navegador não oferece suporte a chaves de acesso. Use outro navegador ou outro método de login.",
 	"passkey_register_cancelled": "O cadastro da chave de acesso foi cancelado. Tente novamente quando quiser.",
 	"passkey_verify_cancelled": "A verificação com chave de acesso foi cancelada. Tente novamente quando quiser.",
-	"common_team": "Equipe"
+	"common_team": "Equipe",
+	"analytics_reported_only_note": "{platforms}: os números aparecem como a plataforma informa. As regras dela não permitem somá-los aos de outras contas, compará-los com um período anterior nem calcular o engajamento a partir deles, por isso esses lugares mostram um traço.",
+	"analytics_total_without": "sem {platforms}"
 }

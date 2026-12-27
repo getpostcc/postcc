@@ -27,6 +27,7 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import AnalyticsExportDialog from '#lib/components/analytics-export-dialog.svelte';
 	import AnalyticsPerformanceChart from '#lib/components/analytics-performance-chart.svelte';
+	import ReportedOnlyNote from '#lib/components/analytics-reported-only-note.svelte';
 	import AppSelect from '#lib/components/app-select.svelte';
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
@@ -449,5 +450,8 @@
 				/>
 			{/each}
 		</div>
+		<ReportedOnlyNote
+			accounts={accounts.filter((account) => !accountId || account.id === accountId)}
+		/>
 	</section>
 {/snippet}

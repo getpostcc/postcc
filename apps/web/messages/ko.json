@@ -7869,5 +7869,7 @@
 	"reauth_no_method": "계속하려면 패스키를 추가하거나 업무용 로그인 서비스를 연결하세요.",
 	"passkey_unsupported": "이 브라우저는 패스키를 지원하지 않습니다. 다른 브라우저나 다른 로그인 방법을 사용하세요.",
 	"passkey_register_cancelled": "패스키 등록이 취소되었습니다. 준비되면 다시 시도하세요.",
-	"passkey_verify_cancelled": "패스키 확인이 취소되었습니다. 준비되면 다시 시도하세요."
+	"passkey_verify_cancelled": "패스키 확인이 취소되었습니다. 준비되면 다시 시도하세요.",
+	"analytics_reported_only_note": "{platforms}의 수치는 플랫폼이 제공한 그대로 표시됩니다. 플랫폼 규정에 따라 다른 계정의 수치와 합치거나, 이전 기간과 비교하거나, 참여도를 계산할 수 없어 해당 자리에는 줄표가 표시됩니다.",
+	"analytics_total_without": "{platforms} 제외"
 }

@@ -8452,6 +8452,8 @@ export interface components {
             /** Format: date-time */
             next_sync_at?: string;
             platform: string;
+            /** @description This platform's numbers are shown as reported: no changes, rates, rankings or totals are made from them */
+            reported_only?: boolean;
             stale: boolean;
             status: string;
             username: string;
@@ -8469,6 +8471,8 @@ export interface components {
             publication_count: number;
             /** Format: int64 */
             published: number;
+            /** @description This platform's numbers are shown as reported and not ranked against other accounts */
+            reported_only?: boolean;
             status: string;
             username: string;
             visibility: components["schemas"]["MetricSummary"];
@@ -10258,6 +10262,8 @@ export interface components {
             published_at: string;
             reference: components["schemas"]["ContentReference"];
             rendition_id?: string;
+            /** @description This platform's numbers are shown as reported: engagement is not added up, and the item is not ranked or compared */
+            reported_only?: boolean;
             stale: boolean;
             status: string;
             title: string;
@@ -14670,8 +14676,15 @@ export interface components {
         MetricSummary: {
             /** Format: int64 */
             delta?: number;
+            /**
+             * Format: int64
+             * @description Measurements left out of the total because the platform does not allow adding them to other accounts' numbers
+             */
+            excluded?: number;
             /** Format: int64 */
             measured: number;
+            /** @description The platform allows showing this number but not comparing it or calculating from it */
+            reported_only?: boolean;
             /** Format: int64 */
             value: number;
         };

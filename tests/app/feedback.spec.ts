@@ -100,6 +100,15 @@ test("the hosted service takes feedback by email", async ({ page, request }) => 
   );
   await page.goto("/publications");
   await expect(page.getByTestId("sidebar-new-post")).toBeVisible();
+  // An email has nowhere to put a picture of the page, so none is taken.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    Object.assign(window, { __feedbackStatus: seen });
+    new MutationObserver(() => {
+      const status = document.querySelector("[data-feedback-ignore][role=status]");
+      if (status) seen.push(status.textContent ?? "");
+    }).observe(document.body, { childList: true, subtree: true });
+  });
   await page.keyboard.press("ControlOrMeta+Alt+KeyF");
 
   const dialog = page.getByRole("dialog", { name: "Send feedback" });
@@ -109,4 +118,5 @@ test("the hosted service takes feedback by email", async ({ page, request }) => 
     "mailto:support@getpostcc.com",
   );
   await expect(dialog.getByText(/server/i)).toHaveCount(0);
+  expect(await page.evaluate(() => Reflect.get(window, "__feedbackStatus"))).toEqual([]);
 });

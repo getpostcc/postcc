@@ -43,6 +43,9 @@
 	// Unmeasured accounts sort last instead of counting as zero.
 	const rows = $derived(
 		items.toSorted((left, right) => {
+			// A reported-only platform's numbers are shown, not ranked against others.
+			if (sort !== 'posts' && Boolean(left.reported_only) !== Boolean(right.reported_only))
+				return left.reported_only ? 1 : -1;
 			const a = measured(left, sort);
 			const b = measured(right, sort);
 			if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1;
@@ -54,6 +57,12 @@
 		const second = rows[1];
 		const top = first ? measured(first, sort) : null;
 		if (!first || top === null || top <= 0) return '';
+		// "Leader" compares every account, so it needs every number to be comparable.
+		if (
+			sort !== 'posts' &&
+			rows.some((item) => item.reported_only && measured(item, sort) !== null)
+		)
+			return '';
 		const next = second ? measured(second, sort) : null;
 		return next !== null && next === top ? '' : first.account_id;
 	});

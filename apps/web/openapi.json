@@ -901,6 +901,10 @@
 					"platform": {
 						"type": "string"
 					},
+					"reported_only": {
+						"description": "This platform's numbers are shown as reported: no changes, rates, rankings or totals are made from them",
+						"type": "boolean"
+					},
 					"stale": {
 						"type": "boolean"
 					},
@@ -957,6 +961,10 @@
 					"published": {
 						"format": "int64",
 						"type": "integer"
+					},
+					"reported_only": {
+						"description": "This platform's numbers are shown as reported and not ranked against other accounts",
+						"type": "boolean"
 					},
 					"status": {
 						"type": "string"
@@ -5055,6 +5063,10 @@
 					},
 					"rendition_id": {
 						"type": "string"
+					},
+					"reported_only": {
+						"description": "This platform's numbers are shown as reported: engagement is not added up, and the item is not ranked or compared",
+						"type": "boolean"
 					},
 					"stale": {
 						"type": "boolean"
@@ -15325,9 +15337,18 @@
 						"format": "int64",
 						"type": "integer"
 					},
+					"excluded": {
+						"description": "Measurements left out of the total because the platform does not allow adding them to other accounts' numbers",
+						"format": "int64",
+						"type": "integer"
+					},
 					"measured": {
 						"format": "int64",
 						"type": "integer"
+					},
+					"reported_only": {
+						"description": "The platform allows showing this number but not comparing it or calculating from it",
+						"type": "boolean"
 					},
 					"value": {
 						"format": "int64",

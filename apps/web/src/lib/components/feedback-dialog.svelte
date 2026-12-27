@@ -52,6 +52,7 @@
 	let category = $state<FeedbackCategory>('bug');
 	let message = $state('');
 	let includeScreenshot = $state(false);
+	let takingPicture = $state(false);
 	let screenshotDataURL = $state('');
 	let screenshotPreview = $state('');
 	let screenshotError = $state('');
@@ -97,10 +98,18 @@
 		// before the page is drawn.
 		await tick();
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-		const [captured, loadedConfig] = await Promise.all([
-			captureViewport(),
-			queryClient.ensureQueryData(feedbackConfigQueryOptions(feedbackQueryAPI)).catch(() => null)
-		]);
+		const loadedConfig = await queryClient
+			.ensureQueryData(feedbackConfigQueryOptions(feedbackQueryAPI))
+			.catch(() => null);
+		if (!ui.isFeedbackOpen || step !== 'capturing') return;
+		// Feedback by email has nowhere to put a picture, so none is taken.
+		if (loadedConfig && !loadedConfig.enabled) {
+			step = 'writing';
+			return;
+		}
+		takingPicture = true;
+		const captured = await captureViewport();
+		takingPicture = false;
 		if (!ui.isFeedbackOpen || step !== 'capturing') return;
 		shot = captured;
 		if (!captured) screenshotError = m.feedback_screenshot_failed();
@@ -224,7 +233,7 @@
 
 <svelte:window {onkeydown} />
 
-{#if step === 'capturing'}
+{#if step === 'capturing' && takingPicture}
 	<div
 		data-feedback-ignore
 		role="status"

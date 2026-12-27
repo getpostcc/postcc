@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/uptrace/bun"
 )
@@ -257,6 +258,8 @@ type mcpVariantMetrics struct {
 	Reach           int64    `json:"reach"`
 	Measured        []string `json:"measured"`
 	CollectedAt     string   `json:"collected_at,omitempty"`
+	// ReportedOnly tells the assistant not to calculate from these numbers.
+	ReportedOnly bool `json:"reported_only,omitempty"`
 }
 
 // getPostMetrics reads stored analytics snapshots for a post's variants. It
@@ -294,18 +297,22 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 		}
 	}
 	variants := make([]mcpVariantMetrics, 0, len(renditions))
-	totals := map[string]int64{"views": 0, "reactions": 0, "engagements": 0, "impressions": 0, "reach": 0}
-	measuredAny := false
+	totals := map[string]*analyticsservice.Tally{"views": {}, "reactions": {}, "impressions": {}, "reach": {}}
+	var totalEngagements int64
+	measuredAny, reportedOnly := false, false
 	for _, rendition := range renditions {
 		metrics := mcpVariantMetrics{
 			VariantID: rendition.ID, Platform: rendition.Platform,
 			SocialAccountID: rendition.SocialAccountID, Measured: []string{},
+			ReportedOnly: analyticsservice.ReportedOnly(rendition.Platform),
 		}
 		if snapshot, ok := latest[rendition.ID]; ok {
 			values := decodeMCPStoredAnalyticsValues(snapshot.MetricsJSON)
 			metrics.Views = values[platform.MetricViews]
 			metrics.Reactions = values[platform.MetricReactions]
-			metrics.Engagements = platform.EngagementTotal(values)
+			if !metrics.ReportedOnly {
+				metrics.Engagements = platform.EngagementTotal(values)
+			}
 			metrics.Impressions = values[platform.MetricImpressions]
 			metrics.Reach = values[platform.MetricReach]
 			for _, name := range []string{
@@ -314,33 +321,38 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 			} {
 				if _, ok := values[name]; ok {
 					metrics.Measured = append(metrics.Measured, name)
+					totals[name].Add(rendition.Platform, rendition.SocialAccountID, values[name])
 				}
 			}
-			if platform.HasEngagementMetric(values) {
+			if !metrics.ReportedOnly && platform.HasEngagementMetric(values) {
 				metrics.Measured = append(metrics.Measured, platform.MetricEngagements)
 			}
 			if !snapshot.CapturedAt.IsZero() {
 				metrics.CollectedAt = snapshot.CapturedAt.UTC().Format(time.RFC3339)
 			}
-			totals["views"] += metrics.Views
-			totals["reactions"] += metrics.Reactions
-			totals["engagements"] += metrics.Engagements
-			totals["impressions"] += metrics.Impressions
-			totals["reach"] += metrics.Reach
+			totalEngagements += metrics.Engagements
 			measuredAny = true
+			reportedOnly = reportedOnly || metrics.ReportedOnly
 		}
 		variants = append(variants, metrics)
 	}
 	text := fmt.Sprintf("Post metrics loaded for %d variant(s).", len(variants))
+	if reportedOnly {
+		text += " Variants marked reported_only show the platform's own numbers. Its rules do not allow calculating from them, so quote them as they are: no engagement totals, rates, changes, rankings or sums with other platforms."
+	}
 	if !measuredAny {
 		text = fmt.Sprintf("No stored analytics for post %s yet; variants report zeros until the analytics service collects provider measurements.", post.ID)
+	}
+	totalValues := map[string]int64{"engagements": totalEngagements}
+	for name, tally := range totals {
+		totalValues[name] = tally.Summary().Value
 	}
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: text}},
 		"structuredContent": map[string]any{
 			"post_id":  post.ID,
 			"variants": variants,
-			"totals":   totals,
+			"totals":   totalValues,
 		},
 	}, nil
 }

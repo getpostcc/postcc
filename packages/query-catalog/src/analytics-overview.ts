@@ -7,7 +7,11 @@ export type AnalyticsSortMode = "engagement" | "views" | "visibility" | "newest"
 
 const engagementKeys = ["likes", "comments", "reposts", "quotes", "shares", "saves", "clicks"];
 
-export function hasEngagementMeasurement(item: Pick<AnalyticsContent, "metrics">) {
+export function hasEngagementMeasurement(
+  item: Pick<AnalyticsContent, "metrics" | "reported_only">,
+) {
+  // An engagement total is ours, and this platform does not allow one.
+  if (item.reported_only) return false;
   return engagementKeys.some((metric) => metric in item.metrics);
 }
 

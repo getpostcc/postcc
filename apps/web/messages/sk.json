@@ -2713,5 +2713,7 @@
 	"compose_unsaved_restored": "Neuložený text bol obnovený.",
 	"auth_login_invalid_credentials": "E-mail alebo heslo je nesprávne.",
 	"auth_session_check_failed": "Nepodarilo sa pripojiť k PostCC a overiť prihlásenie.",
-	"settings_workspace_admin_only": "Tieto nastavenia môžu zmeniť iba správcovia pracovného priestoru."
+	"settings_workspace_admin_only": "Tieto nastavenia môžu zmeniť iba správcovia pracovného priestoru.",
+	"analytics_reported_only_note": "{platforms}: čísla sú zobrazené tak, ako ich uvádza platforma. Jej pravidlá nedovoľujú pripočítať ich k číslam iných účtov, porovnávať ich s predchádzajúcim obdobím ani z nich počítať interakcie, preto je na týchto miestach pomlčka.",
+	"analytics_total_without": "bez {platforms}"
 }

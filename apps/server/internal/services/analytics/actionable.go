@@ -33,6 +33,7 @@ type AccountPerformance struct {
 	Followers        *int64        `json:"followers,omitempty"`
 	FollowerDelta    *int64        `json:"follower_delta,omitempty"`
 	Status           string        `json:"status"`
+	ReportedOnly     bool          `json:"reported_only,omitempty" doc:"This platform's numbers are shown as reported and not ranked against other accounts"`
 }
 
 type Takeaway struct {
@@ -54,7 +55,7 @@ func buildTakeaways(content []ContentOverview, accounts []AccountOverview) []Tak
 	result := measurementRecoveryTakeaways(content, accounts)
 	result = result[:min(1, len(result))]
 	groups := map[string][]ContentOverview{}
-	for _, item := range content {
+	for _, item := range derivableContent(content) {
 		groups[item.AccountID] = append(groups[item.AccountID], item)
 	}
 	candidates := []Takeaway{}

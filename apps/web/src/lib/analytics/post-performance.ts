@@ -6,7 +6,13 @@ import type { components } from '#lib/api/types.js';
 type Content = components['schemas']['ContentOverview'];
 type MetricSummary = components['schemas']['MetricSummary'];
 
-export type PostPerformance = { views?: number; likes?: number; comments?: number };
+export type PostPerformance = {
+	views?: number;
+	likes?: number;
+	comments?: number;
+	/** Platforms whose numbers may not be added to the others' and are left out. */
+	without?: string[];
+};
 
 /** New followers over a period, and the change from the period before. */
 export type FollowerChange = { value: number | undefined; change: number | undefined };
@@ -26,21 +32,40 @@ function add(total: number | undefined, value: number | undefined) {
 	return value === undefined ? total : (total ?? 0) + value;
 }
 
-/** Adds up each post's destinations, keyed by Publication. */
+/**
+ * One post's results over its destinations. The server marks the platforms
+ * (reported_only) that forbid adding their numbers to anyone else's: those
+ * stand alone when the post went to one such account and nowhere else that was
+ * measured, and are left out and named otherwise.
+ */
+export function combinedPerformance(items: readonly Content[]): PostPerformance {
+	const measured = items
+		.map((item) => ({ item, own: contentPerformance(item) }))
+		.filter(({ own }) => hasPerformance(own));
+	const reported = measured.filter(({ item }) => item.reported_only);
+	const shared = measured.filter(({ item }) => !item.reported_only);
+	if (shared.length === 0 && reported.length === 1) return reported[0].own;
+	const total = shared.reduce<PostPerformance>(
+		(sum, { own }) => ({
+			views: add(sum.views, own.views),
+			likes: add(sum.likes, own.likes),
+			comments: add(sum.comments, own.comments)
+		}),
+		{}
+	);
+	if (reported.length === 0) return total;
+	return { ...total, without: [...new Set(reported.map(({ item }) => item.platform))] };
+}
+
+/** Each post's results, keyed by Publication. */
 export function publicationPerformance(items: readonly Content[]): Map<string, PostPerformance> {
-	const totals = new Map<string, PostPerformance>();
+	const byPost = new Map<string, Content[]>();
 	for (const item of items) {
 		const id = item.reference?.publication_id || item.publication_id;
 		if (!id) continue;
-		const own = contentPerformance(item);
-		const total = totals.get(id) ?? {};
-		totals.set(id, {
-			views: add(total.views, own.views),
-			likes: add(total.likes, own.likes),
-			comments: add(total.comments, own.comments)
-		});
+		byPost.set(id, [...(byPost.get(id) ?? []), item]);
 	}
-	return totals;
+	return new Map([...byPost].map(([id, own]) => [id, combinedPerformance(own)]));
 }
 
 export type RecentPost = {
@@ -58,13 +83,14 @@ export type RecentPost = {
  */
 export function recentPosts(items: readonly Content[], limit: number): RecentPost[] {
 	const posts = new Map<string, RecentPost>();
+	const destinations = new Map<string, Content[]>();
 	for (const item of items) {
 		const publicationId = item.reference?.publication_id || item.publication_id || '';
 		const key = publicationId || item.reference?.rendition_id || '';
 		if (!key) continue;
 		const known = posts.get(key);
 		if (!known && posts.size >= limit) continue;
-		const own = contentPerformance(item);
+		destinations.set(key, [...(destinations.get(key) ?? []), item]);
 		const post = known ?? {
 			key,
 			publicationId,
@@ -73,13 +99,10 @@ export function recentPosts(items: readonly Content[], limit: number): RecentPos
 			performance: {}
 		};
 		if (!post.platforms.includes(item.platform)) post.platforms.push(item.platform);
-		post.performance = {
-			views: add(post.performance.views, own.views),
-			likes: add(post.performance.likes, own.likes),
-			comments: add(post.performance.comments, own.comments)
-		};
 		posts.set(key, post);
 	}
+	for (const [key, post] of posts)
+		post.performance = combinedPerformance(destinations.get(key) ?? []);
 	return [...posts.values()];
 }
 
@@ -111,12 +134,16 @@ export function previousPeriod(days: number, now: Date, timeZone: string) {
 	};
 }
 
-/** How much a total moved from the previous period, when both periods measured it. */
+/**
+ * How much a total moved from the previous period, when both periods measured
+ * it and the platform allows comparing its numbers.
+ */
 export function changeFromPrevious(
 	current: MetricSummary | undefined,
 	previous: MetricSummary | undefined
 ): number | undefined {
 	if (!current || !previous || current.measured === 0 || previous.measured === 0) return undefined;
+	if (current.reported_only || previous.reported_only) return undefined;
 	return current.value - previous.value;
 }
 

@@ -36,7 +36,9 @@
 	{m.common_skip_to_content()}
 </a>
 <!-- Phones scroll the document so pull to refresh, tap to top and collapsing browser bars work;
-	from md up the shell keeps a fixed frame and the content scrolls inside it. -->
+	from md up the shell keeps a fixed frame and the content scrolls inside it. That frame is as
+	high as what is visible now (dvh): a phone turned on its side with its browser bars folded away
+	showed an empty strip under a frame measured with the bars out (svh). -->
 <Sidebar.Provider
 	data-document-scroll
 	class="max-md:h-auto max-md:min-h-svh md:pt-[env(safe-area-inset-top)]"

@@ -9240,5 +9240,7 @@
 	"provider_readiness_hosted_unavailable": "PostCC cannot publish to {platform} at the moment.",
 	"chart_summary": "{names}, {from} to {to}",
 	"source_code_link": "Source code (AGPL-3.0)",
-	"page_part_load_failed": "This part of the page could not load. PostCC may have just been updated. Refresh the page and try again."
+	"page_part_load_failed": "This part of the page could not load. PostCC may have just been updated. Refresh the page and try again.",
+	"analytics_reported_only_note": "{platforms}: numbers appear as the platform reports them. Its rules do not allow adding them to other accounts' numbers, comparing them with an earlier period or working out engagement from them, so those places show a dash.",
+	"analytics_total_without": "without {platforms}"
 }

@@ -42,13 +42,6 @@ const (
 	recommendedTimesLead = 15 * time.Minute
 )
 
-// derivedScoringExcluded lists providers whose measurements may be shown but
-// not turned into anything new. YouTube's API Services Developer Policies
-// (III.E.4, "must not ... access or use API Data to create new or derived data
-// or metrics") rule out scoring hours from YouTube view counts, so a YouTube
-// channel is offered customary hours until YouTube grants that use.
-var derivedScoringExcluded = map[string]bool{"youtube": true}
-
 // RecommendedTime is one upcoming moment to schedule a post at.
 type RecommendedTime struct {
 	At    time.Time `json:"at" doc:"The next time this hour comes round, on the hour"`
@@ -167,7 +160,9 @@ func scorableAccountIDs(activeAccounts []models.SocialAccount, accountIDs []stri
 		if len(wanted) > 0 && !wanted[account.ID] {
 			continue
 		}
-		if derivedScoringExcluded[account.Platform] {
+		// A reported-only provider's results score no hours, so its accounts are
+		// offered customary ones.
+		if ReportedOnly(account.Platform) {
 			continue
 		}
 		eligible = append(eligible, account.ID)

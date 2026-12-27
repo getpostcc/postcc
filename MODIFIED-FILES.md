@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-12-24). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `3d0dd46b663d` (2026-12-27). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (370)
+## Added (374)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -50,6 +50,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/server/internal/api/handlers/instance_admin_allowance.go`
 - `apps/server/internal/api/handlers/instance_admin_allowance_test.go`
 - `apps/server/internal/api/handlers/instance_admin_user_summary.go`
+- `apps/server/internal/api/handlers/mcp_post_metrics_test.go`
 - `apps/server/internal/api/handlers/mcp_postcc_allowance.go`
 - `apps/server/internal/api/handlers/mcp_postcc_allowance_test.go`
 - `apps/server/internal/api/handlers/mcp_postcc_brand_test.go`
@@ -142,6 +143,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/server/internal/servertext/servertext_test.go`
 - `apps/server/internal/servertext/zh.json`
 - `apps/server/internal/services/allowancecarry/carry.go`
+- `apps/server/internal/services/analytics/derived.go`
+- `apps/server/internal/services/analytics/derived_test.go`
 - `apps/server/internal/services/analytics/recommended_times.go`
 - `apps/server/internal/services/analytics/recommended_times_test.go`
 - `apps/server/internal/services/auth/password_policy_test.go`
@@ -213,6 +216,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/web/src/lib/components/account-exit-links.svelte`
 - `apps/web/src/lib/components/account-feature-question.svelte`
 - `apps/web/src/lib/components/account-limit-notice.svelte`
+- `apps/web/src/lib/components/analytics-reported-only-note.svelte`
 - `apps/web/src/lib/components/assistant-address.svelte`
 - `apps/web/src/lib/components/color-swatch-field.svelte`
 - `apps/web/src/lib/components/color-swatch-field.svelte.test.ts`
@@ -375,7 +379,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `tests/app/unsaved-draft.spec.ts`
 - `tests/app/workspace-webhooks.spec.ts`
 
-## Modified (594)
+## Modified (608)
 
 - `.env.example`
 - `.fallowrc.jsonc`
@@ -444,6 +448,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/server/internal/api/handlers/instance_admin_test.go`
 - `apps/server/internal/api/handlers/mcp.go`
 - `apps/server/internal/api/handlers/mcp_compatibility.go`
+- `apps/server/internal/api/handlers/mcp_engagement.go`
 - `apps/server/internal/api/handlers/mcp_errors.go`
 - `apps/server/internal/api/handlers/mcp_links.go`
 - `apps/server/internal/api/handlers/mcp_media.go`
@@ -564,9 +569,14 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/server/internal/services/accountpreflight/service.go`
 - `apps/server/internal/services/accountprovisioning/service.go`
 - `apps/server/internal/services/accountprovisioning/service_test.go`
+- `apps/server/internal/services/analytics/actionable.go`
+- `apps/server/internal/services/analytics/export.go`
+- `apps/server/internal/services/analytics/insights.go`
 - `apps/server/internal/services/analytics/overview.go`
+- `apps/server/internal/services/analytics/overview_trends.go`
 - `apps/server/internal/services/analytics/repurpose.go`
 - `apps/server/internal/services/analytics/service_test.go`
+- `apps/server/internal/services/analytics/visibility.go`
 - `apps/server/internal/services/apitokens/service.go`
 - `apps/server/internal/services/apitokens/service_test.go`
 - `apps/server/internal/services/appbranding/service.go`
@@ -682,7 +692,11 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/web/src/lib/components/account-presentation.ts`
 - `apps/web/src/lib/components/account-publishing-check.svelte.test.ts`
 - `apps/web/src/lib/components/analytics-account-composition.svelte`
+- `apps/web/src/lib/components/analytics-account-performance.svelte`
 - `apps/web/src/lib/components/analytics-export-dialog.svelte`
+- `apps/web/src/lib/components/analytics-network-profile.fixture.svelte`
+- `apps/web/src/lib/components/analytics-network-profile.svelte`
+- `apps/web/src/lib/components/analytics-network-profile.svelte.test.ts`
 - `apps/web/src/lib/components/analytics-performance-chart.svelte`
 - `apps/web/src/lib/components/app-error-state.svelte`
 - `apps/web/src/lib/components/batch-schedule-dialog.svelte`
@@ -756,6 +770,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `apps/web/src/lib/components/themes/theme-studio.svelte`
 - `apps/web/src/lib/components/timezone-select.svelte`
 - `apps/web/src/lib/components/workspace-menu-items.svelte`
+- `apps/web/src/lib/components/workspace-shell.svelte`
 - `apps/web/src/lib/components/workspace-team-settings.svelte`
 - `apps/web/src/lib/compose-preview.ts`
 - `apps/web/src/lib/composer/media-queue.test.ts`
@@ -905,6 +920,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `packages/plan-catalog/src/index.test.ts`
 - `packages/plan-catalog/src/index.ts`
 - `packages/query-catalog/src/admin.ts`
+- `packages/query-catalog/src/analytics-overview.ts`
 - `packages/query-catalog/src/api.ts`
 - `packages/query-catalog/src/app-branding.ts`
 - `packages/query-catalog/src/cache-plans.test.ts`
@@ -930,6 +946,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `d1d53e1253d4` (2026-
 - `packages/ui/src/lib/components/avatar/monogram.ts`
 - `packages/ui/src/lib/components/calendar/calendar-caption.svelte`
 - `packages/ui/src/lib/components/dither/cartesian.ts`
+- `packages/ui/src/lib/components/sidebar/sidebar-provider.svelte`
+- `packages/ui/src/lib/components/sidebar/sidebar.svelte`
 - `packages/ui/src/lib/components/sonner/sonner.svelte`
 - `packages/ui/src/lib/style.css`
 - `packages/ui/src/lib/themes/builtins/colors.ts`

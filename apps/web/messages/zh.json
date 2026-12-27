@@ -9240,5 +9240,7 @@
 	"provider_readiness_hosted_unavailable": "PostCC 暂时不能发布到 {platform}。",
 	"chart_summary": "{names}，{from} 至 {to}",
 	"source_code_link": "源码（AGPL-3.0）",
-	"page_part_load_failed": "这一部分没有加载出来。PostCC 可能刚刚更新过，请刷新页面后重试。"
+	"page_part_load_failed": "这一部分没有加载出来。PostCC 可能刚刚更新过，请刷新页面后重试。",
+	"analytics_reported_only_note": "{platforms} 的数字按平台给出的原样显示。平台规定不能把它们和其他账号相加、和上一段时间比较，也不能用来计算互动，所以这些地方显示「–」。",
+	"analytics_total_without": "不含 {platforms}"
 }

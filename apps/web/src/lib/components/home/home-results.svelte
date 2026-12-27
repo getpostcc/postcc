@@ -51,6 +51,9 @@
 							likes: count(post.performance.likes),
 							comments: count(post.performance.comments)
 						})}
+						{#if post.performance.without}· {m.analytics_total_without({
+								platforms: post.performance.without.map(getPlatformName).join(', ')
+							})}{/if}
 					</span>
 				</p>
 			</li>

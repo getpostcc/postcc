@@ -24,7 +24,8 @@
 		const byNetwork = new Map<string, { followers: number; accounts: number }>();
 		for (const account of accounts) {
 			const followers = account.metrics.followers;
-			if (!Number.isFinite(followers) || followers <= 0) continue;
+			// Shares are ours to work out, which a reported-only platform does not allow.
+			if (account.reported_only || !Number.isFinite(followers) || followers <= 0) continue;
 			const current = byNetwork.get(account.platform) ?? { followers: 0, accounts: 0 };
 			byNetwork.set(account.platform, {
 				followers: current.followers + followers,

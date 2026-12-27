@@ -78,7 +78,7 @@ type measuredEngagementContent struct {
 }
 
 func buildOverviewInsights(content []ContentOverview, accounts []AccountOverview, start, end time.Time) []Insight {
-	insights := buildContentInsights(content, start, end)
+	insights := buildContentInsights(derivableContent(content), start, end)
 	insights = append(insights, buildFollowerDeclineInsight(accounts, start, end))
 	return insights
 }
@@ -119,7 +119,9 @@ func (s *Service) loadStoredInsightContent(
 				snapshot.Platform,
 			)
 			item.CollectedAt = snapshot.CapturedAt
-			item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
+			if !item.ReportedOnly {
+				item.Engagement = projectedContentEngagement(item.Metrics, item.MetricMetadata)
+			}
 		}
 		stored = append(stored, item)
 	}

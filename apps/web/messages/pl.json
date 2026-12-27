@@ -7873,5 +7873,7 @@
 	"reauth_no_method": "Zanim przejdziesz dalej, dodaj klucz dostępu lub połącz służbową usługę logowania.",
 	"passkey_unsupported": "Ta przeglądarka nie obsługuje kluczy dostępu. Użyj innej przeglądarki lub innej metody logowania.",
 	"passkey_register_cancelled": "Rejestracja klucza dostępu została anulowana. Spróbuj ponownie w dogodnej chwili.",
-	"passkey_verify_cancelled": "Weryfikacja klucza dostępu została anulowana. Spróbuj ponownie w dogodnej chwili."
+	"passkey_verify_cancelled": "Weryfikacja klucza dostępu została anulowana. Spróbuj ponownie w dogodnej chwili.",
+	"analytics_reported_only_note": "{platforms}: liczby są pokazane tak, jak podaje je platforma. Jej zasady nie pozwalają dodawać ich do liczb z innych kont, porównywać z wcześniejszym okresem ani obliczać na ich podstawie zaangażowania, dlatego w tych miejscach jest kreska.",
+	"analytics_total_without": "bez {platforms}"
 }
