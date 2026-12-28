@@ -51,12 +51,10 @@ OpenPost requests these scopes. Enter the full URLs in Google Auth Platform:
 ```text
 https://www.googleapis.com/auth/youtube.readonly
 https://www.googleapis.com/auth/yt-analytics.readonly
-https://www.googleapis.com/auth/youtube.upload
-https://www.googleapis.com/auth/youtube
 https://www.googleapis.com/auth/youtube.force-ssl
 ```
 
-Comments, replies and moderation use `youtube.force-ssl`, including Google's [comment moderation endpoint](https://developers.google.com/youtube/v3/docs/comments/setModerationStatus). After upgrading from v7.13.0 or earlier, add this scope in Google Auth Platform and reconnect existing YouTube accounts. Adding a scope in Google Cloud alone does not update an existing connection.
+`youtube.force-ssl` covers uploads, thumbnails, subtitles, playlists and comments, including Google's [comment moderation endpoint](https://developers.google.com/youtube/v3/docs/comments/setModerationStatus). OpenPost no longer asks for `youtube` and `youtube.upload`, which it includes. After upgrading from v7.13.0 or earlier, add this scope in Google Auth Platform and reconnect existing YouTube accounts; without it they can no longer publish. Adding a scope in Google Cloud alone does not update an existing connection.
 
 Google documents [YouTube OAuth](https://developers.google.com/youtube/v3/guides/authentication) and the [web-server OAuth client flow](https://developers.google.com/identity/protocols/oauth2/web-server).
 

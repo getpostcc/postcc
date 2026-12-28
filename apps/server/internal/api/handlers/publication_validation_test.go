@@ -57,6 +57,25 @@ func TestValidatePublicationIncludesMissingScope(t *testing.T) {
 	requirePublicationIssueCode(t, issues, "missing_scope")
 }
 
+// Channels connected while the connection still asked for five permissions keep
+// publishing, and so do those that grant only the three it asks for now.
+func TestYouTubePublishingNeedsOnePermission(t *testing.T) {
+	t.Parallel()
+	const google = "https://www.googleapis.com/auth/"
+	missing := func(granted ...string) []string {
+		var codes []string
+		for _, issue := range renditionScopeIssues(models.Rendition{
+			Platform: "youtube", Profile: models.ContentProfileLongVideo, SettingsJSON: `{"privacy":"private"}`,
+		}, models.SocialAccount{Platform: "youtube", GrantedScopes: google + strings.Join(granted, " "+google)}) {
+			codes = append(codes, issue.Code)
+		}
+		return codes
+	}
+	require.Empty(t, missing("youtube", "youtube.force-ssl", "youtube.readonly", "youtube.upload", "yt-analytics.readonly"))
+	require.Empty(t, missing("youtube.readonly", "yt-analytics.readonly", "youtube.force-ssl"))
+	require.Equal(t, []string{"missing_scope"}, missing("youtube.readonly", "yt-analytics.readonly"))
+}
+
 func requirePublicationIssueCode(t *testing.T, issues []capabilities.ValidationIssue, code string) {
 	t.Helper()
 	for _, issue := range issues {

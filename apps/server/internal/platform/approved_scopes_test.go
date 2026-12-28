@@ -21,7 +21,7 @@ func TestApprovedScopesNarrowWhatAConnectionAsksFor(t *testing.T) {
 		{Provider: "threads", ClientID: "threads", ClientSecret: "s", RedirectURI: strings.Replace(callback, "%s", "threads", 1),
 			Scopes: []string{"threads_content_publish", "threads_basic"}},
 		{Provider: "youtube", ClientID: "google", ClientSecret: "s", RedirectURI: strings.Replace(callback, "%s", "youtube", 1),
-			Scopes: []string{"https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"}},
+			Scopes: []string{"https://www.googleapis.com/auth/youtube.force-ssl", "https://www.googleapis.com/auth/youtube.readonly"}},
 	}
 	adapters, _, err := BuildAdapterRegistry(apps, RegistryOptions{})
 	require.NoError(t, err)
@@ -36,13 +36,19 @@ func TestApprovedScopesNarrowWhatAConnectionAsksFor(t *testing.T) {
 	require.Equal(t, []string{"business_management", "pages_show_list", "pages_read_engagement", "pages_manage_posts"}, requested("facebook", ","))
 	require.Equal(t, []string{"business_management", "instagram_basic", "instagram_content_publish", "pages_show_list"}, requested("instagram", ","))
 	require.Equal(t, []string{"threads_basic", "threads_content_publish"}, requested("threads", " "))
-	require.Equal(t, []string{"https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube"}, requested("youtube", " "))
+	require.Equal(t, []string{"https://www.googleapis.com/auth/youtube.readonly", "https://www.googleapis.com/auth/youtube.force-ssl"}, requested("youtube", " "))
 
 	// Without a list every permission is asked for, as before.
 	full, _, err := BuildAdapterRegistry([]AppConfig{{Provider: "youtube", ClientID: "google", ClientSecret: "s", RedirectURI: "https://app.test/cb"}}, RegistryOptions{})
 	require.NoError(t, err)
 	authURL, _ := full["youtube"].(*YouTubeAdapter).GenerateAuthURL("state")
 	require.Equal(t, strings.Join(youtubeScopes(), " "), mustParseQuery(t, authURL).Get("scope"))
+	// Google reviews this list: a permission that another one covers does not belong in it.
+	require.Equal(t, []string{
+		"https://www.googleapis.com/auth/youtube.readonly",
+		"https://www.googleapis.com/auth/yt-analytics.readonly",
+		"https://www.googleapis.com/auth/youtube.force-ssl",
+	}, youtubeScopes())
 }
 
 func TestApprovedScopesRejectWhatTheyCannotNarrow(t *testing.T) {

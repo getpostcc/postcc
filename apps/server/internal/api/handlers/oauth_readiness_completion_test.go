@@ -87,8 +87,7 @@ func (*oauthReadinessLedger) AuthorizationForAccount(
 		GrantedScopes: []string{
 			"pages_manage_posts", "pages_read_engagement",
 			"instagram_basic", "instagram_content_publish",
-			"https://www.googleapis.com/auth/youtube",
-			"https://www.googleapis.com/auth/youtube.upload",
+			"https://www.googleapis.com/auth/youtube.force-ssl",
 			"user.info.basic", "video.upload", "video.publish",
 			"w_member_social", "w_organization_social",
 			"threads_basic", "threads_content_publish",

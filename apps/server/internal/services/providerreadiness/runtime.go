@@ -511,7 +511,7 @@ func publicationScopes(subject Subject) []string {
 		}
 		return []string{"instagram_basic", "instagram_content_publish"}
 	case capabilities.ProviderYouTube:
-		return []string{"https://www.googleapis.com/auth/youtube", "https://www.googleapis.com/auth/youtube.upload"}
+		return []string{"https://www.googleapis.com/auth/youtube.force-ssl"}
 	case capabilities.ProviderTikTok:
 		if strings.HasPrefix(subject.PolicyMode, "tiktok.upload") {
 			return []string{"user.info.basic", "video.upload"}

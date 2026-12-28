@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-12-28). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `c46743e30b81` (2026-12-28). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (467)
+## Added (468)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -446,6 +446,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `changes/tiktok-not-offered.md`
 - `changes/validation-answers.md`
 - `changes/weekdays-and-confetti.md`
+- `changes/youtube-three-permissions.md`
 - `docs/development/server-text.md`
 - `packages/query-catalog/src/posting-plans.ts`
 - `packages/query-catalog/src/recommended-times.ts`
@@ -472,7 +473,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `tests/app/unsaved-draft.spec.ts`
 - `tests/app/workspace-webhooks.spec.ts`
 
-## Modified (652)
+## Modified (658)
 
 - `.env.example`
 - `.fallowrc.jsonc`
@@ -496,6 +497,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `apps/docs/content/docs/mcp/mcp-guide/index.mdx`
 - `apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx`
 - `apps/docs/content/docs/self-hosting/configuration.mdx`
+- `apps/docs/content/docs/self-hosting/integrations/youtube.mdx`
 - `apps/docs/content/docs/self-hosting/settings-reference.mdx`
 - `apps/docs/scripts/generate-api.ts`
 - `apps/marketing/src/routes/_components/PricingShowcase.svelte`
@@ -581,6 +583,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `apps/server/internal/api/handlers/oauth_grants.go`
 - `apps/server/internal/api/handlers/oauth_mastodon_dynamic_test.go`
 - `apps/server/internal/api/handlers/oauth_normalization_test.go`
+- `apps/server/internal/api/handlers/oauth_readiness_completion_test.go`
 - `apps/server/internal/api/handlers/oidc.go`
 - `apps/server/internal/api/handlers/organizations_delete_test.go`
 - `apps/server/internal/api/handlers/passwords.go`
@@ -590,6 +593,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `apps/server/internal/api/handlers/problem.go`
 - `apps/server/internal/api/handlers/problem_test.go`
 - `apps/server/internal/api/handlers/provider_readiness.go`
+- `apps/server/internal/api/handlers/provider_readiness_test_helpers_test.go`
 - `apps/server/internal/api/handlers/public_discovery.go`
 - `apps/server/internal/api/handlers/publication_application.go`
 - `apps/server/internal/api/handlers/publication_batch_schedule.go`
@@ -599,6 +603,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `apps/server/internal/api/handlers/publication_list.go`
 - `apps/server/internal/api/handlers/publication_list_test.go`
 - `apps/server/internal/api/handlers/publication_rendition_order.go`
+- `apps/server/internal/api/handlers/publication_validation_test.go`
 - `apps/server/internal/api/handlers/publications.go`
 - `apps/server/internal/api/handlers/publications_actions.go`
 - `apps/server/internal/api/handlers/publications_authoring.go`
@@ -1045,6 +1050,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `6376e3138cf7` (2026-
 - `docs/reference/configuration/database.md`
 - `docs/reference/configuration/environment-variables.md`
 - `docs/reference/configuration/media-storage.md`
+- `docs/reference/providers/troubleshooting.md`
+- `docs/reference/providers/youtube.md`
 - `docs/specs/calm-ux.md`
 - `package.json`
 - `packages/api-contract/src/schema.d.ts`

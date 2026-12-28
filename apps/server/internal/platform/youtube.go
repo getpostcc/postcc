@@ -1530,13 +1530,16 @@ func youtubeSubscriberDescription(count string) string {
 	return count + " subscribers"
 }
 
+// youtubeScopes is the smallest set that covers what the connection does, as
+// Google's review requires. Only youtube.force-ssl allows comments and
+// subtitles, and it also covers uploads, thumbnails and playlists, so
+// youtube.upload and youtube would add nothing. YouTube Analytics reports need
+// youtube.readonly next to their own scope.
 func youtubeScopes() []string {
 	return []string{
 		"https://www.googleapis.com/auth/youtube.readonly",
 		youtubeAnalyticsReadScope,
-		"https://www.googleapis.com/auth/youtube.upload",
-		"https://www.googleapis.com/auth/youtube",
-		youtubeCommentScope,
+		youtubeForceSSLScope,
 	}
 }
 
