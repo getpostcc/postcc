@@ -20,6 +20,7 @@ import type {
 } from './composer-host';
 import { firstComposerURL } from './composer-links';
 import type { PostItem, VariantPost } from './draft-utils';
+import { aroundPart, readAccountRows } from './kept-parts';
 import { trackedLinksForSave } from './tracked-links';
 import {
 	buildPublicationPayload,
@@ -172,20 +173,22 @@ export function hydrateCanonicalPublication(
 	const canonicalSegments = [...(publication.segments ?? [])].sort(
 		(left, right) => left.position - right.position
 	);
+	const accountRows = new Map(
+		renditions.map((rendition) => [rendition, readAccountRows(rendition)])
+	);
 	const hydratedVariants = new Map(existingVariants);
 	for (const rendition of renditions) {
+		const rows = accountRows.get(rendition);
 		const record: Record<string, VariantPost> = {};
 		let hasOverride = false;
 		for (const [index, post] of posts.entries()) {
 			const canonical = canonicalSegments[index];
-			const renditionSegment = canonical
-				? (rendition.segments ?? []).find(
-						(segment) => segment.publication_segment_id === canonical.id
-					)
-				: undefined;
+			const renditionSegment = canonical ? rows?.parts.get(canonical.id) : undefined;
+			const kept = canonical ? rows?.kept.get(canonical.id) : undefined;
 			const legacyJoined =
 				posts.length > 1 &&
 				rendition.segments?.length === 1 &&
+				!rendition.segments[0].part_removed &&
 				!rendition.segments[0].source_overrides?.length;
 			const joinedSource = (rendition.segments ?? [])
 				.flatMap((segment) => segment.source_overrides ?? [])
@@ -202,7 +205,7 @@ export function hydrateCanonicalPublication(
 			const mediaInherited = suppressLegacyMedia
 				? false
 				: (joinedSource?.media_inherited ?? renditionSegment?.media_inherited ?? true);
-			if (!contentInherited || !mediaInherited) hasOverride = true;
+			if (!contentInherited || !mediaInherited || kept) hasOverride = true;
 			record[post.key] = {
 				content: suppressLegacyContinuation
 					? ''
@@ -231,6 +234,7 @@ export function hydrateCanonicalPublication(
 				contentInherited,
 				mediaInherited
 			};
+			if (kept) record[post.key].kept = kept;
 		}
 		if (hasOverride) hydratedVariants.set(rendition.social_account_id, record);
 		else hydratedVariants.delete(rendition.social_account_id);
@@ -244,7 +248,7 @@ export function hydrateCanonicalPublication(
 	const segmentSettingsByPost: Record<string, Record<string, ComposerSettings>> = {};
 	const mediaSettingsByAccount: Record<string, Record<string, ComposerSettings>> = {};
 	for (const rendition of renditions) {
-		const hydratedSegmentIDs = new Set<string>();
+		const rows = accountRows.get(rendition);
 		const renditionSegments = [...(rendition.segments ?? [])].sort(
 			(left, right) => left.position - right.position
 		);
@@ -255,8 +259,8 @@ export function hydrateCanonicalPublication(
 			);
 			const post = posts[canonicalIndex >= 0 ? canonicalIndex : index];
 			if (!post) continue;
-			if (hydratedSegmentIDs.has(segment.publication_segment_id)) {
-				if (segment.body.trim()) {
+			if (rows?.parts.get(segment.publication_segment_id) !== segment) {
+				if (rows?.comments.has(segment) && segment.body.trim()) {
 					segmentSettingsByPost[post.key] = {
 						...(segmentSettingsByPost[post.key] ?? {}),
 						[rendition.social_account_id]: {
@@ -267,7 +271,6 @@ export function hydrateCanonicalPublication(
 				}
 				continue;
 			}
-			hydratedSegmentIDs.add(segment.publication_segment_id);
 			segmentSettingsByPost[post.key] = {
 				...(segmentSettingsByPost[post.key] ?? {}),
 				[rendition.social_account_id]: parseComposerSettingsRecord(segment.settings ?? {})
@@ -583,6 +586,40 @@ export function buildComposerPublicationPayload<
 		const requirement = aiAttachmentRequirements[rendition.social_account_id];
 		if (requirement) settings.attachment_requirement = requirement;
 		first.settings = settings;
+	}
+
+	for (const rendition of payload.renditions) {
+		const source = variants.get(rendition.social_account_id);
+		const strategy = resolvedCapabilities[rendition.social_account_id]?.segment_strategy;
+		// One post made of the whole thread has no place between its parts.
+		if (!source || (posts.length > 1 && strategy === 'join')) continue;
+		rendition.segments = rendition.segments.flatMap((segment, index) => {
+			const post = posts[index];
+			if (!post) return [segment];
+			return aroundPart<ComposerRenditionSegment>(source[post.key]?.kept, segment, (part) => ({
+				// The part before it, whose row then stays the first.
+				publication_segment_id: payload.segments[part.below ? index : Math.max(0, index - 1)].id,
+				// Nothing above the first part may stand for it.
+				part_removed: !part.added || (index === 0 && !part.below),
+				body: part.body,
+				body_override: part.body,
+				title: part.title,
+				title_override: part.title,
+				description: part.description,
+				description_override: part.description,
+				url: part.url,
+				url_override: part.url,
+				media_inherited: false,
+				settings: part.settings,
+				media: part.media
+			}));
+		});
+	}
+
+	// Said for every row. The server takes a row that says nothing for kept text
+	// where the account had some.
+	for (const segment of payload.renditions.flatMap((rendition) => rendition.segments)) {
+		segment.part_removed ??= false;
 	}
 
 	if (aiAppliedStrategies.length > 0) {

@@ -90,7 +90,7 @@ test("the users page lists people beside the selected person's usage and Workspa
   await users.getByRole("button", { name: "Search", exact: true }).click();
   const directory = users.getByTestId("instance-user-directory");
   await expect(directory.getByRole("listitem")).toHaveCount(2);
-  await expect(directory.getByRole("listitem").first()).toContainText("Free plan");
+  await expect(directory.getByRole("listitem").first()).toContainText("No active plan");
 
   // The newest sign-up opens first; choosing another person shows theirs.
   const detail = users.getByTestId("instance-user-detail");
@@ -98,7 +98,20 @@ test("the users page lists people beside the selected person's usage and Workspa
   await directory.getByRole("button", { name: new RegExp(`${tag}-first`) }).click();
   await expect(detail.getByTestId("instance-user-workspaces")).toHaveText(/Studio first/);
   await expect(detail.getByTestId("instance-user-usage").getByRole("listitem")).not.toHaveCount(0);
-  await expect(detail.getByTestId("instance-user-grants")).toHaveText("None");
+
+  // A plan can be given and taken back.
+  const giving = page.getByRole("dialog");
+  await detail.getByRole("button", { name: "Change plan" }).click();
+  await giving.locator("#plan-select").click();
+  await page.getByRole("option", { name: "Pro" }).click();
+  await giving.getByRole("button", { name: "Apply plan" }).click();
+  await expect(giving).toBeHidden();
+  await expect(detail.getByRole("heading", { level: 2 })).toContainText("Pro");
+  await expect(directory.getByRole("listitem").filter({ hasText: "Pro" })).toHaveCount(1);
+  await detail.getByRole("button", { name: "Change plan" }).click();
+  await giving.getByRole("button", { name: "Remove plan" }).click();
+  await expect(giving).toBeHidden();
+  await expect(detail.getByRole("heading", { level: 2 })).toContainText("No active plan");
   if (capture)
     await page.screenshot({ path: "tmp/ux-review/admin-users.png", animations: "disabled" });
 

@@ -148,6 +148,10 @@ func (s *Service) poll(ctx context.Context, id string) error {
 	if def.Source.Kind == "manual" {
 		return s.pollError(ctx, record, leaseUntil, nil)
 	}
+	// Switched on before outreach was turned off here: every run would fail.
+	if s.outreachOff && sendsPrivateMessages(def) {
+		return s.pollError(ctx, record, leaseUntil, errPrivateMessagesOff)
+	}
 	items, nextPage, err := s.readPolledSource(ctx, record, def.Source)
 
 	if err != nil {

@@ -15,7 +15,6 @@ export const localeLabels = {
 	de: 'Deutsch',
 	it: 'Italiano',
 	pl: 'Polski',
-	sk: 'Slovenčina',
 	ru: 'Русский',
 	pt: 'Português',
 	'pt-BR': 'Português do Brasil',
@@ -44,8 +43,6 @@ export function getLocaleTag(locale: Locale = getCurrentLocale()): string {
 			return 'it-IT';
 		case 'pl':
 			return 'pl-PL';
-		case 'sk':
-			return 'sk-SK';
 		case 'pt':
 			return 'pt-PT';
 		case 'pt-BR':

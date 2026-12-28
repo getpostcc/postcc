@@ -242,6 +242,7 @@ describe('publication-codec hydration and serialization', () => {
 			settings: { tracked_links: [trackedLink] }
 		});
 		expect(payload.renditions[0].description).toBe('Custom part one\n\nPart two');
+		expect(payload.renditions[0].segments[0].part_removed).toBe(false);
 		expect(payload.renditions[0].segments[0].source_overrides).toEqual([
 			{
 				publication_segment_id: 'legacy-segment:pub-2:0',

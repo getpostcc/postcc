@@ -53,8 +53,6 @@
 		switch (blocker.code) {
 			case 'final_workspace':
 				return m.workspace_delete_blocker_final_workspace();
-			case 'active_billing':
-				return m.workspace_delete_blocker_active_billing();
 			case 'pending_external_writes':
 				return m.workspace_delete_blocker_pending_external_writes();
 			case 'pending_cleanup':

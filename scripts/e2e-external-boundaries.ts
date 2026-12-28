@@ -10,6 +10,9 @@ const paddleWebhookSecret =
   process.env.OPENPOST_APP_E2E_PADDLE_WEBHOOK_SECRET ?? "e2e-paddle-webhook-secret";
 
 const verificationCodes = new Map<string, string>();
+/** Every mail and every post that arrived here, for tests that count them or read them. */
+const mails: { to: string; source: string }[] = [];
+const statuses: { id: string; body: string }[] = [];
 const paddleSubscriptions = new Map<
   string,
   { checkoutID: string; email: string; priceID: string }
@@ -108,6 +111,11 @@ const server = Bun.serve({
       const code = verificationCodes.get((url.searchParams.get("email") ?? "").toLowerCase());
       return code ? json({ code }) : json({ error: "not found" }, { status: 404 });
     }
+    if (url.pathname === "/__e2e/mails") {
+      const address = (url.searchParams.get("to") ?? "").toLowerCase();
+      return json(mails.filter((mail) => mail.to.toLowerCase() === address));
+    }
+    if (url.pathname === "/__e2e/statuses") return json(statuses);
     if (url.pathname === "/__e2e/paddle/complete" && request.method === "POST") {
       return completePaddleCheckout(request);
     }
@@ -151,7 +159,10 @@ const server = Bun.serve({
       });
     }
     if (url.pathname === "/api/v1/statuses" && request.method === "POST") {
-      return json({ id: `status-${stableID(await request.text())}` });
+      const body = await request.text();
+      const id = `status-${stableID(body)}`;
+      statuses.push({ id, body });
+      return json({ id, url: `https://127.0.0.1:${mastodonPort}/@openpost_e2e/${id}` });
     }
     const subscriptionMatch = url.pathname.match(/\/subscriptions\/(sub_[a-z0-9]+)$/u);
     if (subscriptionMatch) {
@@ -235,6 +246,7 @@ const smtp = Bun.listen({
         state.buffer = state.buffer.slice(end + 5);
         const code = state.data.match(/\b([0-9]{6})\b/u)?.[1];
         if (code && state.recipient) verificationCodes.set(state.recipient.toLowerCase(), code);
+        mails.push({ to: state.recipient, source: state.data });
         state.data = "";
         state.readingData = false;
         write(socket, "250 queued");
@@ -264,6 +276,7 @@ const smtp = Bun.listen({
             state.data = state.data.slice(0, end);
             const code = state.data.match(/\b([0-9]{6})\b/u)?.[1];
             if (code && state.recipient) verificationCodes.set(state.recipient.toLowerCase(), code);
+            mails.push({ to: state.recipient, source: state.data });
             state.data = "";
             state.readingData = false;
             write(socket, "250 queued");

@@ -82,7 +82,7 @@ func newDefaultHTTPClient() *http.Client {
 			}
 		}
 	}
-	return &http.Client{Transport: transport, Timeout: 30 * time.Second, CheckRedirect: providerRedirectPolicy(policy)}
+	return &http.Client{Transport: youTubeQuotaTransport{transport}, Timeout: 30 * time.Second, CheckRedirect: providerRedirectPolicy(policy)}
 }
 
 func providerRedirectPolicy(policy netguard.URLPolicy) func(*http.Request, []*http.Request) error {

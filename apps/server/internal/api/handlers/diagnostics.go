@@ -25,6 +25,10 @@ type DiagnosticsHandler struct {
 	reporter *diagnostics.Reporter
 	auth     middleware.Authenticator
 	limiter  *diagnosticsSubmitLimiter
+	// hourly keeps one person from starting the pause for everybody, and daily
+	// from filling the channel day after day.
+	hourly *diagnosticsSubmitLimiter
+	daily  *diagnosticsSubmitLimiter
 }
 
 func NewDiagnosticsHandler(
@@ -38,6 +42,8 @@ func NewDiagnosticsHandler(
 		reporter: reporter,
 		auth:     authenticator,
 		limiter:  newDiagnosticsSubmitLimiter(10, time.Minute),
+		hourly:   newDiagnosticsSubmitLimiter(20, time.Hour),
+		daily:    newDiagnosticsSubmitLimiter(40, 24*time.Hour),
 	}
 }
 
@@ -107,8 +113,17 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		Errors:       []int{400, 413, 429},
 	}, func(ctx context.Context, input *SubmitDiagnosticsInput) (*SubmitDiagnosticsOutput, error) {
 		userID := middleware.GetUserID(ctx)
+		if h.reporter.Paused(diagnostics.SurfaceBrowser) {
+			return nil, huma.Error429TooManyRequests("diagnostics are not taken for now; try again later")
+		}
 		if !h.limiter.allow(userID) {
 			return nil, huma.Error429TooManyRequests("diagnostics limit reached; wait a minute and try again")
+		}
+		if !h.hourly.allow(userID) {
+			return nil, huma.Error429TooManyRequests("diagnostics limit reached; try again in an hour")
+		}
+		if !h.daily.allow(userID) {
+			return nil, huma.Error429TooManyRequests("diagnostics limit reached; try again tomorrow")
 		}
 		frames := make([]diagnostics.Frame, 0, len(input.Body.Frames))
 		for _, frame := range input.Body.Frames {
@@ -140,6 +155,9 @@ func (h *DiagnosticsHandler) RegisterRoutes(api huma.API) {
 		// from the browser: backend failures are observed server-side.
 		if report.Surface != diagnostics.SurfaceBrowser {
 			return nil, huma.Error400BadRequest("surface must be browser")
+		}
+		if report.ErrorCode != diagnostics.CodeBrowserUncaught && report.ErrorCode != diagnostics.CodeBrowserUnhandledRejection {
+			return nil, huma.Error400BadRequest("error_code must be a browser failure")
 		}
 		if err := diagnostics.ValidateReport(reportWithoutIdentity(report)); err != nil {
 			return nil, huma.Error400BadRequest(err.Error())

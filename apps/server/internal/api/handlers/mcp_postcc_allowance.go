@@ -7,13 +7,11 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/services/billing"
-	"github.com/openpost/backend/internal/services/entitlements"
 )
 
-// get_allowance tells an assistant how much of the plan is left before it
-// plans a week of posts, so it can say "3 posts left this month" instead of
-// finding out from a refused schedule. It reads the same numbers as the plan
-// page and the sidebar card.
+// get_allowance tells an assistant whether anything can go out before it
+// writes a week of posts, and how many accounts, members and AI actions the
+// plan has left. It reads the same numbers as the plan page.
 
 const mcpToolGetAllowance = "get_allowance"
 
@@ -21,9 +19,9 @@ func mcpGetAllowanceTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":  mcpToolGetAllowance,
 		"title": "Get plan allowance",
-		"description": "Read what the workspace's plan allows this month and how much is used: posts, connected accounts, team members, AI actions and stored media. " +
-			"Each item gives limit, used, queued (posts scheduled for later this month) and left; unlimited items say so. renews_at is when the monthly counts start again. trial, when present, is a sign-up trial that lends a paid plan's limits until ends_at. " +
-			"Check it before scheduling several posts, and tell the user when a post would go over.",
+		"description": "Read the workspace's plan: whether posts can go out now (can_publish), whether a free trial runs and until when, and how much of the connected accounts, team members, AI actions and stored media is used. " +
+			"Each item gives limit, used and left; unlimited items say so. renews_at is when the monthly AI actions start again. " +
+			"Without a plan everything can still be prepared: when can_publish is false, save drafts and tell the user that a plan is needed before anything goes out.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -40,7 +38,6 @@ type mcpAllowanceItem struct {
 	Unlimited bool   `json:"unlimited"`
 	Limit     int64  `json:"limit,omitempty"`
 	Used      int64  `json:"used"`
-	Queued    int64  `json:"queued,omitempty"`
 	Left      *int64 `json:"left,omitempty"`
 }
 
@@ -63,54 +60,58 @@ func (h *MCPHandler) getAllowance(ctx context.Context, userID string, args map[s
 	}
 
 	items := make([]mcpAllowanceItem, 0, len(allowance.Items))
-	summary := ""
 	for _, item := range allowance.Items {
-		out := mcpAllowanceItem{Key: item.Key, Unlimited: item.Unlimited, Used: item.Used, Queued: item.Queued}
+		out := mcpAllowanceItem{Key: item.Key, Unlimited: item.Unlimited, Used: item.Used}
 		if !item.Unlimited {
-			left := max(item.Limit-item.Used-item.Queued, 0)
+			left := max(item.Limit-item.Used, 0)
 			out.Limit, out.Left = item.Limit, &left
 		}
 		items = append(items, out)
-		if item.Key == string(entitlements.LimitPublicationsMonthly) {
-			summary = mcpAllowancePostsSummary(out, allowance.RenewsAt)
-		}
-	}
-	if allowance.SubscriptionRequired {
-		summary = "This workspace needs an active subscription before it can post."
-	}
-	structured := map[string]any{
-		"plan_id":               allowance.PlanID,
-		"subscription_required": allowance.SubscriptionRequired,
-		"renews_at":             allowance.RenewsAt.Format(time.RFC3339),
-		"items":                 items,
-	}
-	if allowance.Trial != nil {
-		planName := allowance.Trial.PlanID
-		if plan, known := billing.GetPlanConfig(allowance.Trial.PlanID); known {
-			planName = plan.Name
-		}
-		structured["trial"] = map[string]any{
-			"plan_id":   allowance.Trial.PlanID,
-			"plan_name": planName,
-			"ends_at":   allowance.Trial.EndsAt.Format(time.RFC3339),
-		}
-		summary += " A trial of the " + planName + " plan's limits runs until " + allowance.Trial.EndsAt.Format("2 January 2006") + " (UTC); after that the free plan's limits apply again."
 	}
 	return map[string]any{
-		"content":           []mcpContent{{Type: "text", Text: summary}},
-		"structuredContent": structured,
+		"content": []mcpContent{{Type: "text", Text: mcpAllowanceSummary(allowance)}},
+		"structuredContent": map[string]any{
+			"plan_id":               allowance.PlanID,
+			"plan_state":            allowance.Standing.State,
+			"can_publish":           allowance.Standing.CanPublish,
+			"subscription_required": allowance.SubscriptionRequired,
+			"ends_at":               allowance.Standing.EndsAt,
+			"waiting_posts":         allowance.Standing.WaitingPosts,
+			"renews_at":             allowance.RenewsAt.Format(time.RFC3339),
+			"items":                 items,
+		},
 	}, nil
 }
 
-func mcpAllowancePostsSummary(posts mcpAllowanceItem, renewsAt time.Time) string {
-	if posts.Unlimited {
-		return "This plan has no monthly post limit."
+// mcpAllowanceSummary says in a sentence or two whether anything can go out. A
+// gifted plan is told like any other that runs, without a word about paying.
+func mcpAllowanceSummary(allowance WorkspaceAllowanceResponse) string {
+	standing := allowance.Standing
+	name := allowance.PlanID
+	if plan, known := billing.GetPlanConfig(allowance.PlanID); known {
+		name = plan.Name
 	}
-	text := fmt.Sprintf("%d of %d posts left this month", *posts.Left, posts.Limit)
-	if posts.Queued > 0 {
-		text += fmt.Sprintf(" (%d scheduled already counted)", posts.Queued)
+	switch standing.State {
+	case string(billing.PlanStateTrialing):
+		summary := "The free trial of the " + name + " plan is running, and posts can go out."
+		if standing.EndsAt != nil {
+			summary += " It ends on " + standing.EndsAt.Format("2 January 2006") + " (UTC)."
+		}
+		return summary
+	case string(billing.PlanStateNone), string(billing.PlanStateEnded):
+		summary := "No plan is running, so nothing can go out yet. Accounts can be connected and drafts written; publishing, scheduling and replying need a plan."
+		if standing.WaitingPosts > 0 {
+			summary += fmt.Sprintf(" %d scheduled posts wait for one.", standing.WaitingPosts)
+		}
+		return summary
+	case string(billing.PlanStatePastDue):
+		if standing.CanPublish && standing.GraceEndsAt != nil {
+			return "The last payment for the plan failed. Posts still go out until " + standing.GraceEndsAt.Format("2 January 2006, 15:04") + " (UTC). The user should update the payment method on the plan page before then."
+		}
+		return "The last payment for the plan failed, so nothing can go out until it is made. The user can update the payment method on the plan page."
+	default:
+		return "Posts can go out. There is no limit on how many."
 	}
-	return text + ". The count starts again on " + renewsAt.Format("2 January 2006") + " (UTC)."
 }
 
 // SetWorkspaceAllowance shares the plan page's allowance reader with MCP.

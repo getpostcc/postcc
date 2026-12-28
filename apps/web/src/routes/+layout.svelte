@@ -11,6 +11,7 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { auth, registerAuthQueryAuthorizationBoundary } from '#lib/stores/auth.ts';
 	import { keepServerLanguage } from '#lib/language-report.ts';
+	import { rememberArrival } from '#lib/sign-up-origin.ts';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { markHealthyNavigation } from '../hooks.client';
 	import { captureClientException, captureTelemetryPageView } from '@openpost/telemetry';
@@ -53,6 +54,8 @@
 	// page renders or queries, instead of the store doing it when imported, so importing the store
 	// elsewhere never takes over the process-wide boundary.
 	registerAuthQueryAuthorizationBoundary(auth);
+	// PostCC: a new account records once how its visit began.
+	rememberArrival(new URL(window.location.href), document.referrer);
 	// PostCC: email is written in the language the signed-in person uses the app in.
 	onMount(() => keepServerLanguage(auth));
 	provideUiMessages({

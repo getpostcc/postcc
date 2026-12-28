@@ -1,4 +1,5 @@
 import { readMentionMetadata, type MentionMetadata } from '@openpost/platform-text/mentions';
+import type { KeptPart } from './kept-parts';
 import { readLinkDraft, type LinkDraft } from './links';
 import { readSharedPoll, type SharedPoll } from './polls';
 import { readTrackedLinks, type ComposerTrackedLink } from './tracked-links';
@@ -19,6 +20,8 @@ export interface VariantPost {
 	mediaIds: string[];
 	contentInherited?: boolean;
 	mediaInherited?: boolean;
+	/** What the account still sends next to this post although the shared post has it no more. */
+	kept?: KeptPart[];
 }
 
 export type ThreadVariantMap = Record<string, Record<string, VariantPost>>;
@@ -216,16 +219,53 @@ export function normalizeVariantRecord(
 	return Object.fromEntries(
 		sourcePosts.map((post) => {
 			const value = record?.[post.key];
-			return [
-				post.key,
-				{
-					content: value?.content ?? post.content,
-					mentions: value?.contentInherited ? post.mentions : value?.mentions,
-					mediaIds: value?.mediaIds ? [...value.mediaIds] : [...post.mediaIds],
-					contentInherited: value?.contentInherited ?? false,
-					mediaInherited: value?.mediaInherited ?? false
-				}
-			];
+			const variant: VariantPost = {
+				content: value?.content ?? post.content,
+				mentions: value?.contentInherited ? post.mentions : value?.mentions,
+				mediaIds: value?.mediaIds ? [...value.mediaIds] : [...post.mediaIds],
+				contentInherited: value?.contentInherited ?? false,
+				mediaInherited: value?.mediaInherited ?? false
+			};
+			if (value?.kept?.length) variant.kept = [...value.kept];
+			return [post.key, variant];
+		})
+	);
+}
+
+/** Whether the account sends the shared post here and nothing of its own. */
+export function followsSharedPost(variant: VariantPost): boolean {
+	return Boolean(variant.contentInherited && variant.mediaInherited && !variant.kept?.length);
+}
+
+/** Whether the account has text of its own here. */
+export function hasOwnText(variant: VariantPost): boolean {
+	return !variant.contentInherited || Boolean(variant.kept?.length);
+}
+
+/**
+ * Takes a post out of every account's version. What an account kept next to it
+ * stays in its place, next to the post that follows or else the one before.
+ */
+export function withoutPost(
+	variants: ReadonlyMap<string, Record<string, VariantPost>>,
+	posts: PostItem[],
+	key: string
+): Map<string, Record<string, VariantPost>> {
+	const index = posts.findIndex((post) => post.key === key);
+	const below = index + 1 >= posts.length;
+	const neighbour = posts[below ? index - 1 : index + 1];
+	return new Map(
+		[...variants].map(([accountId, record]) => {
+			const { [key]: removed, ...rest } = record;
+			const beside = neighbour && rest[neighbour.key];
+			if (removed?.kept?.length && beside) {
+				const moved = removed.kept.map((part) => ({ ...part, below }));
+				rest[neighbour.key] = {
+					...beside,
+					kept: below ? [...(beside.kept ?? []), ...moved] : [...moved, ...(beside.kept ?? [])]
+				};
+			}
+			return [accountId, rest];
 		})
 	);
 }

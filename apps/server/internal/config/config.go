@@ -40,10 +40,10 @@ type Config struct {
 	Edition                  string
 	AppE2EHostedSignup       bool
 	AppE2EDeliveryProjection bool
-	// AppE2EFreePlan runs the free plan's limits outside cloud mode, so browser
-	// tests and local checks can reach them. Never set it in production.
-	AppE2EFreePlan bool
-	Port           string
+	// AppE2EPlans applies the rule that sending needs a plan outside cloud mode,
+	// so browser tests and local checks can reach it. Never set it in production.
+	AppE2EPlans bool
+	Port        string
 	// DatabaseURL is the PostgreSQL database, from OPENPOST_DATABASE_URL or
 	// DATABASE_URL. Without it, self-hosted processes run the bundled
 	// PostgreSQL when its programs are installed (BundledPostgres).
@@ -69,21 +69,13 @@ type Config struct {
 	// HostedRegistrationLimit closes Hosted sign-up once that many accounts
 	// exist; later visitors join the waitlist. Zero sets no limit.
 	HostedRegistrationLimit int
-	// HostedTrialDays gives each new Hosted organization on the free plan the
-	// limits of HostedTrialPlan for that many days. Zero gives no trial. The
-	// defaults are the plan catalogue's purchase terms.
-	HostedTrialDays int
-	HostedTrialPlan string
 	// HostedPreview marks a Hosted instance run for trial on one machine: it
 	// may keep media on local disk, and tells people their data may be removed.
 	HostedPreview bool
 	// OutreachEnabled lets the server contact people on its own: automatic
 	// comment replies and private messages, finding people and following them.
 	// The hosted service leaves it off.
-	OutreachEnabled bool
-	// HostedFreePlanEnabled lets a Hosted organization without a usable
-	// subscription run on the free plan instead of being refused.
-	HostedFreePlanEnabled bool
+	OutreachEnabled       bool
 	OAuthDCR              bool
 	MCPMode               string
 	PublicProfilesEnabled bool
@@ -144,10 +136,11 @@ type Config struct {
 	DiagnosticsEnvSet                        bool
 	DiagnosticsReceiverURL                   string
 	// DiagnosticsIngestEnabled gates the public cross-instance ingest
-	// endpoint. It stays off unless the operator runs the official
-	// receiver (Hosted sets it alongside DiagnosticsDiscordWebhookURL).
-	// The webhook URL is a secret: it lives only in the environment and
-	// is never logged, exposed, or committed.
+	// endpoint. It stays off unless the operator runs a receiver for other
+	// instances. This instance's own reports go to
+	// DiagnosticsDiscordWebhookURL without it. The webhook URL is a secret:
+	// it lives only in the environment and is never logged, exposed, or
+	// committed.
 	DiagnosticsIngestEnabled     bool
 	DiagnosticsDiscordWebhookURL string
 	TelemetryEnabled             bool
@@ -165,7 +158,12 @@ type Config struct {
 	OIDCJITEnabled               bool
 	OIDCBootstrapAllowlist       []string
 	OIDCBreakGlassEmails         []string
-	OIDCNativeCallbackURL        string
+	// AppLinkURL and the three below are for bringing people from the phone's
+	// browser back into the phone app (PostCC, see applinks).
+	AppLinkURL             string
+	AppIOSID               string
+	AppAndroidPackage      string
+	AppAndroidFingerprints []string
 	// PushFCMServiceAccount is the JSON key of the Google service account that
 	// sends pushes to the phone app (PostCC). Empty turns pushes off.
 	PushFCMServiceAccount  string
@@ -203,7 +201,9 @@ type Config struct {
 	XPostCreateCostMicrousd        int64
 	XPostCreateWithURLCostMicrousd int64
 	XEngagementDailyReadBudget     int
-	ProviderUsageRetentionDays     int
+	// YouTubeDailyQuota is how many units a day Google gives this instance's app.
+	YouTubeDailyQuota          int
+	ProviderUsageRetentionDays int
 
 	MastodonRedirectURI string
 	MastodonServers     []MastodonServerConfig
@@ -249,25 +249,24 @@ type Config struct {
 	S3PublicBaseURL   string
 	S3ForcePathStyle  bool
 
-	PaddleAPIKey                string
-	PaddleAPIBaseURL            string
-	PaddleEnvironment           string
-	PaddleClientToken           string
-	PaddleWebhookSecret         string
-	BillingDiscordWebhookURL    string
-	PaddleCheckoutReturnURL     string
-	PaddleFounderMonthlyPriceID string
-	PaddleFounderAnnualPriceID  string
-	PaddleTeamMonthlyPriceID    string
-	PaddleTeamAnnualPriceID     string
-	PaddleAgencyMonthlyPriceID  string
-	PaddleAgencyAnnualPriceID   string
-	// PostCC: the Paddle prices of the plan catalogue's add-ons, one unit by
-	// the month and by the year. An add-on without a price is not offered.
-	PaddleAddOnAccountMonthlyPriceID string
-	PaddleAddOnAccountAnnualPriceID  string
-	PaddleAddOnMemberMonthlyPriceID  string
-	PaddleAddOnMemberAnnualPriceID   string
+	PaddleAPIKey             string
+	PaddleAPIBaseURL         string
+	PaddleEnvironment        string
+	PaddleClientToken        string
+	PaddleWebhookSecret      string
+	BillingDiscordWebhookURL string
+	PaddleCheckoutReturnURL  string
+
+	// The phone stores that sell the plans (PostCC). The values of one store
+	// belong together; a store without any is off.
+	AppStorePrivateKey       string
+	AppStoreKeyID            string
+	AppStoreIssuerID         string
+	AppStoreBundleID         string
+	GooglePlayServiceAccount string
+	GooglePlayPackage        string
+	GooglePlayNewsAudience   string
+	GooglePlayNewsEmail      string
 
 	encryptionKeyringLoadErr error
 
@@ -341,10 +340,7 @@ func Load() *Config {
 		// operator sets false; Hosted admission is governed by the waitlist.
 		DisableRegistrations:    getEnvBoolWithAliases(edition != EditionCloud, "OPENPOST_DISABLE_REGISTRATIONS"),
 		HostedWaitlistEnabled:   edition == EditionCloud && getEnvBoolWithAliases(true, "OPENPOST_HOSTED_WAITLIST_ENABLED"),
-		HostedFreePlanEnabled:   edition == EditionCloud && getEnvBoolWithAliases(true, "OPENPOST_HOSTED_FREE_PLAN_ENABLED"),
 		HostedRegistrationLimit: hostedRegistrationLimit(edition),
-		HostedTrialDays:         hostedTrialDays(edition),
-		HostedTrialPlan:         strings.ToLower(strings.TrimSpace(getEnvDefault("OPENPOST_HOSTED_TRIAL_PLAN", defaultHostedTrialPlan))),
 		HostedPreview:           edition == EditionCloud && getEnvBoolWithAliases(false, "OPENPOST_HOSTED_PREVIEW"),
 		OutreachEnabled:         getEnvBoolWithAliases(edition != EditionCloud, "OPENPOST_OUTREACH_ENABLED"),
 		OAuthDCR:                getEnvBoolWithAliases(false, "OPENPOST_OAUTH_DYNAMIC_REGISTRATION_ENABLED"),
@@ -433,7 +429,10 @@ func Load() *Config {
 		OIDCJITEnabled:         getEnvBoolWithAliases(false, "OPENPOST_OIDC_JIT_ENABLED"),
 		OIDCBootstrapAllowlist: parseStringList(getEnvDefault("OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST", "")),
 		OIDCBreakGlassEmails:   parseStringList(getEnvDefault("OPENPOST_SSO_BREAK_GLASS_EMAILS", "")),
-		OIDCNativeCallbackURL:  strings.TrimSpace(getEnvDefault("OPENPOST_OIDC_NATIVE_CALLBACK_URL", "openpost://oidc/callback")),
+		AppLinkURL:             getEnvDefault("OPENPOST_APP_LINK_URL", ""),
+		AppIOSID:               getEnvDefault("OPENPOST_APP_IOS_ID", ""),
+		AppAndroidPackage:      getEnvDefault("OPENPOST_APP_ANDROID_PACKAGE", productbrand.AppAndroidPackage),
+		AppAndroidFingerprints: parseStringList(getEnvDefault("OPENPOST_APP_ANDROID_FINGERPRINTS", "")),
 		PushFCMServiceAccount:  getEnvDefault("OPENPOST_PUSH_FCM_SERVICE_ACCOUNT", ""),
 		GoogleAuthClientID:     strings.TrimSpace(getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_ID", "")),
 		GoogleAuthClientSecret: getEnvDefault("OPENPOST_AUTH_GOOGLE_CLIENT_SECRET", ""),
@@ -468,6 +467,7 @@ func Load() *Config {
 		XPostCreateCostMicrousd:        getEnvInt64("OPENPOST_X_POST_CREATE_COST_MICROUSD", 15_000),
 		XPostCreateWithURLCostMicrousd: getEnvInt64("OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD", 200_000),
 		XEngagementDailyReadBudget:     getEnvInt("OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET", 12),
+		YouTubeDailyQuota:              getEnvInt("OPENPOST_YOUTUBE_DAILY_QUOTA", 10_000),
 		ProviderUsageRetentionDays:     getEnvInt("OPENPOST_PROVIDER_USAGE_RETENTION_DAYS", 180),
 
 		// Mastodon's OOB flow uses a special URI scheme rather than a
@@ -507,27 +507,24 @@ func Load() *Config {
 		S3PublicBaseURL:   strings.TrimRight(getEnvDefault("OPENPOST_S3_PUBLIC_BASE_URL", ""), "/"),
 		S3ForcePathStyle:  getEnvBoolWithAliases(false, "OPENPOST_S3_FORCE_PATH_STYLE"),
 
-		AppE2EHostedSignup:          getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_HOSTED_SIGNUP"),
-		AppE2EDeliveryProjection:    getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_DELIVERY_PROJECTION"),
-		AppE2EFreePlan:              getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_FREE_PLAN"),
-		PaddleAPIKey:                getEnvDefault("OPENPOST_PADDLE_API_KEY", ""),
-		PaddleAPIBaseURL:            strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_API_BASE_URL", "")), "/"),
-		PaddleEnvironment:           strings.ToLower(strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ENVIRONMENT", ""))),
-		PaddleClientToken:           getEnvDefault("OPENPOST_PADDLE_CLIENT_TOKEN", ""),
-		PaddleWebhookSecret:         getEnvDefault("OPENPOST_PADDLE_WEBHOOK_SECRET", ""),
-		BillingDiscordWebhookURL:    strings.TrimSpace(getEnvDefault("OPENPOST_BILLING_DISCORD_WEBHOOK_URL", "")),
-		PaddleCheckoutReturnURL:     strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_CHECKOUT_RETURN_URL", "")),
-		PaddleFounderMonthlyPriceID: getEnvDefault("OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID", ""),
-		PaddleFounderAnnualPriceID:  getEnvDefault("OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID", ""),
-		PaddleTeamMonthlyPriceID:    getEnvDefault("OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID", ""),
-		PaddleTeamAnnualPriceID:     getEnvDefault("OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID", ""),
-		PaddleAgencyMonthlyPriceID:  getEnvDefault("OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID", ""),
-		PaddleAgencyAnnualPriceID:   getEnvDefault("OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", ""),
-
-		PaddleAddOnAccountMonthlyPriceID: strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ADDON_ACCOUNT_MONTHLY_PRICE_ID", "")),
-		PaddleAddOnAccountAnnualPriceID:  strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ADDON_ACCOUNT_ANNUAL_PRICE_ID", "")),
-		PaddleAddOnMemberMonthlyPriceID:  strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ADDON_MEMBER_MONTHLY_PRICE_ID", "")),
-		PaddleAddOnMemberAnnualPriceID:   strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ADDON_MEMBER_ANNUAL_PRICE_ID", "")),
+		AppE2EHostedSignup:       getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_HOSTED_SIGNUP"),
+		AppE2EDeliveryProjection: getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_DELIVERY_PROJECTION"),
+		AppE2EPlans:              getEnvBoolWithAliases(false, "OPENPOST_APP_E2E_PLANS"),
+		PaddleAPIKey:             getEnvDefault("OPENPOST_PADDLE_API_KEY", ""),
+		PaddleAPIBaseURL:         strings.TrimRight(strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_API_BASE_URL", "")), "/"),
+		PaddleEnvironment:        strings.ToLower(strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_ENVIRONMENT", ""))),
+		PaddleClientToken:        getEnvDefault("OPENPOST_PADDLE_CLIENT_TOKEN", ""),
+		PaddleWebhookSecret:      getEnvDefault("OPENPOST_PADDLE_WEBHOOK_SECRET", ""),
+		BillingDiscordWebhookURL: strings.TrimSpace(getEnvDefault("OPENPOST_BILLING_DISCORD_WEBHOOK_URL", "")),
+		PaddleCheckoutReturnURL:  strings.TrimSpace(getEnvDefault("OPENPOST_PADDLE_CHECKOUT_RETURN_URL", "")),
+		AppStorePrivateKey:       getEnvDefault("OPENPOST_APP_STORE_PRIVATE_KEY", ""),
+		AppStoreKeyID:            strings.TrimSpace(getEnvDefault("OPENPOST_APP_STORE_KEY_ID", "")),
+		AppStoreIssuerID:         strings.TrimSpace(getEnvDefault("OPENPOST_APP_STORE_ISSUER_ID", "")),
+		AppStoreBundleID:         strings.TrimSpace(getEnvDefault("OPENPOST_APP_STORE_BUNDLE_ID", "")),
+		GooglePlayServiceAccount: getEnvDefault("OPENPOST_GOOGLE_PLAY_SERVICE_ACCOUNT", ""),
+		GooglePlayPackage:        strings.TrimSpace(getEnvDefault("OPENPOST_GOOGLE_PLAY_PACKAGE", "")),
+		GooglePlayNewsAudience:   strings.TrimSpace(getEnvDefault("OPENPOST_GOOGLE_PLAY_NEWS_AUDIENCE", "")),
+		GooglePlayNewsEmail:      strings.TrimSpace(getEnvDefault("OPENPOST_GOOGLE_PLAY_NEWS_EMAIL", "")),
 	}
 	cfg.Zernio = ZernioKey{
 		WorkspaceID: strings.TrimSpace(getEnvDefault("OPENPOST_ZERNIO_WORKSPACE_ID", "")),
@@ -636,23 +633,6 @@ func hostedRegistrationLimit(edition string) int {
 		return 0
 	}
 	return max(getEnvInt("OPENPOST_HOSTED_REGISTRATION_LIMIT", 0), 0)
-}
-
-// The sign-up trial an instance gives unless it sets its own: the plan
-// catalogue's purchase terms (packages/plan-catalog). A billing test holds the
-// two together.
-const (
-	defaultHostedTrialDays = 14
-	defaultHostedTrialPlan = "team"
-)
-
-// hostedTrialDays reads OPENPOST_HOSTED_TRIAL_DAYS. The trial belongs to the
-// Hosted free plan; zero or less turns it off.
-func hostedTrialDays(edition string) int {
-	if edition != EditionCloud || !getEnvBoolWithAliases(true, "OPENPOST_HOSTED_FREE_PLAN_ENABLED") {
-		return 0
-	}
-	return max(getEnvInt("OPENPOST_HOSTED_TRIAL_DAYS", defaultHostedTrialDays), 0)
 }
 
 func defaultTelemetryEnvironment(edition string) string {
@@ -939,6 +919,7 @@ func (c *Config) invalidCloudUsageBudgetConfig() []string {
 		{"OPENPOST_X_POST_CREATE_COST_MICROUSD", c.XPostCreateCostMicrousd},
 		{"OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD", c.XPostCreateWithURLCostMicrousd},
 		{"OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET", int64(c.XEngagementDailyReadBudget)},
+		{"OPENPOST_YOUTUBE_DAILY_QUOTA", int64(c.YouTubeDailyQuota)},
 		{"OPENPOST_PROVIDER_USAGE_RETENTION_DAYS", int64(c.ProviderUsageRetentionDays)},
 	} {
 		if setting.value < 0 {
@@ -1284,12 +1265,13 @@ func (c *Config) missingCloudDataPlaneConfig() []string {
 }
 
 func (c *Config) missingCloudBillingConfig() []string {
-	// With the free plan the service can run before payment is set up: leave
-	// every Paddle setting empty. A partly filled set is still an error.
-	if c.HostedFreePlanEnabled && !c.PaymentConfigured() {
+	// The service runs before payment is set up: people prepare posts, and
+	// plans are not on sale yet. Leave every Paddle setting empty for that. A
+	// partly filled set is still an error.
+	if !c.PaymentConfigured() {
 		return nil
 	}
-	missing := make([]string, 0, 16)
+	missing := make([]string, 0, 4)
 	for _, required := range []struct {
 		value string
 		name  string
@@ -1298,12 +1280,6 @@ func (c *Config) missingCloudBillingConfig() []string {
 		{c.PaddleEnvironment, "OPENPOST_PADDLE_ENVIRONMENT"},
 		{c.PaddleClientToken, "OPENPOST_PADDLE_CLIENT_TOKEN"},
 		{c.PaddleWebhookSecret, "OPENPOST_PADDLE_WEBHOOK_SECRET"},
-		{c.PaddleFounderMonthlyPriceID, "OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID"},
-		{c.PaddleFounderAnnualPriceID, "OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID"},
-		{c.PaddleTeamMonthlyPriceID, "OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID"},
-		{c.PaddleTeamAnnualPriceID, "OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID"},
-		{c.PaddleAgencyMonthlyPriceID, "OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID"},
-		{c.PaddleAgencyAnnualPriceID, "OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID"},
 	} {
 		if strings.TrimSpace(required.value) == "" {
 			missing = append(missing, required.name)
@@ -1316,9 +1292,6 @@ func (c *Config) missingCloudBillingConfig() []string {
 func (c *Config) PaymentConfigured() bool {
 	for _, value := range []string{
 		c.PaddleAPIKey, c.PaddleEnvironment, c.PaddleClientToken, c.PaddleWebhookSecret,
-		c.PaddleFounderMonthlyPriceID, c.PaddleFounderAnnualPriceID,
-		c.PaddleTeamMonthlyPriceID, c.PaddleTeamAnnualPriceID,
-		c.PaddleAgencyMonthlyPriceID, c.PaddleAgencyAnnualPriceID,
 	} {
 		if strings.TrimSpace(value) != "" {
 			return true

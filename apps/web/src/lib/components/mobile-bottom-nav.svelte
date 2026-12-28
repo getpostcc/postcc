@@ -81,19 +81,19 @@
 	function labelFor(id: (typeof items)[number]['id']) {
 		switch (id) {
 			case 'analytics':
-				return m.common_analytics();
+				return m.mobile_nav_analytics();
 			case 'home':
 				return m.preview_home();
 			case 'media':
-				return m.common_media();
+				return m.mobile_nav_media();
 			case 'new':
 				return m.sidebar_new();
 			case 'communications':
-				return m.common_inbox();
+				return m.mobile_nav_inbox();
 			case 'publications':
-				return m.common_posts();
+				return m.mobile_nav_posts();
 			case 'review':
-				return m.nav_review();
+				return m.mobile_nav_review();
 			default:
 				return '';
 		}
@@ -131,7 +131,7 @@
 						aria-label={m.common_new_post()}
 					>
 						<ThemeIcon role="add" class="size-5" />
-						<span class="text-xs leading-none font-medium">{labelFor(item.id)}</span>
+						<span class="text-xs leading-tight font-medium">{labelFor(item.id)}</span>
 					</button>
 				{:else}
 					<a
@@ -146,7 +146,7 @@
 						aria-current={active ? 'page' : undefined}
 					>
 						<ThemeIcon role={icon} class="size-5" />
-						<span class="max-w-full truncate text-xs leading-none font-medium"
+						<span class="max-w-full truncate text-xs leading-tight font-medium"
 							>{labelFor(item.id)}</span
 						>
 					</a>
@@ -169,7 +169,7 @@
 							aria-current={moreActive ? 'page' : undefined}
 						>
 							<ThemeIcon role="menu" class="size-5" />
-							<span class="max-w-full truncate text-xs leading-none font-medium"
+							<span class="max-w-full truncate text-xs leading-tight font-medium"
 								>{m.sidebar_more()}</span
 							>
 						</button>

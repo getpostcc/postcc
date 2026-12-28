@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{.Language}}" dir="{{.Direction}}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{.Product}}</title>
+    <style>
+      :root {
+        --ground: #ffffff;
+        --ink: #111827;
+        --quiet: #5b6472;
+        --accent: #234be9;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --ground: #0f1420;
+          --ink: #f3f5f9;
+          --quiet: #a3adbd;
+          --accent: #3a5ff0;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background: var(--ground);
+        color: var(--ink);
+        font:
+          1.0625rem/1.6 system-ui,
+          sans-serif;
+      }
+      main {
+        box-sizing: border-box;
+        width: min(100%, 24rem);
+        padding: 2rem 1.5rem;
+        text-align: center;
+      }
+      p {
+        margin: 0;
+        text-wrap: balance;
+      }
+      a {
+        display: block;
+        margin: 1.5rem 0;
+        padding: 0.875rem 1.25rem;
+        border-radius: 0.75rem;
+        background: var(--accent);
+        color: #ffffff;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 3px solid var(--ink);
+        outline-offset: 3px;
+      }
+      .hint {
+        color: var(--quiet);
+        font-size: 0.9375rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p>{{.Text.Lead}}</p>
+      <a href="{{.Address}}">{{.Text.Button}}</a>
+      <p class="hint">{{.Text.Hint}}</p>
+    </main>
+  </body>
+</html>

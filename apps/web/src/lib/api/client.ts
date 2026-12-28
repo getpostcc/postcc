@@ -6,6 +6,7 @@ import {
 	isSessionUnauthorized,
 	settleQueryUnauthorized
 } from '#lib/query/authorization-boundary.ts';
+import { planChoice } from '#lib/plan/plan-gate.ts';
 import { applyTelemetryRequestHeaders } from '@openpost/telemetry';
 
 // Re-export schema types for convenience
@@ -40,6 +41,7 @@ function createApiClient(baseUrl = '/api/v1', fetchImpl?: typeof fetch) {
 			return response;
 		}
 	});
+	c.use(planChoice());
 	return c;
 }
 

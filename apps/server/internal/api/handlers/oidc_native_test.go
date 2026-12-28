@@ -21,13 +21,14 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/identity/identitytest"
+	"github.com/openpost/backend/internal/services/milestones/milestonestest"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
-const nativeCallbackPrefix = "postcc://oidc/callback?"
+const nativeCallbackPrefix = "https://app.example.test/app/return?"
 
 type nativeSignInServer struct {
 	t        *testing.T
@@ -43,7 +44,7 @@ func newNativeSignInServer(t *testing.T, configure ...func(*identity.Config)) *n
 	t.Helper()
 	server := &nativeSignInServer{t: t, echo: echo.New(), db: testdb.New(t), provider: identitytest.NewIssuer(t)}
 	config := identity.Config{
-		PublicURL: "https://app.example.test", NativeCallbackURL: "postcc://oidc/callback",
+		PublicURL: "https://app.example.test",
 		FirstParty: []identity.EnvironmentProviderConfig{{
 			ID: "google", Source: "first_party", Issuer: server.provider.URL(), ClientID: "client", ClientSecret: "secret",
 			Name: "Google", Scopes: []string{"openid", "profile", "email"}, JITEnabled: true,
@@ -107,7 +108,8 @@ func (s *nativeSignInServer) returned(location string) url.Values {
 	require.True(s.t, found, location)
 	values, err := url.ParseQuery(query)
 	require.NoError(s.t, err)
-	require.Len(s.t, values, 1, "the address carries one code and nothing else")
+	require.Equal(s.t, "signin", values.Get("for"))
+	require.Len(s.t, values, 2, "the address carries one code and nothing else")
 	return values
 }
 
@@ -129,6 +131,17 @@ func (s *nativeSignInServer) exchange(code, verifier string) *httptest.ResponseR
 	rec := httptest.NewRecorder()
 	s.echo.ServeHTTP(rec, req)
 	return rec
+}
+
+// requireExpired checks the answer that makes the app start the sign-in again.
+func (s *nativeSignInServer) requireExpired(response *httptest.ResponseRecorder, why string) {
+	s.t.Helper()
+	require.Equal(s.t, http.StatusBadRequest, response.Code, why)
+	var problem struct {
+		Code string `json:"code"`
+	}
+	require.NoError(s.t, json.Unmarshal(response.Body.Bytes(), &problem))
+	require.Equal(s.t, "expired", problem.Code, why)
 }
 
 func (s *nativeSignInServer) sessions() []models.UserSession {
@@ -168,8 +181,25 @@ func TestNativeSignInStartsTheSessionWhenTheAppExchangesItsCode(t *testing.T) {
 	require.Len(t, stored, 1)
 	require.Equal(t, "ios", stored[0].Client)
 	require.WithinDuration(t, time.Now().Add(sessions.AppSessionTTL), stored[0].ExpiresAt, time.Minute)
+	require.Equal(t, map[string]string{"signed_up": "ios 1.0.0"}, milestonestest.Of(t, server.db, stored[0].UserID),
+		"the account counts for the app, and not for the browser it was opened in")
 
-	require.Equal(t, http.StatusBadRequest, server.exchange(code, verifier).Code, "a code works once")
+	server.requireExpired(server.exchange(code, verifier), "a code works once")
+}
+
+// A code the server could not look up may still be good, so the app is not told
+// to start over.
+func TestNativeCodeIsNotCalledExpiredWhenTheServerFails(t *testing.T) {
+	t.Parallel()
+	server := newNativeSignInServer(t)
+	verifier, challenge := newAppVerifier()
+	code := server.signInCode(challenge)
+	_, err := server.db.NewRaw("ALTER TABLE oidc_native_handoffs RENAME TO away").Exec(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, http.StatusInternalServerError, server.exchange(code, verifier).Code)
+	_, err = server.db.NewRaw("ALTER TABLE away RENAME TO oidc_native_handoffs").Exec(t.Context())
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, server.exchange(code, verifier).Code)
 }
 
 func TestNativeCodeAloneSignsNobodyIn(t *testing.T) {
@@ -178,14 +208,14 @@ func TestNativeCodeAloneSignsNobodyIn(t *testing.T) {
 	verifier, challenge := newAppVerifier()
 	other, _ := newAppVerifier()
 
-	// Another app registered the same scheme and got the code, but it does not
+	// Another app somehow got the code, but it does not
 	// know the value the real app kept.
 	code := server.signInCode(challenge)
-	require.Equal(t, http.StatusBadRequest, server.exchange(code, other).Code)
-	require.Equal(t, http.StatusBadRequest, server.exchange(code, verifier).Code, "a wrong value uses the code up")
+	server.requireExpired(server.exchange(code, other), "a wrong value")
+	server.requireExpired(server.exchange(code, verifier), "a wrong value uses the code up")
 
 	code = server.signInCode(challenge)
-	require.Equal(t, http.StatusBadRequest, server.exchange(code, challenge).Code, "the challenge itself is public")
+	server.requireExpired(server.exchange(code, challenge), "the challenge itself is public")
 	code = server.signInCode(challenge)
 	require.Equal(t, http.StatusUnprocessableEntity, server.exchange(code, "").Code)
 	require.Empty(t, server.sessions())

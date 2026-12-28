@@ -251,8 +251,8 @@ func (h *InstanceAdminHandler) RegisterRoutes(api huma.API) {
 		Errors:      []int{400, 401, 403, 404},
 	}, h.setUserPlan)
 
-	h.registerAllowanceRoutes(api, authMiddleware)
 	h.registerUserSummaryRoute(api, authMiddleware)
+	h.registerMilestonesRoute(api, authMiddleware)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "create-user-impersonation-link",
@@ -529,8 +529,7 @@ func (h *InstanceAdminHandler) loadInstanceUserPlans(
 		ColumnExpr("subscription.plan_id AS plan_id").
 		Join("JOIN billing_subscriptions AS subscription ON subscription.organization_id = member.organization_id").
 		Where("member.user_id IN (?)", bun.List(userIDs)).
-		Where("subscription.provider IN (?)", bun.List(models.BillingGrantingProviders)).
-		Where("LOWER(subscription.status) IN ('active', 'trialing')").
+		Where("?", entitlements.RunningPlan("subscription", time.Now())).
 		Where("subscription.plan_id != ''").
 		OrderExpr("member.user_id ASC").
 		OrderExpr("subscription.plan_id ASC").
@@ -574,19 +573,19 @@ func (h *InstanceAdminHandler) loadInstanceUserActivity(
 	return lastActive, nil
 }
 
-// instanceUserPaidPlan matches a user in an organization with the same active
-// or trialing paid subscription the plan column reads.
+// instanceUserPaidPlan matches a user in an organization with a running plan,
+// as the plan column reads it. It takes entitlements.RunningPlan.
 const instanceUserPaidPlan = `EXISTS (SELECT 1 FROM organization_members AS member
 	JOIN billing_subscriptions AS subscription ON subscription.organization_id = member.organization_id
-	WHERE member.user_id = instance_user.id AND subscription.provider IN (?)
-	AND LOWER(subscription.status) IN ('active', 'trialing') AND subscription.plan_id != '')`
+	WHERE member.user_id = instance_user.id
+	AND ? AND subscription.plan_id != '')`
 
 func applyInstanceUserPlan(query *bun.SelectQuery, plan string) *bun.SelectQuery {
 	switch plan {
 	case "paid":
-		return query.Where(instanceUserPaidPlan, bun.List(models.BillingGrantingProviders))
+		return query.Where(instanceUserPaidPlan, entitlements.RunningPlan("subscription", time.Now()))
 	case "free":
-		return query.Where("NOT "+instanceUserPaidPlan, bun.List(models.BillingGrantingProviders))
+		return query.Where("NOT "+instanceUserPaidPlan, entitlements.RunningPlan("subscription", time.Now()))
 	default:
 		return query
 	}
@@ -687,7 +686,11 @@ func (h *InstanceAdminHandler) setUserPlan(ctx context.Context, input *SetUserPl
 		return nil, err
 	}
 
-	if err := billing.UpsertAdminSubscription(ctx, h.db, organizationID, planID, h.now()); err != nil {
+	err = billing.UpsertAdminSubscription(ctx, h.db, organizationID, planID, h.now())
+	if errors.Is(err, billing.ErrPaysForPlan) {
+		return nil, huma.Error409Conflict("This customer pays for a plan or is on trial. Giving a plan now would hide it here while the payments go on. End their plan first.")
+	}
+	if err != nil {
 		return nil, huma.Error500InternalServerError("failed to set user plan")
 	}
 
@@ -703,15 +706,9 @@ func (h *InstanceAdminHandler) removeUserPlanOverride(ctx context.Context, userI
 		return nil, err
 	}
 
-	result, err := h.db.NewDelete().
-		Model((*models.BillingSubscription)(nil)).
-		Where("organization_id = ?", organizationID).
-		Where("provider_subscription_id = ?", billing.AdminOverrideSubscriptionID(organizationID)).
-		Exec(ctx)
-	if err != nil {
+	if _, err := billing.RemoveAdminSubscription(ctx, h.db, organizationID); err != nil {
 		return nil, huma.Error500InternalServerError("failed to remove user plan override")
 	}
-	_, _ = result.RowsAffected()
 
 	out := &SetUserPlanOutput{}
 	out.Body.UserID = userID
@@ -810,6 +807,13 @@ func (h *InstanceAdminHandler) createImpersonationLink(
 	return out, nil
 }
 
+func impersonationSessionError(err error) error {
+	if errors.Is(err, sessions.ErrAccountDisabled) {
+		return huma.Error409Conflict("this account is disabled")
+	}
+	return huma.Error500InternalServerError("failed to create impersonated session")
+}
+
 func (h *InstanceAdminHandler) consumeImpersonationLink(
 	ctx context.Context,
 	input *ConsumeUserImpersonationLinkInput,
@@ -875,7 +879,7 @@ func (h *InstanceAdminHandler) consumeImpersonationLink(
 		ExpiresAt: sessionExpiresAt,
 	})
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create impersonated session")
+		return nil, impersonationSessionError(err)
 	}
 	token, err := h.authService.GenerateTokenWithSession(
 		target.ID,

@@ -17,7 +17,6 @@ export interface HostedPlan {
 	annualPriceUSD: number;
 	featured?: boolean;
 	bestFor: string;
-	limits: readonly string[];
 }
 
 export const hostedPlans: readonly HostedPlan[] = planCatalog.plans.map((plan) => ({
@@ -27,15 +26,7 @@ export const hostedPlans: readonly HostedPlan[] = planCatalog.plans.map((plan) =
 	monthlyPriceUSD: plan.monthly_price_usd,
 	annualPriceUSD: plan.annual_price_usd,
 	featured: plan.featured,
-	bestFor: plan.best_for,
-	limits: [
-		`${plan.limits.social_accounts} social accounts`,
-		plan.limits.scheduled_posts_monthly === undefined
-			? 'Unlimited posts'
-			: `${plan.limits.scheduled_posts_monthly.toLocaleString('en-US')} scheduled publications / month`,
-		`${plan.limits.media_bytes_stored / 1_000_000_000} GB media per workspace`,
-		...(plan.limits.team_members > 1 ? [`${plan.limits.team_members} seats`] : [])
-	]
+	bestFor: plan.best_for
 }));
 
 const hostedPlanIDSet = new Set<string>(hostedPlanIDs);
@@ -90,15 +81,4 @@ export function onboardingPathForPlan(
 	if (!normalizedPlan || !normalizedPeriod) return '';
 	const query = new URLSearchParams({ plan: normalizedPlan, billing_period: normalizedPeriod });
 	return `/onboarding?${query}`;
-}
-
-export function checkoutPathForPlan(
-	planID: string | null | undefined,
-	period: string | null | undefined
-): string {
-	const normalizedPlan = normalizeHostedPlanID(planID);
-	const normalizedPeriod = normalizeBillingPeriod(period);
-	if (!normalizedPlan || !normalizedPeriod) return '';
-	const query = new URLSearchParams({ plan: normalizedPlan, billing_period: normalizedPeriod });
-	return `/checkout?${query}`;
 }

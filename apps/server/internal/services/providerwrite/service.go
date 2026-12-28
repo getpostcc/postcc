@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/uptrace/bun"
 )
 
@@ -38,6 +39,9 @@ type Control struct {
 	// entered records that this control committed the sending fence. Only
 	// the owner of the fence may persist the attempt's send outcome.
 	entered bool
+	// asksFirst says that the control continues a write a platform holds and
+	// did not name its next step yet.
+	asksFirst bool
 	// startedAt is when the first attempt of the operation was prepared.
 	startedAt time.Time
 }
@@ -56,6 +60,7 @@ func (c *Control) BindPublishRequest(req *platform.PublishRequest) {
 	req.ResumeProviderReference = c.attempt.ProviderReference
 	req.ResumeExternalID = c.attempt.ExternalID
 	req.SetWriteFence(c.Begin, c.Checkpoint)
+	req.SetOtherWrites(c.otherWrites)
 }
 
 func (c *Control) Begin(result platform.PublishResult) error { return c.BeginGuarded(result, nil) }
@@ -95,6 +100,9 @@ func (c *Control) BeginGuarded(result platform.PublishResult, guard func(context
 		if err := RequireCurrentJobExecution(txCtx, tx, c.attempt.JobID); err != nil {
 			return err
 		}
+		if err := requirePlan(txCtx, tx, c.attempt, now); err != nil {
+			return err
+		}
 		updated, updateErr := query.Conn(tx).Exec(txCtx)
 		if updateErr != nil {
 			return fmt.Errorf("enter provider write fence: %w", updateErr)
@@ -129,6 +137,15 @@ func (c *Control) Checkpoint(result platform.PublishResult) error {
 	if result.SubmissionState != platform.PublishSubmissionAccepted &&
 		result.SubmissionState != platform.PublishSubmissionPending {
 		return fmt.Errorf("unsupported provider write checkpoint state %q", result.SubmissionState)
+	}
+	// A resumed write names its step before it takes it, so an account that
+	// was disabled meanwhile stops here. What it only reads still settles, and
+	// so does what it says afterwards about the step.
+	if c.asksFirst && result.SubmissionState == platform.PublishSubmissionPending {
+		if err := entitlements.MayFinish(c.ctx, c.service.db, c.attempt.WorkspaceID); err != nil {
+			return err
+		}
+		c.asksFirst = false
 	}
 	return c.service.persistResult(c.ctx, c.attempt, result, nil, false)
 }
@@ -273,8 +290,12 @@ func (s *Service) resume(ctx context.Context, attempt *models.ProviderWriteAttem
 	if !attempt.ReconcileAfter.IsZero() && s.now().Before(attempt.ReconcileAfter) {
 		return platform.PublishResult{}, pendingError(resultFromAttempt(attempt))
 	}
+	startedAt, err := s.operationStartedAt(ctx, attempt)
+	if err != nil {
+		return platform.PublishResult{}, err
+	}
 	previousHTTPStatus := attempt.ErrorHTTPStatus
-	control := &Control{service: s, attempt: attempt, ctx: ctx}
+	control := &Control{service: s, attempt: attempt, ctx: ctx, startedAt: startedAt, asksFirst: true}
 	result, resumeErr := resume(ctx, control, attempt.ProviderReference)
 	current, loadErr := s.loadAttempt(context.WithoutCancel(ctx), attempt.ID)
 	if loadErr != nil {

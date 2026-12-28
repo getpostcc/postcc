@@ -50,7 +50,7 @@ func (s *Service) CreatePurchaseChoice(planID, billingPeriod string) (PurchaseCh
 	if err != nil {
 		return PurchaseChoice{}, err
 	}
-	plan, ok := s.paddle.Plans[planID]
+	plan, ok := canonicalPlanCatalog[planID]
 	if !ok {
 		return PurchaseChoice{}, fmt.Errorf("%w: unknown plan %q", ErrPurchaseChoiceInvalid, planID)
 	}
@@ -84,7 +84,7 @@ func (s *Service) ResolvePurchaseChoice(token, expectedPlanID, expectedBillingPe
 	if err != nil {
 		return PurchaseChoice{}, ErrPurchaseChoiceInvalid
 	}
-	plan, ok := s.paddle.Plans[claims.PlanID]
+	plan, ok := canonicalPlanCatalog[claims.PlanID]
 	if !ok {
 		return PurchaseChoice{}, ErrPurchaseChoiceInvalid
 	}

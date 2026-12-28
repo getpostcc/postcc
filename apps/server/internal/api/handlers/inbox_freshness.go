@@ -80,6 +80,9 @@ func (h *EngagementMessagingHandler) retryMessage(ctx context.Context, input *Re
 		return nil, huma.Error503ServiceUnavailable("messaging service is unavailable")
 	}
 	message, err := h.messaging.RetryMessage(ctx, messagingActor(ctx), input.Body.WorkspaceID, input.ConversationID, input.Body.MessageID)
+	if refusal := planRequired(err); refusal != nil {
+		return nil, refusal
+	}
 	if errors.Is(err, messaging.ErrRetryUnsafe) {
 		return nil, huma.Error409Conflict(err.Error())
 	}

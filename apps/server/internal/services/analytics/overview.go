@@ -711,8 +711,8 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 		if publications[i].Engagement != publications[j].Engagement {
 			return publications[i].Engagement > publications[j].Engagement
 		}
-		if publications[i].Metrics[platform.MetricViews] != publications[j].Metrics[platform.MetricViews] {
-			return publications[i].Metrics[platform.MetricViews] > publications[j].Metrics[platform.MetricViews]
+		if left, right := rankedViews(publications[i]), rankedViews(publications[j]); left != right {
+			return left > right
 		}
 		if !publications[i].PublishedAt.Equal(publications[j].PublishedAt) {
 			return publications[i].PublishedAt.After(publications[j].PublishedAt)
@@ -720,6 +720,15 @@ func buildPublicationOverviews(content []ContentOverview) []PublicationOverview 
 		return publications[i].PublicationID < publications[j].PublicationID
 	})
 	return publications
+}
+
+// rankedViews is what a post's place in the list goes by. A total that is only
+// a reported-only platform's own number gives it none.
+func rankedViews(publication PublicationOverview) int64 {
+	if publication.Visibility.ReportedOnly {
+		return 0
+	}
+	return publication.Metrics[platform.MetricViews]
 }
 
 type overviewCursor struct {
@@ -925,7 +934,12 @@ func orderContentOverviews(content []ContentOverview, order string) {
 		if leftKnown != rightKnown {
 			return leftKnown
 		}
-		switch order {
+		by := order
+		if !leftKnown {
+			// Neither can be ranked, so only the date orders them.
+			by = "newest"
+		}
+		switch by {
 		case "visibility":
 			if left.Visibility != nil && right.Visibility != nil && left.Visibility.Value != right.Visibility.Value {
 				return left.Visibility.Value > right.Visibility.Value

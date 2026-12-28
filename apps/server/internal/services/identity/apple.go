@@ -22,6 +22,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/signups"
 	"github.com/uptrace/bun"
 	"golang.org/x/oauth2"
 )
@@ -171,6 +172,7 @@ type AppleNativeInput struct {
 	UserID            string
 	SessionID         string
 	ReauthAction      string
+	Origin            signups.Origin
 }
 
 // CompleteAppleNative checks a sign-in from an iPhone and carries out its
@@ -216,7 +218,7 @@ func (s *Service) CompleteAppleNative(ctx context.Context, input AppleNativeInpu
 	}
 	return s.carryOut(ctx, *provider, models.OIDCAuthRequest{
 		ProviderID: provider.ID, UserID: input.UserID, SessionID: input.SessionID,
-		Intent: input.Intent, ReauthAction: input.ReauthAction, Native: true,
+		Intent: input.Intent, ReauthAction: input.ReauthAction, Native: true, SignUpOrigin: input.Origin.Encode(),
 	}, verified)
 }
 

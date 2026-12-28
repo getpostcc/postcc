@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -137,6 +138,9 @@ func (s *Service) queueMessageWithDB(ctx context.Context, db bun.IDB, conversati
 	}
 	if replyWindowClosed(provider.MessagingSupport(), conversation.MessagingWindowExpiresAt, s.now()) {
 		return nil, fmt.Errorf("the provider reply window has closed")
+	}
+	if err := entitlements.MayPublish(ctx, db, conversation.WorkspaceID); err != nil {
+		return nil, err
 	}
 	now := s.now()
 	message := &models.DirectMessage{

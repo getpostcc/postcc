@@ -3,6 +3,7 @@
 	import type { OIDCProvider } from '#lib/api/client.ts';
 	import type { PurchaseSelection } from '#lib/purchase-choice.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { addArrival } from '#lib/sign-up-origin.ts';
 	import { telemetryDistinctID } from '@openpost/telemetry';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 
@@ -35,6 +36,7 @@
 			query.set('purchase_choice_token', purchaseChoice?.token ?? '');
 			query.set('telemetry_id', telemetryDistinctID());
 		}
+		addArrival(query);
 		return `/api/v1/auth/oidc/${encodeURIComponent(provider.id)}/start?${query}`;
 	}
 

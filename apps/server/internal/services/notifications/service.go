@@ -15,7 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/servertext"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
-	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/disabledaccounts"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/transactionalmail"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -221,8 +221,6 @@ type Service struct {
 	encryptor *servicecrypto.TokenEncryptor
 	publicURL string
 	now       func() time.Time
-	// plans describes the plan a Workspace is on, for the allowance reminder.
-	plans entitlements.PlanDescriber
 	// beforeDigestPreferenceLock is a deterministic concurrency seam for tests.
 	beforeDigestPreferenceLock func()
 	// beforeOptionalMuteCheck is a deterministic producer-boundary seam for tests.
@@ -843,6 +841,12 @@ func (s *Service) HandleJob(ctx context.Context, jobType, payload string) error 
 	}
 	if job.Classification == EmailClassificationTransactional {
 		return s.handleWorkspaceInvitationEmail(ctx, job)
+	}
+	if job.Classification != EmailClassificationRequired {
+		// Nobody can act on it while the account is disabled.
+		if disabled, err := disabledaccounts.User(ctx, s.db, job.UserID); err != nil || disabled {
+			return err
+		}
 	}
 	if job.Classification == EmailClassificationDailyDigest {
 		return s.handleDailyDigestEmail(ctx, job)

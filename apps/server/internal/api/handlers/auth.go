@@ -26,14 +26,17 @@ import (
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/credentialguard"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/disabledaccounts"
 	"github.com/openpost/backend/internal/services/emailverification"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mfa"
 	"github.com/openpost/backend/internal/services/mfarecovery"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/ratelimit"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/services/signupguard"
+	"github.com/openpost/backend/internal/services/signups"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/services/workspaceteam"
 	"github.com/openpost/backend/internal/telemetry"
@@ -157,7 +160,7 @@ func (h *AuthHandler) SetAccountPolicy(policy AccountPolicy) {
 	h.accountPolicy = policy.normalized()
 }
 
-// SetSignupGuard turns on the sign-up checks of an instance with a free plan:
+// SetSignupGuard turns on the sign-up checks of an instance with a free trial:
 // no throwaway inboxes, and one account for one mailbox however its address
 // is spelled.
 func (h *AuthHandler) SetSignupGuard(enabled bool) {
@@ -191,6 +194,8 @@ type RegisterInput struct {
 		AcceptedLegal       *bool  `json:"accepted_legal,omitempty" doc:"Whether the user accepted the current terms and privacy policy"`
 		PurchaseChoiceToken string `json:"purchase_choice_token,omitempty" doc:"Integrity-protected hosted plan and billing-period choice; required for hosted registration"`
 		InvitationToken     string `json:"invitation_token,omitempty" maxLength:"256" doc:"Pending workspace invitation token for this email; lets the invitee register while public registration is closed"`
+
+		SignUpOrigin *SignUpOrigin `json:"sign_up_origin,omitempty" doc:"How the person got to the sign-up page. Stored once with the account, for statistics only"`
 	}
 }
 
@@ -491,11 +496,13 @@ func (h *AuthHandler) handleRegister(ctx context.Context, input *RegisterInput) 
 		input.Body.Password,
 		acceptedLegal,
 		input.Body.InvitationToken,
+		signUpOrigin(ctx, input.Body.SignUpOrigin, false),
 	)
 	if err != nil {
 		return nil, registrationHTTPError(err)
 	}
 	h.captureSignupCompleted(ctx, user.ID)
+	milestones.Reach(ctx, h.db, user.ID, milestones.SignedUp)
 	h.rememberRequestLanguage(ctx, user.ID)
 	if h.emailVerificationRequired {
 		return h.beginEmailVerification(ctx, user, true)
@@ -604,7 +611,7 @@ func registrationHTTPError(err error) error {
 	}
 }
 
-func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, username, password string, acceptedLegal bool, invitationToken string) (*models.User, error) {
+func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, username, password string, acceptedLegal bool, invitationToken string, origin signups.Origin) (*models.User, error) {
 	normalizedEmail := strings.TrimSpace(strings.ToLower(email))
 	normalizedUsername := usernames.Normalize(username)
 	userID := uuid.New().String()
@@ -637,7 +644,10 @@ func (h *AuthHandler) registerUserWithPolicy(ctx context.Context, email, usernam
 	}
 
 	err = h.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return h.insertRegistrationUser(txCtx, tx, user, invitationToken)
+		if err := h.insertRegistrationUser(txCtx, tx, user, invitationToken); err != nil {
+			return err
+		}
+		return signups.Record(txCtx, tx, user.ID, signups.MethodEmail, origin, createdAt)
 	})
 	if err != nil {
 		return nil, err
@@ -2131,6 +2141,20 @@ func (h *AuthHandler) issueAuthResponse(ctx context.Context, user *models.User) 
 	return issued.response, nil
 }
 
+// sessionCreationError tells a disabled person why they cannot sign in. By now
+// they have shown that the account is theirs.
+func sessionCreationError(err error) error {
+	if errors.Is(err, sessions.ErrAccountDisabled) {
+		return newProblem(http.StatusConflict, disabledaccounts.Code, disabledaccounts.SignInMessage)
+	}
+	return huma.Error500InternalServerError("failed to create session")
+}
+
+func isAccountDisabled(err error) bool {
+	var problem *ErrorModel
+	return errors.As(err, &problem) && problem.Code == disabledaccounts.Code
+}
+
 func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (issuedAuthSession, error) {
 	if app := middleware.GetRequestApp(ctx); app != nil && h.sessions != nil {
 		return h.issueAppSession(ctx, user, app)
@@ -2145,7 +2169,7 @@ func (h *AuthHandler) issueAuthSession(ctx context.Context, user *models.User) (
 			ExpiresAt: expiresAt,
 		})
 		if err != nil {
-			return issuedAuthSession{}, huma.Error500InternalServerError("failed to create session")
+			return issuedAuthSession{}, sessionCreationError(err)
 		}
 		sessionID = session.ID
 	}

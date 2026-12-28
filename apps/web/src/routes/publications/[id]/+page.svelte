@@ -46,7 +46,7 @@
 	import { showToast } from '#lib/toast.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { publicationStatusLabel, publicationStatusTone } from '#lib/publication-status.ts';
+	import { publicationLabel, publicationStatusTone } from '#lib/publication-status.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { isConfinedApprover } from '#lib/app-navigation.ts';
@@ -264,7 +264,8 @@
 	function formatDateTime(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {
 			dateStyle: 'medium',
-			timeStyle: 'short'
+			timeStyle: 'short',
+			timeZone: workspaceCtx.settings.timezone || 'UTC'
 		}).format(new Date(value));
 	}
 
@@ -700,7 +701,7 @@
 				<section class="rounded-xl border bg-card p-4 sm:p-6">
 					<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
 						<Badge tone={publicationStatusTone(publication.status)}
-							>{publicationStatusLabel(publication.status)}</Badge
+							>{publicationLabel(publication)}</Badge
 						>
 						<span>{formatDateTime(publicationActivityOccurrence(publication))}</span>
 					</div>

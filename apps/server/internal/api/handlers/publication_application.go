@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
@@ -208,6 +209,7 @@ func (commands publicationApplication) Create(
 	if err != nil {
 		return PublicationResponse{}, fmt.Errorf("persist publication creation: %w", err)
 	}
+	milestones.Reach(ctx, commands.handler.db, userID, milestones.WrotePost)
 	return result, nil
 }
 
@@ -237,6 +239,7 @@ func (commands publicationApplication) CreateIdempotent(
 	if err != nil {
 		return PublicationResponse{}, false, fmt.Errorf("persist idempotent publication creation: %w", err)
 	}
+	milestones.Reach(ctx, commands.handler.db, userID, milestones.WrotePost)
 	return result.Value, result.Replayed, nil
 }
 
@@ -344,6 +347,7 @@ func (commands publicationApplication) CreateFromBuild(
 	if err != nil {
 		return PublicationResponse{}, fmt.Errorf("persist publication build handoff: %w", err)
 	}
+	milestones.Reach(ctx, commands.handler.db, userID, milestones.WrotePost)
 	return result.Value, nil
 }
 
@@ -542,6 +546,23 @@ func (commands publicationApplication) updateTx(
 	if err != nil {
 		return PublicationResponse{}, err
 	}
+	stays, err := stayingDestinationsTx(ctx, tx, publication.ID, rescheduleQueuedJob && keepsPlannedJobs(publication, planned, prepared.now))
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	sharedOnly := prepared.input.Renditions == nil && (prepared.input.Segments != nil || prepared.input.SourceText != nil || prepared.input.Title != nil)
+	var edit sharedEdit
+	if sharedOnly {
+		if edit, err = commands.handler.startSharedEditTx(ctx, tx, publication); err != nil {
+			return PublicationResponse{}, err
+		}
+	}
+	if err := commands.handler.matchSharedPartsTx(ctx, tx, publication, &prepared.input, edit, stays); err != nil {
+		return PublicationResponse{}, err
+	}
+	if err := followTitleTx(ctx, tx, publication, &prepared.input); err != nil {
+		return PublicationResponse{}, err
+	}
 	applyPublicationFieldUpdates(publication, prepared.input)
 	publication.UpdatedAt = prepared.now
 	publication.Revision++
@@ -575,7 +596,15 @@ func (commands publicationApplication) updateTx(
 			return PublicationResponse{}, err
 		}
 	}
-	if prepared.input.Renditions != nil {
+	var notUpdated []publicationservice.AccountNotUpdated
+	if sharedOnly {
+		if notUpdated, err = commands.handler.followSharedEditTx(ctx, tx, publication, edit, stays, prepared.now); err != nil {
+			return PublicationResponse{}, err
+		}
+	} else if prepared.input.Renditions != nil {
+		if prepared.input.Renditions, notUpdated, err = restoreKeptMarks(prepared.input.Renditions, prepared.input.Segments, before.authored, prepared.accountMap, stays); err != nil {
+			return PublicationResponse{}, err
+		}
 		if err := commands.handler.replaceAllPublicationRenditions(
 			ctx,
 			tx,
@@ -583,15 +612,18 @@ func (commands publicationApplication) updateTx(
 			prepared.input.Segments,
 			prepared.input.Renditions,
 			prepared.accountMap,
+			stays,
 		); err != nil {
 			return PublicationResponse{}, err
 		}
 	}
+	if err := stays.requirePartsTx(ctx, tx, publication.ID); err != nil {
+		return PublicationResponse{}, err
+	}
 	if err := applyDestinationSchedulesTx(ctx, tx, publication, prepared.input, prepared.now); err != nil {
 		return PublicationResponse{}, err
 	}
-	resolveFormats := prepared.input.Renditions == nil && (prepared.input.Segments != nil || prepared.input.SourceText != nil)
-	if err := commands.handler.refreshPublicationTextCards(ctx, tx, publication.ID, resolveFormats, publicationTextCardIDs(before.response)...); err != nil {
+	if err := commands.handler.refreshPublicationTextCards(ctx, tx, publication.ID, publicationTextCardIDs(before.response)...); err != nil {
 		return PublicationResponse{}, err
 	}
 	response, err := commands.handler.loadPublicationRevisionResponseTx(ctx, tx, publication)
@@ -607,31 +639,7 @@ func (commands publicationApplication) updateTx(
 		rescheduleQueuedJob = false
 	}
 	if rescheduleQueuedJob {
-		kept, err := commands.handler.keepPlannedJobsTx(ctx, tx, publication, planned, prepared.now)
-		if err != nil {
-			return PublicationResponse{}, err
-		}
-		rescheduleQueuedJob = !kept
-	}
-
-	if rescheduleQueuedJob {
-		runAt, effectiveDelay, err := commands.handler.resolveScheduledPublicationRunAtTx(
-			ctx, tx, publication, prepared.now,
-		)
-		if err != nil {
-			return PublicationResponse{}, err
-		}
-		publication.ActualRunAt = runAt
-		publication.RandomDelayMinutes = effectiveDelay
-		if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
-			Set("actual_run_at = ?", runAt).
-			Set("random_delay_minutes = ?", effectiveDelay).
-			Where("id = ?", publication.ID).Exec(ctx); err != nil {
-			return PublicationResponse{}, err
-		}
-		if _, err := commands.handler.replacePublicationJobTx(
-			ctx, tx, publication.ID, runAt,
-		); err != nil {
+		if err := commands.handler.replacePlanTx(ctx, tx, publication, planned, prepared.input.ScheduledAt != nil, prepared.now); err != nil {
 			return PublicationResponse{}, err
 		}
 	}
@@ -672,6 +680,7 @@ func (commands publicationApplication) updateTx(
 	}); err != nil {
 		return PublicationResponse{}, err
 	}
+	response.response.AccountsNotUpdated = notUpdated
 	return response.response, nil
 }
 
@@ -838,7 +847,7 @@ func (commands publicationApplication) Schedule(
 		return queueErr
 	})
 	if err == nil {
-		commands.handler.captureActivationEvent(ctx, userID, publication.WorkspaceID, result)
+		commands.handler.captureActivationEvent(ctx, userID, publication, result)
 	}
 	return result, err
 }
@@ -883,7 +892,7 @@ func (commands publicationApplication) ScheduleIdempotent(
 		return publicationEnqueueResult{}, false, err
 	}
 	if !result.Replayed {
-		commands.handler.captureActivationEvent(ctx, userID, publication.WorkspaceID, result.Value)
+		commands.handler.captureActivationEvent(ctx, userID, publication, result.Value)
 	}
 	return result.Value, result.Replayed, nil
 }
@@ -905,7 +914,7 @@ func (commands publicationApplication) PublishNow(
 	}
 	result, err = commands.handler.queuePublicationNowExpected(ctx, publication.ID, expectedRevision, intent)
 	if err == nil {
-		commands.handler.captureActivationEvent(ctx, userID, publication.WorkspaceID, result)
+		commands.handler.captureActivationEvent(ctx, userID, publication, result)
 	}
 	return result, err
 }
@@ -955,7 +964,7 @@ func (commands publicationApplication) PublishNowIdempotent(
 		return publicationEnqueueResult{}, false, err
 	}
 	if !result.Replayed {
-		commands.handler.captureActivationEvent(ctx, userID, publication.WorkspaceID, result.Value)
+		commands.handler.captureActivationEvent(ctx, userID, publication, result.Value)
 	}
 	return result.Value, result.Replayed, nil
 }
@@ -1165,15 +1174,14 @@ func (commands publicationApplication) retryRenditionTx(
 	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, []string{rendition.ID}); err != nil {
 		return err
 	}
-	result, err := tx.NewUpdate().Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Set("error_retry_at = NULL").Set("updated_at = ?", now).
-		Where("id = ?", rendition.ID).Where("status = ?", models.RenditionStatusFailed).
-		Exec(ctx)
+	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
+		return err
+	}
+	affected, err := sendDestinationsAgainTx(ctx, tx, []string{rendition.ID}, now)
 	if err != nil {
 		return err
 	}
-	if affected, _ := result.RowsAffected(); affected == 0 {
+	if affected == 0 {
 		return errPublicationAlreadyProcessing
 	}
 	if err := commands.markRetryRenditionScheduledTx(ctx, tx, publication.ID, now); err != nil {
@@ -1212,6 +1220,7 @@ func (commands publicationApplication) markRetryRenditionScheduledTx(ctx context
 	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
 		Set("status = ?", models.PublicationStatusScheduled).
 		Set("failure_dismissed_at = NULL").
+		Set("held_at = NULL").
 		Set("updated_at = ?", now).
 		Where("id = ?", publicationID).Where("status = ?", models.PublicationStatusFailed).Exec(ctx); err != nil {
 		return err
@@ -1330,21 +1339,16 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
 		return "", err
 	}
+	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
+		return "", err
+	}
 	if err := commands.handler.replacePendingRetryJobsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
 		return "", err
 	}
-	result, err := tx.NewUpdate().
-		Model((*models.Rendition)(nil)).
-		Set("status = ?", models.RenditionStatusScheduled).
-		Set("error_retry_at = NULL").
-		Set("updated_at = ?", now).
-		Where("id IN (?)", bun.List(retryRenditionIDs)).
-		Where("status = ?", models.RenditionStatusFailed).
-		Exec(ctx)
+	affected, err := sendDestinationsAgainTx(ctx, tx, retryRenditionIDs, now)
 	if err != nil {
 		return "", err
 	}
-	affected, _ := result.RowsAffected()
 	if affected == 0 {
 		return "", publicationservice.NewError(publicationservice.ErrorInvalidLifecycleState, errors.New("no retryable failed destinations remain"))
 	}
@@ -1352,6 +1356,7 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		Model((*models.Publication)(nil)).
 		Set("status = ?", models.PublicationStatusScheduled).
 		Set("failure_dismissed_at = NULL").
+		Set("held_at = NULL").
 		Set("updated_at = ?", now).
 		Where("id = ?", publication.ID).
 		Exec(ctx); err != nil {

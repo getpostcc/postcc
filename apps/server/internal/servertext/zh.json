@@ -366,7 +366,6 @@
 		"LinkedIn organizations": "LinkedIn 公司主页",
 		"Meme generation model": "表情包生成模型",
 		"Meme generator": "表情包生成器",
-		"Native OIDC callback": "原生客户端 OIDC 回调地址",
 		"Not configured": "未配置",
 		"OAuth dynamic client registration": "OAuth 动态客户端注册",
 		"OIDC bootstrap subjects": "OIDC 初始管理员标识",
@@ -410,8 +409,6 @@
 		"STARTTLS": "STARTTLS",
 		"Pro annual price ID": "专业版年付价格 ID",
 		"Pro monthly price ID": "专业版月付价格 ID",
-		"Paddle price used for annual Pro subscriptions.": "专业版年付订阅使用的 Paddle 价格。",
-		"Paddle price used for monthly Pro subscriptions.": "专业版月付订阅使用的 Paddle 价格。",
 		"Solo annual price ID": "个人版年付价格 ID",
 		"Solo monthly price ID": "个人版月付价格 ID",
 		"Stock media search": "图库素材搜索",
@@ -441,9 +438,8 @@
 		"Allow the OIDC provider to create a user on first sign-in.": "用户第一次通过 OIDC 登录时自动创建账号。",
 		"Allow users to publish username-based profiles with per-field visibility controls.": "允许用户发布以用户名为地址的公开主页，并逐项控制可见性。",
 		"Browser ingestion endpoint or reverse proxy exposed to the OpenPost app.": "应用在浏览器里上报数据用的地址或反向代理。",
-		"Browser-safe token used to initialize Paddle.js checkout and localized price previews.": "可在浏览器中使用的令牌，用于初始化 Paddle.js 付款和本地化价格。",
+		"Browser-safe token used to open Paddle's checkout.": "可在浏览器中使用的令牌，用于打开 Paddle 的付款表单。",
 		"Browser-safe write token for the operator-owned PostHog project.": "可在浏览器中使用的 PostHog 项目写入令牌。",
-		"Callback URI used by native OpenPost clients.": "手机等原生客户端使用的回调地址。",
 		"Check for new stable OpenPost releases in Instance settings.": "在实例设置里检查是否有新的稳定版本。",
 		"Client ID for the operator-managed OpenID Connect provider.": "你管理的 OpenID Connect 身份服务的客户端 ID。",
 		"Client secret for the operator-managed OpenID Connect provider.": "你管理的 OpenID Connect 身份服务的客户端密钥。",
@@ -483,12 +479,6 @@
 		"Optional TLS server name override used for certificate verification.": "校验证书时使用的 TLS 服务器名，选填。",
 		"Optional access key for Unsplash stock search.": "Unsplash 图库搜索的访问密钥，选填。",
 		"Optional recipient identifier sent with feedback submissions.": "随反馈一起发送的接收人标识，选填。",
-		"Paddle price used for annual Agency subscriptions.": "代理版年付订阅使用的 Paddle 价格。",
-		"Paddle price used for annual Solo subscriptions.": "个人版年付订阅使用的 Paddle 价格。",
-		"Paddle price used for annual Team subscriptions.": "团队版年付订阅使用的 Paddle 价格。",
-		"Paddle price used for monthly Agency subscriptions.": "代理版月付订阅使用的 Paddle 价格。",
-		"Paddle price used for monthly Solo subscriptions.": "个人版月付订阅使用的 Paddle 价格。",
-		"Paddle price used for monthly Team subscriptions.": "团队版月付订阅使用的 Paddle 价格。",
 		"Password used when the SMTP server requires authentication.": "SMTP 服务器要求登录时使用的密码。",
 		"Port used to connect to the SMTP server.": "连接 SMTP 服务器的端口。",
 		"PostHog application URL used by the browser SDK for generated links.": "浏览器 SDK 生成链接时使用的 PostHog 网址。",
@@ -583,11 +573,10 @@
 		"Pinterest timed out while creating the Pin, so the Pin may already have been published. Check Pinterest before trying again.": "Pinterest 创建 Pin 时超时了，这条 Pin 可能已经发出。请先到 Pinterest 上确认，再决定要不要重试。",
 		"LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing.": "LinkedIn 认为这条和已有的内容重复。请先到 LinkedIn 上确认，再修改或重发。",
 		"Your plan does not include this.": "当前套餐不包含这一项。",
-		"Your plan's limit is reached.": "已达当前套餐的上限。",
+		"Your plan's limit is reached.": "已达到套餐的上限。",
 		"This month's actions on the platforms are used up.": "这个月在平台上的操作次数用完了。",
 		"This month's posts are used up.": "这个月的条数用完了。",
 		"Your plan does not include another workspace.": "现在的套餐不能再加工作区。",
-		"Social account limit reached for this workspace. Upgrade your plan or disconnect an account, then try again.": "账号数量已达当前套餐的上限。先移除一个不用的账号，再连接。",
 		"AI post building is not configured": "AI 暂时用不了。",
 		"Publication completed": "作品发布完成",
 		"Post published": "作品发布完成",
@@ -606,9 +595,7 @@
 		"Connected account needs attention": "账号需要重新连接",
 		"Publishing is paused until the account is reconnected.": "重新连接之前，这个账号暂时发不了作品。",
 		"Reconnect account": "重新连接",
-		"This month's posts are running low": "本月的条数快用完了",
 		"This month's posts are used up": "本月的条数用完了",
-		"See this month": "看看本月用量",
 		"Nothing is planned for this week yet": "这周还没有排作品",
 		"Schedule a post to keep a steady rhythm.": "排上一条，保持住发布的节奏。",
 		"Plan this week": "去排这周的作品",
@@ -735,6 +722,10 @@
 		"Instagram Trial Reels require the Reel format.": "Instagram 试播 Reels 只能用 Reel 格式。",
 		"Instagram Trial Reels cannot include collaborators.": "Instagram 试播 Reels 不能加协作者。",
 		"This post has errors that block publishing. Fix the issues listed on the post, then try again.": "这条作品有问题，暂时发不出去。请按下面列出的问题改好再试。",
+		"Nothing was saved. The account this post failed on can take new text now, but not new media, new settings, a time of its own or a longer or shorter thread. Choose a new time for the post, or take that account out of it.": "没有保存。发布失败的那个账号现在只能改文字，不能换图片和视频、改设置、单独定时间或增减串帖的条数。请给这条作品换一个新时间，或者先去掉那个账号。",
+		"Nothing was saved. Part of this thread is already out on one account. That account can still take new text for the parts that are not out, but not new media, new settings or a longer or shorter thread. Take that account out of the post to save the other changes.": "没有保存。这个串帖在其中一个账号上已经发出了一部分。那个账号还没发出的几条现在只能改文字，不能换图片和视频、改设置或增减条数。要保存其他改动，请先去掉那个账号。",
+		"Nothing was saved. This edit adds or takes out parts of the thread and rewords others, so it is not clear which part keeps its pictures, its settings or the text an account has of its own. Send the ID of every part that stays; the post lists them under segments. To put new parts in the place of old ones, take the old ones out first, in an edit of its own.": "没有保存。这次改动既增减了串帖的条数，又改写了其他几条，无法确定图片、设置和某个账号自己的文字分别属于哪一条。请为每一条保留的内容带上它的编号（在作品的 segments 里可以查到）。如果要用新的几条替换旧的几条，请先单独去掉旧的，再加新的。",
+		"Nothing was saved. It is not clear whether this post went out on one of its accounts. That account has to stay in the post, with all parts of the thread.": "没有保存。这条作品在其中一个账号上有没有发出去，目前还不清楚。请保留那个账号和串帖的每一条。",
 		"Only drafts can be scheduled in bulk. Remove posts that are already scheduled or published.": "只有草稿可以批量安排。请去掉已经安排或已经发布的作品。",
 		"no available date in this range": "这段时间里没有空的日期了",
 		"the saved date is in the past; edit this post first": "保存的时间已经过了，请先修改这条作品",
@@ -772,8 +763,6 @@
 		"This provider does not expose native post reads in OpenPost.": "这个平台不支持在 PostCC 里导入已有作品。",
 		"Starter annual price ID": "Starter 年付价格 ID",
 		"Starter monthly price ID": "Starter 月付价格 ID",
-		"Paddle price used for annual Starter subscriptions.": "Starter 年付订阅使用的 Paddle 价格。",
-		"Paddle price used for monthly Starter subscriptions.": "Starter 月付订阅使用的 Paddle 价格。",
 		"Bluesky does not know this handle. Check the spelling: it looks like name.bsky.social.": "Bluesky 上没有这个用户名。请检查拼写，格式类似 name.bsky.social。",
 		"Bluesky did not accept this handle and app password. Check both, or create a new app password and use that.": "Bluesky 没有接受这组用户名和应用密码。请检查两项是否填对，或新建一个应用密码再试。",
 		"This is not a Discord webhook address. It starts with https://discord.com/api/webhooks/.": "这不是 Discord 的 Webhook 地址。正确的地址以 https://discord.com/api/webhooks/ 开头。",
@@ -824,6 +813,33 @@
 		"invalid email change code": "验证码不对，请核对邮件里的 6 位数字。",
 		"email change code expired": "验证码已经过期。请点「重新发送验证码」。",
 		"new password must be different from the current password": "新密码不能和现在的密码一样。",
+		"Plans are not on sale yet, so nothing can be sent. Your drafts are kept.": "套餐还没有开始出售，暂时什么都发不出去。你的草稿都留着。",
+		"This comes with a plan. Choose one to use it.": "这项功能包含在套餐里，选好套餐就能用。",
+		"Without a plan you work alone. Choose a plan with members to invite someone.": "没有套餐时只能自己一个人用。选一个带成员的套餐，就能邀请别人。",
+		"Choose a plan to use more of this.": "想用更多，请选择套餐。",
+		"No plan was running when this repost was due.": "该转发的时候没有套餐在用，所以跳过了。",
+		"The last payment failed. Update the payment method, and the plan goes on.": "上次扣款没有成功。更新付款方式后，套餐就会继续。",
+		"The last payment failed. Update the payment method before changing the plan.": "上次扣款没有成功。请先更新付款方式，再换套餐。",
+		"This organization's plan is a gift. There is nothing to pay.": "这个组织的套餐由我们赠送，不需要付款。",
+		"This plan was bought in the phone app. Change it in the app store it was bought in.": "这个套餐是在手机 App 里买的，请到当时付款的应用商店里更改。",
+		"Somebody else on your team bought this plan in the app store. Only they can change it there.": "这个套餐是团队里另一位成员在应用商店买的，只有当时付款的人能到那里更改。",
+		"Your account in this app store already pays for another team's plan. Once that plan has ended, you can buy one here.": "你在这家应用商店的账号正在为另一个团队的套餐付款。等那个套餐结束，就可以在这里购买。",
+		"This purchase already belongs to another team. Sign in with the account it was bought for.": "这笔购买已经属于另一个团队。请用当时购买的账号登录。",
+		"The store does not know this purchase.": "应用商店里查不到这笔购买。",
+		"This product is none of the plans.": "这个商品不是任何一个套餐。",
+		"Cancel the subscription in the App Store or on Google Play, where it was bought. Then the account can be deleted.": "请先到购买时的应用商店（App Store 或 Google Play）取消订阅，然后就能删除账号。",
+		"Cancel the subscription in the App Store or on Google Play, where it was bought, before deleting this Organization": "请先到购买时的应用商店（App Store 或 Google Play）取消订阅，再删除这个组织",
+		"This checkout is closed. Choose a plan again.": "这次付款已经关闭，请重新选择套餐。",
+		"This organization already has a plan. Change it on the plan page.": "这个组织已经有套餐了，请到套餐页更改。",
+		"This organization has no plan to change. Choose one first.": "这个组织还没有套餐，请先选一个。",
+		"The subscription is already on this plan and billing period.": "现在用的就是这个套餐和付款周期。",
+		"The plan is set to end with this period. Keep it before changing it.": "套餐已经设为到期结束。请先恢复续订，再换套餐。",
+		"The payment for the change was declined, and the plan was not changed.": "换套餐的扣款被拒绝，套餐没有变。",
+		"The next bill is being prepared. Change the plan again in an hour.": "下一期账单正在生成，请一小时后再换套餐。",
+		"The subscription is not active, so its plan cannot be changed.": "这份订阅没有在用，不能换套餐。",
+		"End the plan of this organization first. Then the account can be deleted.": "请先结束这个组织的套餐，然后就能删除账号。",
+		"This customer pays for a plan or is on trial. Giving a plan now would hide it here while the payments go on. End their plan first.": "这位客户正在付费或试用。现在赠送会把原来的订阅盖住，而扣款仍会继续。请先结束原来的套餐。",
+		"the payment provider could not complete this request": "收款服务没能完成这次操作，请稍后再试。",
 		"finding and following people is not available on this service": "这项服务不提供找人和关注",
 		"automatic private messages are not available on this service": "这项服务不提供自动私信",
 		"automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」",
@@ -856,11 +872,6 @@
 		[
 			"^Connected account is missing required publishing scopes: (.+)$",
 			"这个账号缺少发布需要的权限：{1}。请重新连接账号，把权限都勾上。"
-		],
-		["^(\\d+) of (\\d+) posts are left this month\\.$", "本月还能发 {1} 条（共 {2} 条）。"],
-		[
-			"^All (\\d+) posts of this month are published or scheduled\\. The count starts again next month\\.$",
-			"本月的 {1} 条已经发完或排满，下个月重新计算。"
 		],
 		[
 			"^Schedule a post to keep your (\\d+)-week streak going\\.$",
@@ -937,6 +948,10 @@
 			"这个月的条数用完了（当前套餐每月 {1} 条）。"
 		],
 		[
+			"^Your plan includes (\\d+) posts? to X a month, and this month's are used up\\. X charges for every post\\.$",
+			"当前套餐每月可发 {1} 条 X 作品，本月的已经用完。X 按条收费。"
+		],
+		[
 			"^Your plan includes (\\d+) AI actions? a month, and this month's are used up\\.$",
 			"这个月的 AI 次数用完了（当前套餐每月 {1} 次）。"
 		],
@@ -963,10 +978,6 @@
 		[
 			"^Paused accounts: (.+)\\. This plan includes (\\d+) accounts; remove an account or upgrade the plan to post to them\\.$",
 			"这些账号已暂停：{1}。当前套餐包含 {2} 个账号；移除一个账号或升级套餐后，就能继续发到它们。"
-		],
-		[
-			"^Monthly post limit reached: this plan publishes (\\d+) posts a month, and this month's are used up or already scheduled\\. The count starts again on (.+)\\.$",
-			"这个月的条数用完了（当前套餐每月 {1} 条，已安排的也算），{2}恢复。"
 		],
 		[
 			"^(.+) rejected this post\\. Edit the text, media or destination settings, then publish again\\.$",
@@ -1133,6 +1144,30 @@
 		[
 			"^Publishing to (.+) is paused until it is reconnected\\.$",
 			"{1} 需要重新连接，在此之前无法发布作品。"
+		],
+		[
+			"^Choose a plan to publish, schedule or reply\\. Nothing was sent\\.(?: Plans: (\\S+))?$",
+			"先选一个套餐，才能发布、排期或回复。这次什么都没有发出去。"
+		],
+		[
+			"^Without a plan you have 1 workspace\\. Choose a plan with more workspaces to add another\\.$",
+			"没有套餐时可以有 1 个工作区。选一个工作区更多的套餐，就能再加。"
+		],
+		[
+			"^Without a plan you can connect (\\d+) accounts?\\. Choose a plan with more accounts to connect another\\.$",
+			"没有套餐时最多连接 {1} 个账号。选一个账号更多的套餐，就能继续连接。"
+		],
+		[
+			"^Without a plan you have (\\d+) AI actions? a month, and this month's are used up\\.$",
+			"没有套餐时每月有 {1} 次 AI 操作，这个月的已经用完。"
+		],
+		[
+			"^Without a plan you have ([\\d.]+ [MG]B) of storage, and this file does not fit in what is left\\. Delete files you no longer need or choose a plan\\.$",
+			"没有套餐时有 {1} 存储空间，剩下的放不下这个文件。请删掉不需要的文件，或选择套餐。"
+		],
+		[
+			"^Without a plan you have ([\\d.]+ [MG]B) of uploads a month, and this file does not fit in what is left\\. Choose a plan to upload it\\.$",
+			"没有套餐时每月可上传 {1}，剩下的放不下这个文件。选好套餐就能上传。"
 		]
 	]
 }

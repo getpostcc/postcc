@@ -296,7 +296,7 @@ func (h *OAuthHandler) Callback(api huma.API) {
 		Path:        "/accounts/{platform}/callback",
 		Summary:     "Handle OAuth callback from provider",
 		Tags:        []string{tagAccounts},
-		Middlewares: huma.Middlewares{middleware.OptionalAuthMiddleware(api, h.auth)},
+		Middlewares: huma.Middlewares{middleware.RequestMetadataMiddleware(), middleware.OptionalAuthMiddleware(api, h.auth)},
 		Errors:      []int{400},
 		Hidden:      true,
 	}, func(ctx context.Context, input *OAuthCallbackInput) (*huma.StreamResponse, error) {
@@ -636,7 +636,8 @@ func accountConnectionErrorMessage(err error) string {
 	case strings.EqualFold(msg, "active subscription required"):
 		return "Active subscription required to connect social accounts. Choose a plan in Billing, then try connecting again."
 	case errors.As(err, &limit):
-		return "Social account limit reached for this workspace. Upgrade your plan or disconnect an account, then try again."
+		// It names the number, and tells apart a plan that is full from no plan.
+		return string(limit)
 	default:
 		return "Failed to save account"
 	}

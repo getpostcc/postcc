@@ -781,6 +781,45 @@
 				"required": ["social_account_id", "settings"],
 				"type": "object"
 			},
+			"AccountNotUpdated": {
+				"additionalProperties": false,
+				"properties": {
+					"fields": {
+						"description": "What the account did not take: text, title, description, link, media or settings",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"lost": {
+						"description": "What the account no longer sends although it kept its own text of a removed segment: poll or link_card. Both belonged to the shared segment",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"platform": {
+						"type": "string"
+					},
+					"reason": {
+						"description": "own_version: the account has its own version of what changed. published: the post is out there. partly_published: the changed part of the thread is out there. unclear: it is not clear whether the post went out there",
+						"enum": ["own_version", "published", "partly_published", "unclear"],
+						"type": "string"
+					},
+					"social_account_id": {
+						"type": "string"
+					},
+					"target_key": {
+						"type": "string"
+					},
+					"username": {
+						"description": "Provider username without the leading @",
+						"type": "string"
+					}
+				},
+				"required": ["social_account_id", "platform", "reason", "fields"],
+				"type": "object"
+			},
 			"AccountOption": {
 				"additionalProperties": false,
 				"properties": {
@@ -1409,44 +1448,6 @@
 				"required": ["message"],
 				"type": "object"
 			},
-			"AllowanceGrantResponse": {
-				"additionalProperties": false,
-				"properties": {
-					"amount": {
-						"description": "How much it adds",
-						"format": "int64",
-						"type": "integer"
-					},
-					"created_at": {
-						"format": "date-time",
-						"type": "string"
-					},
-					"expires_at": {
-						"description": "When the grant stops counting; absent when it is permanent",
-						"format": "date-time",
-						"type": "string"
-					},
-					"limit_key": {
-						"description": "The limit this grant raises",
-						"type": "string"
-					},
-					"note": {
-						"description": "The administrator's reason",
-						"type": "string"
-					},
-					"source": {
-						"description": "A completed starter task or an administrator adjustment",
-						"enum": ["task", "admin"],
-						"type": "string"
-					},
-					"source_key": {
-						"description": "The task, or adjustment for an administrator's grant",
-						"type": "string"
-					}
-				},
-				"required": ["limit_key", "amount", "source", "source_key", "created_at"],
-				"type": "object"
-			},
 			"AnalyticsMetricMetadata": {
 				"additionalProperties": false,
 				"properties": {
@@ -1567,6 +1568,14 @@
 					"authenticated": {
 						"description": "Whether the request has a credential authorized for application bootstrap",
 						"type": "boolean"
+					},
+					"platforms": {
+						"description": "Platforms everybody can connect now, in the order to show them. The hosted service sends it with or without a credential. Missing when the server has nothing to say",
+						"examples": [["youtube", "bluesky"]],
+						"items": {
+							"type": "string"
+						},
+						"type": "array"
 					},
 					"selected_workspace_id": {
 						"type": ["string", "null"]
@@ -3063,32 +3072,6 @@
 				"required": ["workspace_id"],
 				"type": "object"
 			},
-			"BillingAddOnStatus": {
-				"additionalProperties": false,
-				"properties": {
-					"available": {
-						"description": "Whether units can be bought or given up now. False when the instance has no price for the add-on in this billing period.",
-						"type": "boolean"
-					},
-					"key": {
-						"description": "account: one more connected account. member: one more member, with five more accounts.",
-						"enum": ["account", "member"],
-						"type": "string"
-					},
-					"max_quantity": {
-						"description": "The most units this plan can hold",
-						"format": "int64",
-						"type": "integer"
-					},
-					"quantity": {
-						"description": "Units held now",
-						"format": "int64",
-						"type": "integer"
-					}
-				},
-				"required": ["key", "quantity", "max_quantity", "available"],
-				"type": "object"
-			},
 			"BillingCheckoutConfigResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -3121,12 +3104,6 @@
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
-					},
-					"add_on_quantity": {
-						"description": "Units of the plan's add-on to hold after the change: extra accounts on Starter and Pro, extra members on Team. Left out, the units held now are kept where the plan moved to offers the same add-on. Name the plan in force with a new number to change the units alone.",
-						"format": "int64",
-						"minimum": 0,
-						"type": "integer"
 					},
 					"billing_period": {
 						"default": "monthly",
@@ -3189,11 +3166,6 @@
 						"enum": ["charge", "credit", "none"],
 						"type": "string"
 					},
-					"add_on_quantity": {
-						"description": "Units of the plan's add-on held after the change",
-						"format": "int64",
-						"type": "integer"
-					},
 					"amount": {
 						"description": "What the change charges or credits now, in the currency's lowest denomination",
 						"format": "int64",
@@ -3212,7 +3184,9 @@
 							"past_due",
 							"cancellation_scheduled",
 							"not_active",
-							"renewal_due"
+							"renewal_due",
+							"gift",
+							"bought_in_app"
 						],
 						"type": "string"
 					},
@@ -3249,14 +3223,7 @@
 						"type": "integer"
 					}
 				},
-				"required": [
-					"plan_id",
-					"billing_period",
-					"amount",
-					"recurring_amount",
-					"add_on_quantity",
-					"over"
-				],
+				"required": ["plan_id", "billing_period", "amount", "recurring_amount", "over"],
 				"type": "object"
 			},
 			"BillingPlanChangeResponse": {
@@ -3269,11 +3236,6 @@
 						"readOnly": true,
 						"type": "string"
 					},
-					"add_on_quantity": {
-						"description": "Units of the plan's add-on now held",
-						"format": "int64",
-						"type": "integer"
-					},
 					"billing_period": {
 						"description": "Billing period now in force",
 						"enum": ["monthly", "annual"],
@@ -3284,7 +3246,7 @@
 						"type": "string"
 					}
 				},
-				"required": ["plan_id", "billing_period", "add_on_quantity"],
+				"required": ["plan_id", "billing_period"],
 				"type": "object"
 			},
 			"BillingStatusResponse": {
@@ -3301,16 +3263,12 @@
 						"description": "Whether failed payment currently restricts paid-plan access",
 						"type": "boolean"
 					},
-					"add_on": {
-						"$ref": "#/components/schemas/BillingAddOnStatus",
-						"description": "The add-on the plan of a provider subscription offers. Absent when the plan offers none."
-					},
 					"billing_contact_email": {
 						"description": "Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing",
 						"type": "string"
 					},
 					"billing_period": {
-						"description": "How often the subscription is billed. Absent when its price is not one of the plans'.",
+						"description": "How often the subscription is billed. Absent for a plan nobody is billed for.",
 						"enum": ["monthly", "annual"],
 						"type": "string"
 					},
@@ -3410,27 +3368,30 @@
 						"description": "Authenticated customer's checkout email",
 						"type": "string"
 					},
+					"due_today_usd": {
+						"description": "US dollars due today, before tax: zero with a trial",
+						"format": "int64",
+						"type": "integer"
+					},
 					"environment": {
 						"description": "Explicit Paddle.js environment: sandbox or production",
+						"type": "string"
+					},
+					"first_charge_at": {
+						"description": "When the first payment is due if the checkout is completed now (UTC)",
 						"type": "string"
 					},
 					"id": {
 						"description": "OpenPost checkout attempt or Paddle portal session ID",
 						"type": "string"
 					},
+					"list_price_usd": {
+						"description": "Price of the billing period in US dollars, before tax",
+						"format": "int64",
+						"type": "integer"
+					},
 					"plan_id": {
 						"description": "OpenPost plan ID",
-						"type": "string"
-					},
-					"price_ids": {
-						"additionalProperties": {
-							"type": "string"
-						},
-						"description": "Paddle price IDs for localized previews in the selected billing period",
-						"type": "object"
-					},
-					"provider_price_id": {
-						"description": "Paddle price ID for the selected plan and period",
 						"type": "string"
 					},
 					"purpose": {
@@ -3441,9 +3402,14 @@
 						"description": "OpenPost URL used after Paddle checkout completes",
 						"type": "string"
 					},
-					"trial_ends_at": {
-						"description": "Expected end of the 14-day trial",
+					"transaction_id": {
+						"description": "Paddle transaction the browser opens. It fixes the plan, the price and the trial.",
 						"type": "string"
+					},
+					"trial_days": {
+						"description": "Days of free trial. Absent when the trial was used before.",
+						"format": "int64",
+						"type": "integer"
 					},
 					"url": {
 						"description": "OpenPost checkout URL or short-lived Paddle customer portal URL",
@@ -3795,6 +3761,50 @@
 					}
 				},
 				"required": ["canceled"],
+				"type": "object"
+			},
+			"CancelPlanInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CancelPlanInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"at_once": {
+						"description": "End the plan now instead of with its period. Nothing is paid back for the rest.",
+						"type": "boolean"
+					},
+					"organization_id": {
+						"description": "Organization ID",
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"type": "string"
+					}
+				},
+				"type": "object"
+			},
+			"CancelPlanOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/CancelPlanOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"ends_at": {
+						"description": "When the plan ends (UTC)",
+						"format": "date-time",
+						"type": "string"
+					}
+				},
+				"required": ["ends_at"],
 				"type": "object"
 			},
 			"CapabilitiesOutputBody": {
@@ -4980,6 +4990,15 @@
 					},
 					"consumed": {
 						"type": "boolean"
+					},
+					"paid_back": {
+						"description": "Money was taken for the refused payment, and all of it goes back without anybody asking for it",
+						"type": "boolean"
+					},
+					"refused": {
+						"description": "Why a payment did not start a plan. second_plan: the organization already has one; trial_used: its free trial was used before; checkout_canceled: the checkout was given up",
+						"enum": ["second_plan", "trial_used", "second_payment", "checkout_canceled"],
+						"type": "string"
 					},
 					"return_path": {
 						"type": "string"
@@ -12876,6 +12895,77 @@
 				"required": ["date", "value"],
 				"type": "object"
 			},
+			"InstanceMilestoneCohort": {
+				"additionalProperties": false,
+				"properties": {
+					"client": {
+						"description": "The client these people signed up with",
+						"enum": ["web", "ios", "android", "other"],
+						"type": "string"
+					},
+					"connected_account": {
+						"description": "How many of them have connected an account since",
+						"format": "int64",
+						"type": "integer"
+					},
+					"published": {
+						"description": "How many of them have had a post published since",
+						"format": "int64",
+						"type": "integer"
+					},
+					"signed_up": {
+						"description": "People who signed up that week",
+						"format": "int64",
+						"type": "integer"
+					},
+					"started_trial": {
+						"description": "How many of them have started a trial since",
+						"format": "int64",
+						"type": "integer"
+					},
+					"week_start": {
+						"description": "The Monday the week starts on, UTC",
+						"format": "date",
+						"type": "string"
+					},
+					"wrote_post": {
+						"description": "How many of them have written a post since",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"week_start",
+					"client",
+					"signed_up",
+					"connected_account",
+					"wrote_post",
+					"started_trial",
+					"published"
+				],
+				"type": "object"
+			},
+			"InstanceMilestonesResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/InstanceMilestonesResponse.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"cohorts": {
+						"description": "Newest week first; weeks and clients without a sign-up are left out",
+						"items": {
+							"$ref": "#/components/schemas/InstanceMilestoneCohort"
+						},
+						"type": ["array", "null"]
+					}
+				},
+				"required": ["cohorts"],
+				"type": "object"
+			},
 			"InstanceOverviewResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -13264,6 +13354,43 @@
 				],
 				"type": "object"
 			},
+			"InstanceUserSignUp": {
+				"additionalProperties": false,
+				"properties": {
+					"campaign": {
+						"type": "string"
+					},
+					"country": {
+						"description": "Two-letter country code",
+						"type": "string"
+					},
+					"landing_page": {
+						"description": "Path of the first page they opened",
+						"type": "string"
+					},
+					"medium": {
+						"type": "string"
+					},
+					"method": {
+						"description": "email, sso, or the provider the person signed in with",
+						"type": "string"
+					},
+					"referrer": {
+						"description": "Host of the site the person came from",
+						"type": "string"
+					},
+					"source": {
+						"description": "What brought the person. Empty when they came directly, absent when it was not recorded",
+						"type": "string"
+					},
+					"surface": {
+						"enum": ["web", "ios", "android"],
+						"type": "string"
+					}
+				},
+				"required": ["surface", "method"],
+				"type": "object"
+			},
 			"InstanceUserSummaryResponse": {
 				"additionalProperties": false,
 				"properties": {
@@ -13273,6 +13400,10 @@
 						"format": "uri",
 						"readOnly": true,
 						"type": "string"
+					},
+					"sign_up": {
+						"$ref": "#/components/schemas/InstanceUserSignUp",
+						"description": "Where the account came from; absent for accounts made before this was recorded and for those an administrator made"
 					},
 					"usage": {
 						"$ref": "#/components/schemas/WorkspaceAllowanceResponse",
@@ -13526,6 +13657,27 @@
 					}
 				},
 				"required": ["joined"],
+				"type": "object"
+			},
+			"KeepPlanInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/KeepPlanInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"organization_id": {
+						"description": "Organization ID",
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"type": "string"
+					}
+				},
 				"type": "object"
 			},
 			"LibraryReference": {
@@ -14094,33 +14246,6 @@
 					}
 				},
 				"required": ["enabled", "providers"],
-				"type": "object"
-			},
-			"ListUserAllowanceGrantsOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": [
-							"https://example.com/api/v1/schemas/ListUserAllowanceGrantsOutputBody.json"
-						],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"grants": {
-						"description": "Every grant on record, including expired ones",
-						"items": {
-							"$ref": "#/components/schemas/AllowanceGrantResponse"
-						},
-						"type": ["array", "null"]
-					},
-					"organization_id": {
-						"description": "The user's personal organization",
-						"type": "string"
-					}
-				},
-				"required": ["organization_id", "grants"],
 				"type": "object"
 			},
 			"ListWorkspaceAccountLastChoicesOutputBody": {
@@ -15537,6 +15662,10 @@
 							"refused"
 						],
 						"type": "string"
+					},
+					"waits_until": {
+						"description": "Set while adding it waits for the platform's next day, because this instance used most of today's quota. It is added by itself after this time.",
+						"type": "string"
 					}
 				},
 				"required": ["extra", "reason", "adding"],
@@ -16302,6 +16431,69 @@
 					}
 				},
 				"required": ["reauth_grant"],
+				"type": "object"
+			},
+			"OpenStorePurchaseInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/OpenStorePurchaseInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"app_transaction_id": {
+						"description": "App Store only: the customer's appTransactionID (AppTransaction, from iOS 16). Without it there is no intro_offer_jws.",
+						"maxLength": 64,
+						"type": "string"
+					},
+					"product_id": {
+						"description": "The product the customer chose",
+						"maxLength": 200,
+						"minLength": 1,
+						"type": "string"
+					},
+					"store": {
+						"description": "The store that sells the plan",
+						"enum": ["app_store", "google_play"],
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "store", "product_id"],
+				"type": "object"
+			},
+			"OpenStorePurchaseOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/OpenStorePurchaseOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"id": {
+						"description": "Hand this to the store with the payment",
+						"format": "uuid",
+						"type": "string"
+					},
+					"intro_offer_jws": {
+						"description": "App Store only, and only when trial_days is 0: hand it to StoreKit with the purchase as introductoryOfferEligibility(compactJWS:), and Apple charges at once. It is for this one purchase.",
+						"type": "string"
+					},
+					"trial_days": {
+						"description": "Days of free trial the plan starts with. There is one trial for a person and one for an organization, on the website and in both stores together. Zero when it was used before: the app then says nothing of a free trial and buys the product without the store's. On Google Play that is the base plan without an offer, in the App Store see intro_offer_jws.",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": ["id", "trial_days"],
 				"type": "object"
 			},
 			"Opportunity": {
@@ -17261,6 +17453,69 @@
 					}
 				},
 				"required": ["id", "name", "default", "position", "times"],
+				"type": "object"
+			},
+			"PlanOfferResponse": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/PlanOfferResponse.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"ask_people": {
+						"description": "Names of the people who may, when the signed-in person may not",
+						"items": {
+							"type": "string"
+						},
+						"type": ["array", "null"]
+					},
+					"can_manage_billing": {
+						"description": "Whether the signed-in person may choose a plan for this organization",
+						"type": "boolean"
+					},
+					"first_charge_at": {
+						"description": "When the first payment would be due if the plan started now (UTC)",
+						"format": "date-time",
+						"type": "string"
+					},
+					"on_sale": {
+						"description": "Whether a plan can be bought on this instance now",
+						"type": "boolean"
+					},
+					"social_accounts": {
+						"description": "Connected accounts of the organization",
+						"format": "int64",
+						"type": "integer"
+					},
+					"suggested_plan_id": {
+						"description": "The smallest plan with room for what the organization uses now",
+						"enum": ["founder", "team", "agency"],
+						"type": "string"
+					},
+					"team_members": {
+						"description": "Members and open invitations of the organization",
+						"format": "int64",
+						"type": "integer"
+					},
+					"trial_days": {
+						"description": "Days of free trial the first plan starts with. Zero when the trial was used before; the first payment is then due today.",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"on_sale",
+					"can_manage_billing",
+					"ask_people",
+					"trial_days",
+					"first_charge_at",
+					"suggested_plan_id",
+					"social_accounts",
+					"team_members"
+				],
 				"type": "object"
 			},
 			"PlanScratchpadInputBody": {
@@ -19584,6 +19839,13 @@
 						"readOnly": true,
 						"type": "string"
 					},
+					"accounts_not_updated": {
+						"description": "In the answer to an edit without renditions: the accounts that something in it did not reach, because they have their own version or the post is out there already. Send renditions to change an account's own version. In the answer to an edit with renditions: the accounts whose text of a removed segment came back without part_removed. Omitted when there are none",
+						"items": {
+							"$ref": "#/components/schemas/AccountNotUpdated"
+						},
+						"type": ["array", "null"]
+					},
 					"actual_run_at": {
 						"type": "string"
 					},
@@ -19618,6 +19880,10 @@
 						"type": "string"
 					},
 					"goal": {
+						"type": "string"
+					},
+					"held_at": {
+						"description": "When the post's time came while no plan was running (UTC). Nothing of it was sent; it goes out once it gets a new time.",
 						"type": "string"
 					},
 					"id": {
@@ -20246,7 +20512,7 @@
 						"type": "string"
 					},
 					"segments": {
-						"description": "Replacement ordered canonical segments",
+						"description": "Replacement ordered canonical segments. Each one is matched to a stored segment by ID, else by its body or position. An edit that adds or removes segments and rewords others needs the IDs if a segment has media, settings or an account's own text; without them it is refused. Without renditions, every account takes the change unless it has its own version or the post is out there already (see accounts_not_updated), and a segment keeps the title, description, url, media and settings it leaves out; an empty value removes them",
 						"items": {
 							"$ref": "#/components/schemas/PublicationSegmentInput"
 						},
@@ -20257,7 +20523,7 @@
 						"type": "string"
 					},
 					"source_text": {
-						"description": "Canonical source text",
+						"description": "Canonical source text: the body of the first segment",
 						"type": "string"
 					},
 					"source_url": {
@@ -20918,6 +21184,60 @@
 				"required": ["remaining"],
 				"type": "object"
 			},
+			"RedeemStorePurchaseInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RedeemStorePurchaseInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"product_id": {
+						"description": "The product the customer chose. What counts is what the store says.",
+						"maxLength": 200,
+						"type": "string"
+					},
+					"proof": {
+						"description": "What the store gave the app: the signed transaction at Apple, the purchase token at Google",
+						"maxLength": 65536,
+						"minLength": 1,
+						"type": "string"
+					},
+					"store": {
+						"description": "The store that sold the plan",
+						"enum": ["app_store", "google_play"],
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id", "store", "proof"],
+				"type": "object"
+			},
+			"RedeemStorePurchaseOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RedeemStorePurchaseOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"status": {
+						"description": "done: the plan is what the store says. pending: the customer still has to pay, in cash for example; the plan starts by itself once the store reports the payment.",
+						"enum": ["done", "pending"],
+						"type": "string"
+					}
+				},
+				"required": ["status"],
+				"type": "object"
+			},
 			"RefreshAnalyticsInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -21133,6 +21453,10 @@
 					"purchase_choice_token": {
 						"description": "Integrity-protected hosted plan and billing-period choice; required for hosted registration",
 						"type": "string"
+					},
+					"sign_up_origin": {
+						"$ref": "#/components/schemas/SignUpOrigin",
+						"description": "How the person got to the sign-up page. Stored once with the account, for statistics only"
 					},
 					"username": {
 						"description": "Optional unique public username; OpenPost creates one from the email when omitted",
@@ -21583,6 +21907,10 @@
 						"description": "Whether destination media follows the canonical segment",
 						"type": "boolean"
 					},
+					"part_removed": {
+						"description": "Marks text this account keeps of a segment that is gone from the shared post. publication_segment_id then only says where the text stands, and it takes nothing from that segment. Send true back where it was read. If such text comes back without this field, the mark is put back and accounts_not_updated names the account. Send false to let the text stand for its segment",
+						"type": "boolean"
+					},
 					"publication_segment_id": {
 						"description": "Server canonical segment ID, or its matching client segment reference in the same request",
 						"type": "string"
@@ -21684,6 +22012,10 @@
 							"$ref": "#/components/schemas/MediaSummary"
 						},
 						"type": ["array", "null"]
+					},
+					"part_removed": {
+						"description": "The account keeps this text although its segment is gone from the shared post. publication_segment_id then only says where the text stands",
+						"type": "boolean"
 					},
 					"position": {
 						"format": "int64",
@@ -22228,6 +22560,80 @@
 					}
 				},
 				"required": ["email"],
+				"type": "object"
+			},
+			"RescheduleHeldPostsInputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RescheduleHeldPostsInputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "Posting plan whose free times are filled; the default plan when omitted",
+						"type": "string"
+					},
+					"workspace_id": {
+						"description": "Workspace ID",
+						"minLength": 1,
+						"type": "string"
+					}
+				},
+				"required": ["workspace_id"],
+				"type": "object"
+			},
+			"RescheduleHeldPostsOutputBody": {
+				"additionalProperties": false,
+				"properties": {
+					"$schema": {
+						"description": "A URL to the JSON Schema for this object.",
+						"examples": ["https://example.com/api/v1/schemas/RescheduleHeldPostsOutputBody.json"],
+						"format": "uri",
+						"readOnly": true,
+						"type": "string"
+					},
+					"left": {
+						"description": "Held posts that are not in this answer yet. Ask again for them.",
+						"format": "int64",
+						"type": "integer"
+					},
+					"posts": {
+						"description": "The posts of this request, in the order in which they were planned before",
+						"items": {
+							"$ref": "#/components/schemas/RescheduledPost"
+						},
+						"type": ["array", "null"]
+					},
+					"timezone": {
+						"description": "Workspace time zone",
+						"type": "string"
+					}
+				},
+				"required": ["timezone", "posts", "left"],
+				"type": "object"
+			},
+			"RescheduledPost": {
+				"additionalProperties": false,
+				"properties": {
+					"error": {
+						"description": "Why the post still waits",
+						"type": "string"
+					},
+					"publication_id": {
+						"type": "string"
+					},
+					"scheduled_at": {
+						"description": "The new time (UTC). Absent when the post could not be placed.",
+						"type": "string"
+					},
+					"title": {
+						"type": "string"
+					}
+				},
+				"required": ["publication_id"],
 				"type": "object"
 			},
 			"ResendEmailVerificationInputBody": {
@@ -24939,61 +25345,6 @@
 				"required": ["language"],
 				"type": "object"
 			},
-			"SetUserAllowanceGrantInputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/SetUserAllowanceGrantInputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"amount": {
-						"description": "How much to add on top of the free plan. Zero removes the adjustment.",
-						"format": "int64",
-						"minimum": 0,
-						"type": "integer"
-					},
-					"expires_at": {
-						"description": "When the adjustment ends. Omit for a permanent one.",
-						"format": "date-time",
-						"type": "string"
-					},
-					"note": {
-						"description": "Why, for the record",
-						"maxLength": 500,
-						"type": "string"
-					}
-				},
-				"required": ["amount"],
-				"type": "object"
-			},
-			"SetUserAllowanceGrantOutputBody": {
-				"additionalProperties": false,
-				"properties": {
-					"$schema": {
-						"description": "A URL to the JSON Schema for this object.",
-						"examples": ["https://example.com/api/v1/schemas/SetUserAllowanceGrantOutputBody.json"],
-						"format": "uri",
-						"readOnly": true,
-						"type": "string"
-					},
-					"amount": {
-						"description": "The adjustment now in force; zero when removed",
-						"format": "int64",
-						"type": "integer"
-					},
-					"limit_key": {
-						"type": "string"
-					},
-					"organization_id": {
-						"type": "string"
-					}
-				},
-				"required": ["organization_id", "limit_key", "amount"],
-				"type": "object"
-			},
 			"SetUserPlanInputBody": {
 				"additionalProperties": false,
 				"properties": {
@@ -25567,6 +25918,32 @@
 				"required": ["parts"],
 				"type": "object"
 			},
+			"SignUpOrigin": {
+				"additionalProperties": false,
+				"properties": {
+					"campaign": {
+						"description": "Campaign name, such as utm_campaign",
+						"type": "string"
+					},
+					"landing_page": {
+						"description": "Path of the first page the person opened",
+						"type": "string"
+					},
+					"medium": {
+						"description": "Campaign medium, such as utm_medium",
+						"type": "string"
+					},
+					"referrer": {
+						"description": "Host of the site the person came from",
+						"type": "string"
+					},
+					"source": {
+						"description": "Campaign source, such as utm_source",
+						"type": "string"
+					}
+				},
+				"type": "object"
+			},
 			"SignedMediaUploadPart": {
 				"additionalProperties": false,
 				"properties": {
@@ -26005,46 +26382,13 @@
 						"description": "Task key: first_draft, first_account, invite_colleague, first_post, weekly_goal, second_language, second_platform or three_in_week",
 						"type": "string"
 					},
-					"reward": {
-						"$ref": "#/components/schemas/StarterTaskReward",
-						"description": "What finishing the task gives. Absent when rewards do not apply."
-					},
-					"reward_pending": {
-						"description": "Whether the task is finished and its reward not yet paid",
-						"type": "boolean"
-					},
-					"rewarded": {
-						"description": "Whether the reward was paid. The seat of invite_colleague is paid before the task is done.",
-						"type": "boolean"
-					},
 					"state": {
 						"description": "Where the task stands",
-						"enum": ["locked", "open", "done", "skipped"],
-						"type": "string"
-					},
-					"unlock_day": {
-						"description": "The day, counted from 1, on which the task unlocks while rewards apply",
-						"format": "int64",
-						"type": "integer"
-					}
-				},
-				"required": ["key", "state", "unlock_day", "rewarded", "reward_pending"],
-				"type": "object"
-			},
-			"StarterTaskReward": {
-				"additionalProperties": false,
-				"properties": {
-					"amount": {
-						"description": "How much the reward adds to the limit",
-						"format": "int64",
-						"type": "integer"
-					},
-					"limit_key": {
-						"description": "The limit the reward raises for good",
+						"enum": ["open", "done", "skipped"],
 						"type": "string"
 					}
 				},
-				"required": ["limit_key", "amount"],
+				"required": ["key", "state"],
 				"type": "object"
 			},
 			"StarterTasksResponse": {
@@ -26057,29 +26401,13 @@
 						"readOnly": true,
 						"type": "string"
 					},
-					"day": {
-						"description": "Day of the organization's life, counted from 1 in the Workspace's time zone",
-						"format": "int64",
-						"type": "integer"
-					},
 					"draft_id": {
 						"description": "The Workspace's most recently edited draft with content, so the publish task can open it; empty when there is none",
 						"type": "string"
 					},
-					"paid": {
-						"description": "Keys of the tasks whose reward this request paid. Always empty on a read.",
-						"items": {
-							"type": "string"
-						},
-						"type": ["array", "null"]
-					},
 					"profile": {
 						"$ref": "#/components/schemas/StarterProfile",
 						"description": "What the organization said about itself after signing up"
-					},
-					"rewards": {
-						"description": "Whether days and rewards apply: the organization is on the free plan",
-						"type": "boolean"
 					},
 					"tasks": {
 						"description": "The starter tasks in order",
@@ -26089,7 +26417,7 @@
 						"type": ["array", "null"]
 					}
 				},
-				"required": ["profile", "rewards", "day", "tasks", "draft_id", "paid"],
+				"required": ["profile", "tasks", "draft_id"],
 				"type": "object"
 			},
 			"StateStruct": {
@@ -31856,29 +32184,13 @@
 			"WorkspaceAllowanceItem": {
 				"additionalProperties": false,
 				"properties": {
-					"granted": {
-						"description": "The part of the limit added by starter tasks, a trial or an administrator",
-						"format": "int64",
-						"type": "integer"
-					},
 					"key": {
 						"description": "What is limited",
-						"enum": [
-							"publications_monthly",
-							"social_accounts",
-							"team_members",
-							"ai_actions_monthly",
-							"media_bytes_stored"
-						],
+						"enum": ["social_accounts", "team_members", "ai_actions_monthly", "media_bytes_stored"],
 						"type": "string"
 					},
 					"limit": {
-						"description": "The limit in force, including granted amounts. Zero when unlimited.",
-						"format": "int64",
-						"type": "integer"
-					},
-					"queued": {
-						"description": "Monthly posts only: posts waiting to go out this month that are not counted in used yet",
+						"description": "The limit in force. Zero when unlimited.",
 						"format": "int64",
 						"type": "integer"
 					},
@@ -31887,12 +32199,12 @@
 						"type": "boolean"
 					},
 					"used": {
-						"description": "How much is used now. Accounts, members and stored media are counted across every Workspace of the organization. For monthly posts: posts that went out this month, or whose outcome is still unknown.",
+						"description": "How much is used now. Accounts, members and stored media are counted across every Workspace of the organization.",
 						"format": "int64",
 						"type": "integer"
 					}
 				},
-				"required": ["key", "unlimited", "limit", "granted", "used", "queued"],
+				"required": ["key", "unlimited", "limit", "used"],
 				"type": "object"
 			},
 			"WorkspaceAllowanceResponse": {
@@ -31918,26 +32230,21 @@
 						"type": "string"
 					},
 					"plan_id": {
-						"description": "The plan the limits come from: free, a paid plan ID, or selfhost",
+						"description": "The plan the limits come from: a plan ID, none while there is no plan, or selfhost",
 						"type": "string"
-					},
-					"published_video_days": {
-						"description": "Days a video's file is kept after its post went out, before the daily cleanup moves it to the trash. Zero when the plan keeps every file.",
-						"format": "int64",
-						"type": "integer"
 					},
 					"renews_at": {
 						"description": "When the monthly counts start again (UTC)",
 						"format": "date-time",
 						"type": "string"
 					},
+					"standing": {
+						"$ref": "#/components/schemas/WorkspacePlanStanding",
+						"description": "Where the organization stands with its plan"
+					},
 					"subscription_required": {
 						"description": "Whether nothing is allowed until a subscription is active",
 						"type": "boolean"
-					},
-					"trial": {
-						"$ref": "#/components/schemas/WorkspaceAllowanceTrial",
-						"description": "The sign-up trial that is raising the free plan's limits now. Absent when none is running."
 					},
 					"workspaces": {
 						"$ref": "#/components/schemas/WorkspaceAllowanceCount",
@@ -31947,28 +32254,12 @@
 				"required": [
 					"plan_id",
 					"subscription_required",
+					"standing",
 					"period_start",
 					"renews_at",
 					"items",
-					"workspaces",
-					"published_video_days"
+					"workspaces"
 				],
-				"type": "object"
-			},
-			"WorkspaceAllowanceTrial": {
-				"additionalProperties": false,
-				"properties": {
-					"ends_at": {
-						"description": "When the limits go back to the free plan's (UTC)",
-						"format": "date-time",
-						"type": "string"
-					},
-					"plan_id": {
-						"description": "The paid plan whose limits the trial lends",
-						"type": "string"
-					}
-				},
-				"required": ["plan_id", "ends_at"],
 				"type": "object"
 			},
 			"WorkspaceDeletionBlocker": {
@@ -32245,6 +32536,81 @@
 					"status",
 					"created_at",
 					"updated_at"
+				],
+				"type": "object"
+			},
+			"WorkspacePlanStanding": {
+				"additionalProperties": false,
+				"properties": {
+					"billing_period": {
+						"description": "How often the plan is billed. Absent when nobody is billed.",
+						"enum": ["monthly", "annual"],
+						"type": "string"
+					},
+					"can_publish": {
+						"description": "Whether posts, replies and messages can go out now. Connecting accounts, writing and planning work either way.",
+						"type": "boolean"
+					},
+					"cancel_at_period_end": {
+						"description": "Whether the plan was canceled and ends on ends_at without another payment",
+						"type": "boolean"
+					},
+					"ended_at": {
+						"description": "When the plan ended (UTC)",
+						"format": "date-time",
+						"type": "string"
+					},
+					"ends_at": {
+						"description": "When the trial or the paid period ends (UTC): the day of the next payment, or the last day when the plan was canceled",
+						"format": "date-time",
+						"type": "string"
+					},
+					"grace_ends_at": {
+						"description": "Until when publishing goes on although the payment of a renewal failed (UTC)",
+						"format": "date-time",
+						"type": "string"
+					},
+					"missed_posts": {
+						"description": "Scheduled posts of this Workspace whose time passed while no plan was running. They go out once somebody gives them a new time, and are counted until then.",
+						"format": "int64",
+						"type": "integer"
+					},
+					"on_sale": {
+						"description": "Whether a plan can be bought on this instance now",
+						"type": "boolean"
+					},
+					"past_due_since": {
+						"description": "When the payment first failed (UTC)",
+						"format": "date-time",
+						"type": "string"
+					},
+					"plan_id": {
+						"description": "The plan the organization has, also while a payment is missing, or had last. Absent when it never had one.",
+						"type": "string"
+					},
+					"provider": {
+						"description": "Where the plan is paid. A plan of a phone store is changed and canceled there. Absent when nobody is billed.",
+						"enum": ["paddle", "app_store", "google_play"],
+						"type": "string"
+					},
+					"state": {
+						"description": "self_hosted: this instance has no plans. none: no plan yet. trialing: the free trial runs. active: paid. past_due: a payment failed. ended: the plan is over. gift: the plan is given, and nothing is ever charged.",
+						"enum": ["self_hosted", "none", "trialing", "active", "past_due", "ended", "gift"],
+						"type": "string"
+					},
+					"waiting_posts": {
+						"description": "Scheduled posts of this Workspace that wait because no plan is running. Zero while one runs.",
+						"format": "int64",
+						"type": "integer"
+					}
+				},
+				"required": [
+					"state",
+					"can_publish",
+					"on_sale",
+					"cancel_at_period_end",
+					"waiting_posts",
+					"missed_posts"
 				],
 				"type": "object"
 			},
@@ -37392,6 +37758,82 @@
 				"tags": ["Admin"]
 			}
 		},
+		"/admin/milestones": {
+			"get": {
+				"description": "Groups the people who signed up by week and client and counts how many of them have reached each step since: a connected account, a first post, a trial and a published post. Accounts that an administrator created and accounts that were deleted are not counted. Requires an instance-admin browser session.",
+				"operationId": "get-instance-milestones",
+				"parameters": [
+					{
+						"description": "How many weeks to return, the running one included",
+						"explode": false,
+						"in": "query",
+						"name": "weeks",
+						"schema": {
+							"default": 12,
+							"description": "How many weeks to return, the running one included",
+							"format": "int64",
+							"maximum": 52,
+							"minimum": 1,
+							"type": "integer"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/InstanceMilestonesResponse"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"401": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unauthorized"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Count how far new users come",
+				"tags": ["Admin"]
+			}
+		},
 		"/admin/overview": {
 			"get": {
 				"description": "Returns instance-wide account, workspace, and publication activity totals for an instance administrator.",
@@ -38121,200 +38563,6 @@
 					}
 				},
 				"summary": "Create a user account",
-				"tags": ["Admin"]
-			}
-		},
-		"/admin/users/{user_id}/allowance-grants": {
-			"get": {
-				"description": "Lists what raises the free plan's limits for the user's personal organization: rewards for completed starter tasks and administrator adjustments.",
-				"operationId": "list-user-allowance-grants",
-				"parameters": [
-					{
-						"description": "Target user ID",
-						"in": "path",
-						"name": "user_id",
-						"required": true,
-						"schema": {
-							"description": "Target user ID",
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/ListUserAllowanceGrantsOutputBody"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"401": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unauthorized"
-					},
-					"403": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Forbidden"
-					},
-					"404": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Not Found"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"summary": "List a user's allowance grants",
-				"tags": ["Admin"]
-			}
-		},
-		"/admin/users/{user_id}/allowance-grants/{limit_key}": {
-			"put": {
-				"description": "Sets how much an administrator adds to one limit of the free plan for the user's personal organization. One adjustment exists per limit: a new amount replaces it and zero removes it. It does not change a paid plan's limits.",
-				"operationId": "set-user-allowance-grant",
-				"parameters": [
-					{
-						"description": "Target user ID",
-						"in": "path",
-						"name": "user_id",
-						"required": true,
-						"schema": {
-							"description": "Target user ID",
-							"type": "string"
-						}
-					},
-					{
-						"description": "The limit to raise: publications_monthly, social_accounts, team_members, media_bytes_stored, media_bytes_uploaded_monthly or workspaces",
-						"in": "path",
-						"name": "limit_key",
-						"required": true,
-						"schema": {
-							"description": "The limit to raise: publications_monthly, social_accounts, team_members, media_bytes_stored, media_bytes_uploaded_monthly or workspaces",
-							"type": "string"
-						}
-					}
-				],
-				"requestBody": {
-					"content": {
-						"application/json": {
-							"schema": {
-								"$ref": "#/components/schemas/SetUserAllowanceGrantInputBody"
-							}
-						}
-					},
-					"required": true
-				},
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/SetUserAllowanceGrantOutputBody"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"400": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Bad Request"
-					},
-					"401": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unauthorized"
-					},
-					"403": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Forbidden"
-					},
-					"404": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Not Found"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"summary": "Set an administrator allowance adjustment",
 				"tags": ["Admin"]
 			}
 		},
@@ -43940,6 +44188,106 @@
 				"tags": ["Auth"]
 			}
 		},
+		"/billing/cancel": {
+			"post": {
+				"description": "Ends the plan when the paid period or the free trial is over, without another payment. at_once ends it now. Canceling twice changes nothing. A refusal answers 409 and names its reason in errors[0].message.",
+				"operationId": "cancel-plan",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/CancelPlanInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/CancelPlanOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Cancel the plan",
+				"tags": ["Billing"]
+			}
+		},
 		"/billing/checkout": {
 			"post": {
 				"operationId": "create-billing-checkout",
@@ -43984,6 +44332,16 @@
 						},
 						"description": "Forbidden"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -44013,6 +44371,16 @@
 							}
 						},
 						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Create billing checkout",
@@ -44096,6 +44464,16 @@
 						},
 						"description": "Not Found"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -44125,6 +44503,16 @@
 							}
 						},
 						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Resume a billing checkout",
@@ -44133,6 +44521,7 @@
 		},
 		"/billing/checkout/{attempt_id}/return": {
 			"get": {
+				"description": "Ask again every second or two after the payment form was completed, until status is success or failed. The server asks the payment provider itself, so the answer does not wait for a webhook. return_path is given once.",
 				"operationId": "consume-billing-checkout-return",
 				"parameters": [
 					{
@@ -44186,9 +44575,195 @@
 							}
 						},
 						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
 					}
 				},
-				"summary": "Confirm and consume a billing checkout return",
+				"summary": "Ask whether a checkout's plan has started",
+				"tags": ["Billing"]
+			}
+		},
+		"/billing/keep": {
+			"post": {
+				"description": "Keeps a plan that was canceled and has not ended yet. It goes on being billed as before.",
+				"operationId": "keep-plan",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/KeepPlanInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"204": {
+						"description": "No Content"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Take back a cancellation",
+				"tags": ["Billing"]
+			}
+		},
+		"/billing/offer": {
+			"get": {
+				"description": "Says whether plans can be bought now, whether the first one starts with a free trial and when it would first be charged, which plan is large enough for what the organization already uses, and who can choose it.",
+				"operationId": "get-plan-offer",
+				"parameters": [
+					{
+						"description": "Workspace ID",
+						"explode": false,
+						"in": "query",
+						"name": "workspace_id",
+						"required": true,
+						"schema": {
+							"description": "Workspace ID",
+							"type": "string"
+						}
+					}
+				],
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/PlanOfferResponse"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Get what a Workspace without a plan is offered",
 				"tags": ["Billing"]
 			}
 		},
@@ -44610,6 +45185,206 @@
 					}
 				},
 				"summary": "Get billing status",
+				"tags": ["Billing"]
+			}
+		},
+		"/billing/store/intent": {
+			"post": {
+				"description": "Called by the phone app right before it buys a plan in the App Store or on Google Play. The app hands the ID to the store with the payment (appAccountToken at Apple, obfuscatedExternalAccountId at Google), so the payment is known to belong to this organization. A 409 says in errors[0].message why nothing can be bought here: already_subscribed and past_due (the plan is paid for on the website), bought_in_app (in the other store, or it is paused in this one), bought_by_another_member (somebody else on the team bought it in this store, and only they can change it there), pays_for_another_organization (this customer of the store pays for another organization's plan, and the store would change that one), gift (it costs nothing).",
+				"operationId": "open-store-purchase",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/OpenStorePurchaseInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/OpenStorePurchaseOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Open a purchase in a phone store",
+				"tags": ["Billing"]
+			}
+		},
+		"/billing/store/purchases": {
+			"post": {
+				"description": "Called by the phone app after a payment, and to restore one. The server asks the store itself what was bought and gives the organization the plan. Handing in the same purchase again changes nothing and answers the same.",
+				"operationId": "redeem-store-purchase",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RedeemStorePurchaseInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RedeemStorePurchaseOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"400": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Request"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					},
+					"501": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
+					}
+				},
+				"summary": "Hand in a purchase of a phone store",
 				"tags": ["Billing"]
 			}
 		},
@@ -45591,6 +46366,16 @@
 						},
 						"description": "Bad Request"
 					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -45620,16 +46405,6 @@
 							}
 						},
 						"description": "Internal Server Error"
-					},
-					"503": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Service Unavailable"
 					}
 				},
 				"summary": "Ingest a cross-instance diagnostic report",
@@ -57402,6 +58177,16 @@
 						},
 						"description": "Forbidden"
 					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
 					"422": {
 						"content": {
 							"application/problem+json": {
@@ -57431,6 +58216,16 @@
 							}
 						},
 						"description": "Not Implemented"
+					},
+					"502": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Bad Gateway"
 					}
 				},
 				"summary": "Create organization billing checkout",
@@ -62689,6 +63484,96 @@
 					}
 				},
 				"summary": "Preview exact dates for selected drafts without queuing them",
+				"tags": ["Publications"]
+			}
+		},
+		"/publications/held/reschedule": {
+			"post": {
+				"description": "A post whose time came while no plan was running is held: nothing of it was sent. This places up to 20 of a Workspace's held posts one after another in the free times of a posting plan, in the order they were planned, and schedules them again. It needs a running plan.",
+				"operationId": "reschedule-held-posts",
+				"requestBody": {
+					"content": {
+						"application/json": {
+							"schema": {
+								"$ref": "#/components/schemas/RescheduleHeldPostsInputBody"
+							}
+						}
+					},
+					"required": true
+				},
+				"responses": {
+					"200": {
+						"content": {
+							"application/json": {
+								"schema": {
+									"$ref": "#/components/schemas/RescheduleHeldPostsOutputBody"
+								}
+							}
+						},
+						"description": "OK"
+					},
+					"402": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Payment Required"
+					},
+					"403": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Forbidden"
+					},
+					"404": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Not Found"
+					},
+					"409": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Conflict"
+					},
+					"422": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Unprocessable Entity"
+					},
+					"500": {
+						"content": {
+							"application/problem+json": {
+								"schema": {
+									"$ref": "#/components/schemas/ErrorModel"
+								}
+							}
+						},
+						"description": "Internal Server Error"
+					}
+				},
+				"summary": "Give held posts the next free times",
 				"tags": ["Publications"]
 			}
 		},
@@ -77091,7 +77976,7 @@
 		},
 		"/workspaces/{id}/starter-profile": {
 			"put": {
-				"description": "Stores what the organization mostly posts and whether a team uses it. Empty answers record that the questions were skipped. A team on the free plan gets the seat it needs to invite a colleague.",
+				"description": "Stores what the organization mostly posts and whether a team uses it. Empty answers record that the questions were skipped.",
 				"operationId": "save-starter-profile",
 				"parameters": [
 					{
@@ -77173,7 +78058,7 @@
 		},
 		"/workspaces/{id}/starter-tasks": {
 			"get": {
-				"description": "Whether a task is finished is read from the organization's posts, accounts and weekly goal. On the free plan one more task unlocks each day and a finished task has a reward.",
+				"description": "Whether a task is finished is read from the organization's posts, accounts and weekly goal.",
 				"operationId": "get-starter-tasks",
 				"parameters": [
 					{
@@ -77243,81 +78128,9 @@
 				"tags": ["Workspaces"]
 			}
 		},
-		"/workspaces/{id}/starter-tasks/rewards": {
-			"post": {
-				"description": "Pays every reward that is pending and returns the tasks as they stand afterwards. Each reward is paid once per organization.",
-				"operationId": "claim-starter-task-rewards",
-				"parameters": [
-					{
-						"description": "Workspace ID",
-						"in": "path",
-						"name": "id",
-						"required": true,
-						"schema": {
-							"description": "Workspace ID",
-							"type": "string"
-						}
-					}
-				],
-				"responses": {
-					"200": {
-						"content": {
-							"application/json": {
-								"schema": {
-									"$ref": "#/components/schemas/StarterTasksResponse"
-								}
-							}
-						},
-						"description": "OK"
-					},
-					"403": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Forbidden"
-					},
-					"404": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Not Found"
-					},
-					"422": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Unprocessable Entity"
-					},
-					"500": {
-						"content": {
-							"application/problem+json": {
-								"schema": {
-									"$ref": "#/components/schemas/ErrorModel"
-								}
-							}
-						},
-						"description": "Internal Server Error"
-					}
-				},
-				"summary": "Pay the rewards of finished starter tasks",
-				"tags": ["Workspaces"]
-			}
-		},
 		"/workspaces/{id}/starter-tasks/{task_key}/skip": {
 			"put": {
-				"description": "A skipped task pays no reward. Skipping applies to the whole organization.",
+				"description": "Skipping applies to the whole organization.",
 				"operationId": "skip-starter-task",
 				"parameters": [
 					{

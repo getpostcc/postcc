@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
-  addOnForPlan,
   billingPeriods,
   hostedPlanDefinition,
+  hostedPlanIDs,
   planCatalog,
   selfHostedDeployment,
+  yearlyMonthsFree,
 } from "./index";
 
 describe("plan catalogue", () => {
@@ -13,31 +14,42 @@ describe("plan catalogue", () => {
     expect(hostedPlanDefinition("missing")).toBeUndefined();
   });
 
-  it("keeps purchase terms and prices complete", () => {
-    expect(planCatalog.purchase_terms.trial_days).toBeGreaterThan(0);
-    expect(planCatalog.plans.length).toBeGreaterThan(0);
-    for (const plan of planCatalog.plans) {
-      expect(plan.monthly_price_usd).toBeGreaterThan(0);
-      expect(plan.annual_price_usd).toBeGreaterThan(plan.monthly_price_usd);
+  it("lists every plan once, from the smallest to the largest", () => {
+    expect(planCatalog.plans.map((plan) => plan.id)).toEqual([...hostedPlanIDs]);
+    for (const [index, plan] of planCatalog.plans.entries()) {
+      const smaller = planCatalog.plans[index - 1];
+      if (!smaller) continue;
+      expect(plan.monthly_price_usd).toBeGreaterThan(smaller.monthly_price_usd);
+      expect(plan.limits.social_accounts).toBeGreaterThan(smaller.limits.social_accounts);
     }
   });
 
-  it("offers each plan at most one add-on, priced for both periods", () => {
-    const addOns = Object.values(planCatalog.add_ons);
+  it("derives a year's price from the month's", () => {
+    expect(planCatalog.purchase_terms.trial_days).toBeGreaterThan(0);
+    expect(yearlyMonthsFree).toBe(12 - planCatalog.purchase_terms.yearly_months);
+    expect(yearlyMonthsFree).toBeGreaterThan(0);
     for (const plan of planCatalog.plans) {
-      // A subscription bills one add-on item beside the plan's.
-      expect(addOns.filter((addOn) => addOn.plans.includes(plan.id)).length).toBeLessThanOrEqual(1);
+      expect(plan.annual_price_usd).toBe(
+        plan.monthly_price_usd * planCatalog.purchase_terms.yearly_months,
+      );
     }
-    for (const addOn of addOns) {
-      expect(addOn.monthly_price_usd).toBeGreaterThan(0);
-      expect(addOn.annual_price_usd).toBeGreaterThan(addOn.monthly_price_usd);
-      expect(addOn.annual_price_usd).toBeLessThan(addOn.monthly_price_usd * 12);
-      // A cap can only be set for a plan that offers the add-on.
-      for (const planID of Object.keys(addOn.max_quantity)) {
-        expect(addOn.plans).toContain(planID);
-      }
-    }
-    expect(addOnForPlan("missing")).toBeUndefined();
+  });
+
+  it("names one product of the phone stores for each plan and period", () => {
+    const products = planCatalog.plans.flatMap((plan) => Object.values(plan.store_products));
+    expect(new Set(products).size).toBe(planCatalog.plans.length * billingPeriods.length);
+    for (const product of products)
+      expect(product).toMatch(/^com\.getpostcc\.app\.[a-z]+\.(monthly|yearly)$/u);
+  });
+
+  it("has no free plan: without a plan nothing costs money and nothing is sold", () => {
+    expect(planCatalog.plans.every((plan) => plan.monthly_price_usd > 0)).toBe(true);
+    expect(planCatalog.purchase_terms.card_required).toBe(true);
+    // Somebody without a plan connects as many accounts as the smallest plan
+    // has, so the plan picked first covers them.
+    expect(planCatalog.no_plan.limits.social_accounts).toBe(
+      planCatalog.plans[0]?.limits.social_accounts,
+    );
   });
 
   it("keeps self-hosting outside the hosted plan catalogue", () => {

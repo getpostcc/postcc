@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/reconnectwait"
 	"github.com/openpost/backend/internal/services/tokenmanager"
@@ -169,6 +170,7 @@ func (s *AccountSaver) SaveAccountsFromInputs(ctx context.Context, inputs []Save
 		return nil, err
 	}
 	s.deleteUnusedAvatars(ctx, retiredAvatars)
+	milestones.Reach(ctx, s.db, first.UserID, milestones.ConnectedAccount)
 
 	for _, prepared := range preparedGrants {
 		if err := tokenmanager.ScheduleGrantRefreshJob(ctx, s.db, prepared.grant.ID, prepared.grant.AccessTokenExpiresAt); err != nil {

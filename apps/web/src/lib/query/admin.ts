@@ -11,6 +11,11 @@ export function createAdminQueryAPI(transport: QueryTransport): AdminQueryAPI {
 				transport.GET('/admin/overview', { signal: requestSignal })
 			);
 		},
+		async getInstanceMilestones(signal) {
+			return queryData(signal, 'Unable to load how far new users come', (requestSignal) =>
+				transport.GET('/admin/milestones', { signal: requestSignal })
+			);
+		},
 		async listInstanceUsers(filters, signal) {
 			const query: AdminUsersQuery = {
 				page: filters.page,
@@ -45,14 +50,6 @@ export function createAdminQueryAPI(transport: QueryTransport): AdminQueryAPI {
 		async getUpdateStatus(signal) {
 			return queryData(signal, 'Unable to load update status', (requestSignal) =>
 				transport.GET('/admin/update-status', { signal: requestSignal })
-			);
-		},
-		async listUserAllowanceGrants(userID, signal) {
-			return queryData(signal, 'Unable to load allowance grants', (requestSignal) =>
-				transport.GET('/admin/users/{user_id}/allowance-grants', {
-					params: { path: { user_id: userID } },
-					signal: requestSignal
-				})
 			);
 		},
 		async getInstanceUserSummary(userID, signal) {

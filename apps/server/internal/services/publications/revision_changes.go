@@ -29,6 +29,7 @@ type revisionSourceOverride struct {
 }
 type revisionSegmentOverride struct {
 	Source                        int
+	PartRemoved                   bool
 	Body, Title, Description, URL *string
 	MediaInherited                bool
 	Sources                       []revisionSourceOverride
@@ -132,11 +133,11 @@ func projectRevisionDestination(projection *revisionProjection, publication Publ
 	for index, segment := range rendition.Segments {
 		source := sources[segment.PublicationSegmentID]
 		settings := segment.Settings
-		if source < len(publication.Segments) {
+		if source < len(publication.Segments) && !segment.PartRemoved {
 			settings = publicationpoll.AuthoredDestinationSettings(publication.Segments[source].Settings, rendition.SocialAccountID, settings)
 			settings = publicationlink.AuthoredDestinationSettings(publication.Segments[source].Settings, rendition.SocialAccountID, settings)
 		}
-		item := revisionSegmentOverride{Source: source, Body: segment.BodyOverride, Title: segment.TitleOverride, Description: segment.DescriptionOverride, URL: segment.URLOverride, MediaInherited: segment.MediaInherited, Settings: revisionSettings(settings), Sources: make([]revisionSourceOverride, 0, len(segment.SourceOverrides))}
+		item := revisionSegmentOverride{Source: source, PartRemoved: segment.PartRemoved, Body: segment.BodyOverride, Title: segment.TitleOverride, Description: segment.DescriptionOverride, URL: segment.URLOverride, MediaInherited: segment.MediaInherited, Settings: revisionSettings(settings), Sources: make([]revisionSourceOverride, 0, len(segment.SourceOverrides))}
 		if len(segment.SourceOverrides) > 0 {
 			// Joined body/media are projections of the per-source authorship.
 			item.Body, item.MediaInherited = nil, true

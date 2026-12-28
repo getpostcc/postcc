@@ -13,19 +13,14 @@ const (
 	LimitSocialAccounts        LimitKey = "social_accounts"
 	LimitScheduledPostsMonthly LimitKey = "scheduled_posts_monthly"
 	LimitPublishedPostsMonthly LimitKey = "published_posts_monthly"
-	// LimitPublicationsMonthly counts whole posts that went out in a month: one
-	// unit however many destinations or thread entries the post has, and none
-	// when every destination failed.
-	LimitPublicationsMonthly LimitKey = "publications_monthly"
+	// LimitXPostsMonthly counts the posts without a link that went to X in a
+	// month, one for each entry of a thread. X charges for every one of them.
+	LimitXPostsMonthly LimitKey = "x_posts_monthly"
 	// LimitAIActionsMonthly counts successful AI writing actions in a month:
 	// translating, shortening, building or suggesting post copy.
 	LimitAIActionsMonthly          LimitKey = "ai_actions_monthly"
 	LimitMediaBytesStored          LimitKey = "media_bytes_stored"
 	LimitMediaBytesUploadedMonthly LimitKey = "media_bytes_uploaded_monthly"
-	// LimitPublishedVideoDays is how many days a video's file is kept after
-	// its post went out. It is a period, not a count: nothing is checked
-	// against it, and the daily media cleanup reads it.
-	LimitPublishedVideoDays        LimitKey = "published_video_days"
 	LimitProviderWriteCallsMonthly LimitKey = "provider_write_calls_monthly"
 	LimitTeamMembers               LimitKey = "team_members"
 	// LimitPlatformX says whether accounts on X are part of the plan: a plan
@@ -71,14 +66,9 @@ type Plan struct {
 	ID string
 	// Limits holds the finite limits. A key that is missing is unlimited.
 	Limits map[LimitKey]int64
-	// Granted is the part of a limit that allowance grants added.
-	Granted map[LimitKey]int64
-	// Lifted names the limits a grant has taken away for now, as a trial of a
-	// plan without them does. The plan sets them again when the grant ends.
-	Lifted map[LimitKey]bool
-	// Free means the organization runs on the free plan, the only plan that
-	// allowance grants raise.
-	Free bool
+	// None means no plan runs. Accounts are connected and posts prepared within
+	// Limits, and nothing goes out: see MayPublish.
+	None bool
 	// SubscriptionRequired means nothing is allowed until a subscription is active.
 	SubscriptionRequired bool
 }

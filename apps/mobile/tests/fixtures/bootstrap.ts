@@ -15,6 +15,7 @@ export function bootstrap(workspaceId = "workspace-1"): AppBootstrap {
       slot_end_hour: 17,
       slot_interval_minutes: 60,
       slot_start_hour: 9,
+      target_timezone: "",
       timezone: "UTC",
       week_start: 1,
     },

@@ -104,7 +104,10 @@ type OAuthHandler struct {
 	// (e.g. "https://openpost.example.com"). OAuth callback redirects go
 	// here so they work behind reverse proxies and subpath mounts.
 	frontendURL string
-	telemetry   telemetry.Recorder
+	// publicURL is where this server answers, the start of the address that
+	// brings a person back into the phone app.
+	publicURL string
+	telemetry telemetry.Recorder
 }
 
 func mastodonInstanceURL(adapter platform.Adapter) string {
@@ -142,6 +145,11 @@ func NewOAuthHandler(
 		blueskyPDS:                   platform.ResolveBlueskyPDS,
 		blueskyAdapter:               func(pds string) blueskyLoginProvider { return platform.NewResolvedBlueskyAdapter(pds) },
 	}
+}
+
+// SetPublicURL sets the address a connection from the phone app returns to.
+func (h *OAuthHandler) SetPublicURL(publicURL string) {
+	h.publicURL = strings.TrimRight(publicURL, "/")
 }
 
 type blueskyLoginProvider interface {

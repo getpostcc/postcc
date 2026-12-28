@@ -19,8 +19,10 @@ func LimitReason(key LimitKey, limit int64) string {
 		return "Your plan includes " + counted(limit, "connected account") + ". Remove one or upgrade to connect another."
 	case LimitTeamMembers:
 		return "Your plan includes " + counted(limit, "member") + ". Upgrade to add more."
-	case LimitScheduledPostsMonthly, LimitPublishedPostsMonthly, LimitPublicationsMonthly:
+	case LimitScheduledPostsMonthly, LimitPublishedPostsMonthly:
 		return "Your plan includes " + counted(limit, "post") + " a month, and this month's are used up."
+	case LimitXPostsMonthly:
+		return "Your plan includes " + counted(limit, "post") + " to X a month, and this month's are used up. X charges for every post."
 	case LimitAIActionsMonthly:
 		return "Your plan includes " + counted(limit, "AI action") + " a month, and this month's are used up."
 	case LimitTrackedLinksMonthly:
@@ -33,6 +35,29 @@ func LimitReason(key LimitKey, limit int64) string {
 		return "This month's actions on the platforms are used up."
 	}
 	return "Your plan's limit is reached."
+}
+
+// LimitReasonWithoutPlan is LimitReason for somebody who has not chosen a plan
+// yet: what they can use before that, and that a plan has more.
+func LimitReasonWithoutPlan(key LimitKey, limit int64) string {
+	if limit <= 0 {
+		return "This comes with a plan. Choose one to use it."
+	}
+	switch key {
+	case LimitWorkspaces:
+		return "Without a plan you have " + counted(limit, "workspace") + ". Choose a plan with more workspaces to add another."
+	case LimitSocialAccounts:
+		return "Without a plan you can connect " + counted(limit, "account") + ". Choose a plan with more accounts to connect another."
+	case LimitTeamMembers:
+		return "Without a plan you work alone. Choose a plan with members to invite someone."
+	case LimitAIActionsMonthly:
+		return "Without a plan you have " + counted(limit, "AI action") + " a month, and this month's are used up."
+	case LimitMediaBytesStored:
+		return "Without a plan you have " + storage(limit) + " of storage, and this file does not fit in what is left. Delete files you no longer need or choose a plan."
+	case LimitMediaBytesUploadedMonthly:
+		return "Without a plan you have " + storage(limit) + " of uploads a month, and this file does not fit in what is left. Choose a plan to upload it."
+	}
+	return "Choose a plan to use more of this."
 }
 
 func counted(count int64, noun string) string {

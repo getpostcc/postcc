@@ -496,6 +496,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.DisableLinkedInThreadReplies,
 		deps.FrontendURL,
 	)
+	oauthHandler.SetPublicURL(deps.PublicURL)
 	oauthHandler.SetEntitlement(deps.Entitlement)
 	oauthHandler.SetMastodonAppService(deps.MastodonAppService)
 	oauthHandler.SetProviderReadiness(deps.ProviderReadinessService)
@@ -506,6 +507,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.MCPHandler.SetWorkspaceAllowance(workspaceHandler)
 		deps.MCPHandler.SetAnalytics(deps.AnalyticsService)
 		providerRegistrars = append(providerRegistrars, deps.MCPHandler.SetProvider)
+	}
+	if deps.Edition == config.EditionCloud {
+		bootstrapHandler.SetOpenPlatforms(oauthHandler.OpenPlatforms())
 	}
 	oauthHandler.SetTelemetry(deps.Telemetry)
 	oauthHandler.SetTokenSource(deps.TokenSource)

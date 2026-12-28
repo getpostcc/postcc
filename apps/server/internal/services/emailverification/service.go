@@ -44,7 +44,8 @@ type Config struct {
 	PromoteFirstVerified  bool
 	RegistrationsDisabled bool
 	// RegistrationLimit refuses a confirmation once that many accounts are
-	// confirmed, unless the address is invited. Zero sets no limit.
+	// confirmed, unless the address is invited. Zero sets no limit. The row in
+	// signup_settings replaces it.
 	RegistrationLimit int
 }
 
@@ -242,6 +243,24 @@ func (s *Service) create(ctx context.Context, userID string, replace bool) (*Pen
 	return &Pending{Challenge: challenge, Email: user.Email, Code: code, Created: true}, nil
 }
 
+// admit refuses a confirmation into an instance that is closed or full.
+func (s *Service) admit(ctx context.Context, tx bun.Tx, email string, verified int, now time.Time) error {
+	full, err := waitlist.Admission{Limit: s.config.RegistrationLimit}.Full(ctx, tx, verified)
+	if err != nil {
+		return err
+	}
+	if !full && (!s.config.RegistrationsDisabled || verified == 0) {
+		return nil
+	}
+	// Invitees registered with their invitation while registration was
+	// closed; the verified address still has to be invited.
+	invited, err := workspaceteam.InvitationAdmitsRegistration(ctx, tx, email, "", now)
+	if err == nil && !invited {
+		err = ErrRegistrationsClosed
+	}
+	return err
+}
+
 func (s *Service) complete(ctx context.Context, challenge models.EmailVerificationChallenge, now time.Time) error {
 	return s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
 		if err := credentialguard.LockFirstUserBootstrap(txCtx, tx); err != nil {
@@ -259,17 +278,8 @@ func (s *Service) complete(ctx context.Context, challenge models.EmailVerificati
 		if err != nil {
 			return err
 		}
-		full := waitlist.Admission{Limit: s.config.RegistrationLimit}.Full(int(verifiedCount))
-		if (s.config.RegistrationsDisabled && verifiedCount > 0) || full {
-			// Invitees registered with their invitation while registration was
-			// closed; the verified address still has to be invited.
-			invited, err := workspaceteam.InvitationAdmitsRegistration(txCtx, tx, user.Email, "", now)
-			if err != nil {
-				return err
-			}
-			if !invited {
-				return ErrRegistrationsClosed
-			}
+		if err := s.admit(txCtx, tx, user.Email, int(verifiedCount), now); err != nil {
+			return err
 		}
 		result, err := tx.NewUpdate().Model((*models.EmailVerificationChallenge)(nil)).
 			Set("consumed_at = ?", now).

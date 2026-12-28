@@ -14,7 +14,7 @@
 	const intents = $derived({
 		lead: m.engagement_triage_lead(),
 		question: m.common_question(),
-		support: m.preview_support(),
+		support: m.engagement_triage_support(),
 		feedback: m.review_feedback(),
 		praise: m.engagement_triage_praise(),
 		other: ''

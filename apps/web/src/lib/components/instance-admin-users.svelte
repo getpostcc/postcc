@@ -9,7 +9,6 @@
 	import EmptyState from '#lib/components/empty-state.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import InstanceUserPlanDialog from '#lib/components/instance-user-plan-dialog.svelte';
-	import InstanceUserAllowanceDialog from '#lib/components/instance-user-allowance-dialog.svelte';
 	import { isHostedEdition } from '#lib/hosted-edition.ts';
 	import InstanceUserCreateDialog from '#lib/components/instance-user-create-dialog.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
@@ -66,10 +65,6 @@
 
 	let planDialogOpen = $state(false);
 	let planDialogUser = $state.raw<InstanceUser | null>(null);
-	// Limits to raise exist only where the instance runs the free plan.
-	const adjustAllowance = isHostedEdition() ? openAllowanceDialog : undefined;
-	let allowanceDialogOpen = $state(false);
-	let allowanceDialogUser = $state.raw<InstanceUser | null>(null);
 	let authorizationError = $state('');
 
 	onDestroy(() => {
@@ -113,7 +108,7 @@
 	);
 	const planFilters = [
 		{ value: '', label: () => m.common_all() },
-		{ value: 'free', label: () => m.plan_free_title() },
+		{ value: 'free', label: () => m.plan_page_none() },
 		{ value: 'paid', label: () => m.instance_users_paid() }
 	] as const;
 
@@ -131,7 +126,6 @@
 		impersonationRequestSequence += 1;
 		handleImpersonationDialogOpenChange(false);
 		handlePlanDialogOpenChange(false);
-		handleAllowanceDialogOpenChange(false);
 		queryClient.removeQueries({ queryKey: adminQueryKeys.usersRoot() });
 	});
 
@@ -169,16 +163,6 @@
 		if (rowActionsDisabled) return;
 		planDialogUser = user;
 		planDialogOpen = true;
-	}
-
-	function openAllowanceDialog(user: InstanceUser) {
-		allowanceDialogUser = user;
-		allowanceDialogOpen = true;
-	}
-
-	function handleAllowanceDialogOpenChange(isOpen: boolean) {
-		allowanceDialogOpen = isOpen;
-		if (!isOpen) allowanceDialogUser = null;
 	}
 
 	function handlePlanDialogOpenChange(isOpen: boolean) {
@@ -280,7 +264,7 @@
 
 <!--
 	Operators look people up here: the list on one side, the selected person's
-	plan, usage, extra allowance and Workspaces on the other. Newest sign-ups
+	plan, usage and Workspaces on the other. Newest sign-ups
 	come first; search and the plan filter narrow the list.
 -->
 <div class="space-y-4" data-testid="instance-admin-users">
@@ -316,7 +300,6 @@
 							disabled={rowActionsDisabled}
 							onImpersonate={createImpersonationLink}
 							onChangePlan={openPlanDialog}
-							onAdjustAllowance={adjustAllowance}
 						/>
 					{/key}
 				{/if}
@@ -390,7 +373,7 @@
 				{m.compose_clear()}
 			</Button>
 		{/if}
-		{#if adjustAllowance}
+		{#if isHostedEdition()}
 			<Tabs value={planFilter} onValueChange={(value) => filterPlan(value as typeof planFilter)}>
 				<TabsList aria-label={m.common_plan()}>
 					{#each planFilters as filter (filter.value)}
@@ -544,12 +527,6 @@
 	open={planDialogOpen}
 	user={planDialogUser}
 	onOpenChange={handlePlanDialogOpenChange}
-/>
-
-<InstanceUserAllowanceDialog
-	open={allowanceDialogOpen}
-	user={allowanceDialogUser}
-	onOpenChange={handleAllowanceDialogOpenChange}
 />
 
 <InstanceUserCreateDialog

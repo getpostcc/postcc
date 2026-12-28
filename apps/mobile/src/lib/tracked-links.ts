@@ -172,10 +172,15 @@ function accountSourceText(
       : own(override.body_override, override.mentions);
   }
   if (rendition?.segments?.length) {
-    const combined = rendition.segments.length === 1 && (draft.snapshot.segments?.length ?? 0) > 1;
+    // Text kept of a part that is gone stands for none of the parts.
+    const rows = rendition.segments.filter((item) => !item.part_removed);
+    const combined =
+      rendition.segments.length === 1 &&
+      rows.length === 1 &&
+      (draft.snapshot.segments?.length ?? 0) > 1;
     const segment = combined
-      ? rendition.segments[0]
-      : rendition.segments.find((item) => item.publication_segment_id === source.key);
+      ? rows[0]
+      : rows.find((item) => item.publication_segment_id === source.key);
     if (!segment) return null;
     const edited = edit(`segment:${segment.position}`);
     // One authored text covers the whole thread, so it has no single source.

@@ -119,7 +119,7 @@
 {:else}
 	<StandaloneShell
 		title={m.auth_reset_heading()}
-		description={m.auth_reset_description()}
+		description={m.auth_reset_requirements()}
 		logoHref="/"
 	>
 		{#if error}

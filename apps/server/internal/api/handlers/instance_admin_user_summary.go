@@ -2,6 +2,8 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -25,6 +27,19 @@ type InstanceUserSummaryResponse struct {
 	// first Workspace, the same read the person sees on their plan page.
 	UsageWorkspaceID string                      `json:"usage_workspace_id,omitempty" doc:"The Workspace the usage was read from"`
 	Usage            *WorkspaceAllowanceResponse `json:"usage,omitempty" doc:"Plan, limits and usage; absent when the user owns no Workspace"`
+	SignUp           *InstanceUserSignUp         `json:"sign_up,omitempty" doc:"Where the account came from; absent for accounts made before this was recorded and for those an administrator made"`
+}
+
+// InstanceUserSignUp is what was recorded once when the account was made.
+type InstanceUserSignUp struct {
+	Surface     string  `json:"surface" enum:"web,ios,android"`
+	Method      string  `json:"method" doc:"email, sso, or the provider the person signed in with"`
+	Source      *string `json:"source,omitempty" doc:"What brought the person. Empty when they came directly, absent when it was not recorded"`
+	Medium      string  `json:"medium,omitempty"`
+	Campaign    string  `json:"campaign,omitempty"`
+	Referrer    string  `json:"referrer,omitempty" doc:"Host of the site the person came from"`
+	LandingPage string  `json:"landing_page,omitempty" doc:"Path of the first page they opened"`
+	Country     string  `json:"country,omitempty" doc:"Two-letter country code"`
 }
 
 type GetInstanceUserSummaryOutput struct {
@@ -71,6 +86,16 @@ func (h *InstanceAdminHandler) getUserSummary(ctx context.Context, input *GetIns
 		OrderExpr("workspace.created_at ASC, workspace.id ASC").
 		Scan(ctx, &out.Body.Workspaces); err != nil {
 		return nil, huma.Error500InternalServerError("failed to load the user's workspaces")
+	}
+
+	var signUp models.UserSignUp
+	if err := h.db.NewSelect().Model(&signUp).Where("user_id = ?", input.UserID).Scan(ctx); err == nil {
+		out.Body.SignUp = &InstanceUserSignUp{
+			Surface: signUp.Surface, Method: signUp.Method, Source: signUp.Source, Medium: signUp.Medium, Campaign: signUp.Campaign,
+			Referrer: signUp.Referrer, LandingPage: signUp.LandingPage, Country: signUp.Country,
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return nil, huma.Error500InternalServerError("failed to load where the user came from")
 	}
 
 	var workspaceID string

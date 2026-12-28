@@ -5,76 +5,63 @@ package billing
 import "github.com/openpost/backend/internal/services/entitlements"
 
 const (
-	PlanCatalogVersion      = "2026-12-21"
+	PlanCatalogVersion      = "2026-12-27"
 	PlanCatalogTrialDays    = 14
-	PlanCatalogTrialPlan    = "team"
-	PlanCatalogCardRequired = false
+	PlanCatalogCardRequired = true
 	PlanCatalogDueTodayUSD  = 0
 )
 
+// canonicalPlanOrder lists the plans from the smallest to the largest.
 var canonicalPlanOrder = []string{"founder", "team", "agency"}
 
 var canonicalPlanCatalog = map[string]PlanConfig{
 	"founder": {
-		Name: "Starter", MonthlyPriceUSD: 19, AnnualPriceUSD: 180,
+		Name: "Starter", MonthlyPriceUSD: 19, AnnualPriceUSD: 190,
 		Limits: map[entitlements.LimitKey]int64{
-			entitlements.LimitWorkspaces:                1,
-			entitlements.LimitSocialAccounts:            5,
-			entitlements.LimitMediaBytesStored:          10000000000,
-			entitlements.LimitMediaBytesUploadedMonthly: 10000000000,
-			entitlements.LimitTeamMembers:               1,
+			entitlements.LimitWorkspaces:       1,
+			entitlements.LimitSocialAccounts:   5,
+			entitlements.LimitTeamMembers:      1,
+			entitlements.LimitXPostsMonthly:    100,
+			entitlements.LimitMediaBytesStored: 20000000000,
 		},
 	},
 	"team": {
-		Name: "Pro", MonthlyPriceUSD: 59, AnnualPriceUSD: 564,
+		Name: "Pro", MonthlyPriceUSD: 39, AnnualPriceUSD: 390,
 		Limits: map[entitlements.LimitKey]int64{
-			entitlements.LimitWorkspaces:                3,
-			entitlements.LimitSocialAccounts:            20,
-			entitlements.LimitMediaBytesStored:          25000000000,
-			entitlements.LimitMediaBytesUploadedMonthly: 25000000000,
-			entitlements.LimitTeamMembers:               3,
+			entitlements.LimitSocialAccounts:   20,
+			entitlements.LimitXPostsMonthly:    300,
+			entitlements.LimitMediaBytesStored: 100000000000,
 		},
 	},
 	"agency": {
-		Name: "Team", MonthlyPriceUSD: 99, AnnualPriceUSD: 948,
+		Name: "Team", MonthlyPriceUSD: 99, AnnualPriceUSD: 990,
 		Limits: map[entitlements.LimitKey]int64{
-			entitlements.LimitWorkspaces:                10,
-			entitlements.LimitSocialAccounts:            50,
-			entitlements.LimitMediaBytesStored:          50000000000,
-			entitlements.LimitMediaBytesUploadedMonthly: 50000000000,
-			entitlements.LimitTeamMembers:               10,
+			entitlements.LimitSocialAccounts:   100,
+			entitlements.LimitXPostsMonthly:    1000,
+			entitlements.LimitMediaBytesStored: 500000000000,
 		},
 	},
 }
 
-// canonicalAddOns are what a paid plan can add by the unit: what one unit adds,
-// the plans that offer it, and the most units each of them can hold.
-var canonicalAddOns = map[string]AddOnConfig{
-	"account": {
-		MonthlyPriceUSD: 4, AnnualPriceUSD: 38,
-		Limits:      map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 1},
-		Plans:       []string{"founder", "team"},
-		MaxQuantity: map[string]int{"founder": 10, "team": 30},
-	},
-	"member": {
-		MonthlyPriceUSD: 9, AnnualPriceUSD: 86,
-		Limits:      map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 5, entitlements.LimitTeamMembers: 1},
-		Plans:       []string{"agency"},
-		MaxQuantity: map[string]int{},
-	},
+// canonicalStoreProducts are the products of the App Store and Google Play,
+// which carry the same names in both, with what each one sells.
+var canonicalStoreProducts = map[string]Offer{
+	"com.getpostcc.app.starter.monthly": {PlanID: "founder", BillingPeriod: "monthly"},
+	"com.getpostcc.app.starter.yearly":  {PlanID: "founder", BillingPeriod: "annual"},
+	"com.getpostcc.app.pro.monthly":     {PlanID: "team", BillingPeriod: "monthly"},
+	"com.getpostcc.app.pro.yearly":      {PlanID: "team", BillingPeriod: "annual"},
+	"com.getpostcc.app.team.monthly":    {PlanID: "agency", BillingPeriod: "monthly"},
+	"com.getpostcc.app.team.yearly":     {PlanID: "agency", BillingPeriod: "annual"},
 }
 
-var canonicalFreePlan = entitlements.PlanSnapshot{
-	PlanID: "free",
-	Limits: map[entitlements.LimitKey]int64{
-		entitlements.LimitWorkspaces:                1,
-		entitlements.LimitSocialAccounts:            3,
-		entitlements.LimitPlatformX:                 0,
-		entitlements.LimitPublicationsMonthly:       30,
-		entitlements.LimitAIActionsMonthly:          20,
-		entitlements.LimitMediaBytesStored:          5000000000,
-		entitlements.LimitMediaBytesUploadedMonthly: 5000000000,
-		entitlements.LimitPublishedVideoDays:        30,
-		entitlements.LimitTeamMembers:               1,
-	},
+// canonicalNoPlanLimits is what an organization without a plan can do: it
+// connects accounts and prepares posts, and nothing goes out.
+var canonicalNoPlanLimits = map[entitlements.LimitKey]int64{
+	entitlements.LimitWorkspaces:                1,
+	entitlements.LimitSocialAccounts:            5,
+	entitlements.LimitTeamMembers:               1,
+	entitlements.LimitPlatformX:                 0,
+	entitlements.LimitAIActionsMonthly:          20,
+	entitlements.LimitMediaBytesStored:          5000000000,
+	entitlements.LimitMediaBytesUploadedMonthly: 5000000000,
 }

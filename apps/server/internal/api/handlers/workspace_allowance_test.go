@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceteam"
@@ -24,32 +24,30 @@ func readWorkspaceAllowance(t *testing.T, srv *workspaceTestServer) (WorkspaceAl
 	for _, item := range body.Items {
 		items[item.Key] = item
 	}
-	require.Len(t, items, 5)
+	require.Len(t, items, 4)
 	return body, items
 }
 
-func TestWorkspaceAllowanceReportsTheFreePlanWithGrantsAndUsage(t *testing.T) {
+// hostedWithoutPlan runs the Workspace's organization on the hosted service
+// before it has a plan.
+func hostedWithoutPlan(srv *workspaceTestServer, limits map[entitlements.LimitKey]int64) {
+	srv.handler.entitlement = entitlements.NewSubscriptionService(srv.db, entitlements.NewCloudBootstrapService()).WithoutPlan(limits)
+	// Seats are checked by the team service, which has to see the same plan.
+	srv.handler.team = workspaceteam.NewService(srv.db, srv.handler.entitlement, nil)
+}
+
+func TestWorkspaceAllowanceTellsWhereThePlanStands(t *testing.T) {
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, nil)
 	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleEditor)
-	srv.handler.entitlement = entitlements.NewSubscriptionService(srv.db, entitlements.NewCloudBootstrapService()).
-		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{
-			entitlements.LimitPublicationsMonthly: 10, entitlements.LimitSocialAccounts: 1, entitlements.LimitTeamMembers: 1,
-			entitlements.LimitWorkspaces: 1, entitlements.LimitAIActionsMonthly: 20, entitlements.LimitPublishedVideoDays: 30,
-		}})
+	hostedWithoutPlan(srv, billing.NoPlanLimits())
 	ctx := t.Context()
-	now := time.Now().UTC()
-	_, err := srv.db.NewInsert().Model(&models.AllowanceGrant{
-		ID: uuid.NewString(), OrganizationID: "org-1", LimitKey: string(entitlements.LimitPublicationsMonthly), Amount: 5,
-		Source: models.AllowanceGrantSourceTask, SourceKey: "first_draft", CreatedAt: now,
-	}).Exec(ctx)
-	require.NoError(t, err)
-	_, err = usage.NewService(srv.db).IncrementMonthly(ctx, "ws-1", entitlements.LimitPublicationsMonthly, 3, now)
-	require.NoError(t, err)
-	_, err = usage.NewService(srv.db).IncrementMonthly(ctx, "ws-1", entitlements.LimitAIActionsMonthly, 4, now)
+	now := time.Now().UTC().Truncate(time.Second)
+	_, err := usage.NewService(srv.db).IncrementMonthly(ctx, "ws-1", entitlements.LimitAIActionsMonthly, 4, now)
 	require.NoError(t, err)
 	for _, publication := range []models.Publication{
-		{ID: "waiting", Status: models.PublicationStatusScheduled, ActualRunAt: now},
+		{ID: "ahead", Status: models.PublicationStatusScheduled, ActualRunAt: now.Add(time.Hour)},
+		{ID: "held", Status: models.PublicationStatusScheduled, ActualRunAt: now.Add(-time.Hour), HeldAt: now},
 		{ID: "draft", Status: models.PublicationStatusDraft},
 	} {
 		publication.WorkspaceID, publication.CreatedByID = "ws-1", "user-1"
@@ -57,49 +55,65 @@ func TestWorkspaceAllowanceReportsTheFreePlanWithGrantsAndUsage(t *testing.T) {
 		_, err = srv.db.NewInsert().Model(&publication).Exec(ctx)
 		require.NoError(t, err)
 	}
-	_, err = srv.db.NewInsert().Model(&models.SocialAccount{
-		ID: "account-1", WorkspaceID: "ws-1", Platform: "bluesky", AccountID: "did:plc:one", Slug: "one",
-		AccessTokenEnc: []byte("sealed"), IsActive: true, CreatedAt: now,
-	}).Exec(ctx)
-	require.NoError(t, err)
+	seedActiveAccount(t, srv, "account-1", "bluesky")
 
 	body, items := readWorkspaceAllowance(t, srv)
-
-	require.Equal(t, "free", body.PlanID)
-	require.Equal(t, WorkspaceAllowanceCount{Limit: 1, Used: 1}, body.Workspaces)
+	require.Equal(t, "none", body.PlanID)
 	require.False(t, body.SubscriptionRequired)
+	require.Equal(t, WorkspacePlanStanding{State: "none", WaitingPosts: 2, MissedPosts: 1}, body.Standing)
+	require.Equal(t, WorkspaceAllowanceCount{Limit: 1, Used: 1}, body.Workspaces)
 	require.Equal(t, usage.MonthStart(now), body.PeriodStart.UTC())
 	require.Equal(t, usage.MonthStart(now).AddDate(0, 1, 0), body.RenewsAt.UTC())
-	require.Equal(t, WorkspaceAllowanceItem{Key: "publications_monthly", Limit: 15, Granted: 5, Used: 3, Queued: 1}, items["publications_monthly"])
-	require.Equal(t, WorkspaceAllowanceItem{Key: "social_accounts", Limit: 1, Used: 1}, items["social_accounts"])
+	require.Equal(t, WorkspaceAllowanceItem{Key: "social_accounts", Limit: 5, Used: 1}, items["social_accounts"])
 	require.Equal(t, WorkspaceAllowanceItem{Key: "team_members", Limit: 1, Used: 1}, items["team_members"])
 	require.Equal(t, WorkspaceAllowanceItem{Key: "ai_actions_monthly", Limit: 20, Used: 4}, items["ai_actions_monthly"])
-	// The free plan of this test sets no storage limit.
-	require.True(t, items["media_bytes_stored"].Unlimited)
-	// How long a published video's file is kept is a period, not an item with usage.
-	require.EqualValues(t, 30, body.PublishedVideoDays)
-	require.Nil(t, body.Trial)
+	require.EqualValues(t, 5_000_000_000, items["media_bytes_stored"].Limit)
 
-	// A running sign-up trial is reported with its plan and end; an ended one is not.
-	ends := now.AddDate(0, 0, 9).Truncate(time.Second)
-	_, err = srv.db.NewInsert().Model(&models.AllowanceGrant{
-		ID: uuid.NewString(), OrganizationID: "org-1", LimitKey: string(entitlements.LimitSocialAccounts), Amount: 39,
-		Source: models.AllowanceGrantSourceTrial, SourceKey: "agency", ExpiresAt: ends, CreatedAt: now,
+	// The same organization through the life of a plan.
+	plan, _ := billing.GetPlanConfig("team")
+	limits, err := json.Marshal(map[string]any{"limits": plan.Limits})
+	require.NoError(t, err)
+	ends := now.AddDate(0, 0, 9)
+	_, err = srv.db.NewInsert().Model(&models.BillingSubscription{
+		OrganizationID: "org-1", Provider: "paddle", ProviderCustomerID: "ctm_1", ProviderSubscriptionID: "sub_1",
+		Status: "trialing", PlanID: "team", BillingPeriod: "annual", EntitlementSnapshot: string(limits), CurrentPeriodEnd: ends,
 	}).Exec(ctx)
 	require.NoError(t, err)
-	body, items = readWorkspaceAllowance(t, srv)
-	require.NotNil(t, body.Trial)
-	require.Equal(t, "agency", body.Trial.PlanID)
-	require.True(t, body.Trial.EndsAt.Equal(ends), body.Trial.EndsAt)
-	require.EqualValues(t, 40, items["social_accounts"].Limit)
+	set := func(assignment string, value any) {
+		t.Helper()
+		_, err := srv.db.NewUpdate().Model((*models.BillingSubscription)(nil)).Set(assignment, value).Where("TRUE").Exec(ctx)
+		require.NoError(t, err)
+	}
+	standing := func() WorkspacePlanStanding {
+		t.Helper()
+		body, items = readWorkspaceAllowance(t, srv)
+		return body.Standing
+	}
+	require.Equal(t, WorkspacePlanStanding{State: "trialing", PlanID: "team", CanPublish: true, Provider: "paddle", BillingPeriod: "annual", EndsAt: &ends, MissedPosts: 1}, standing())
+	require.Equal(t, "team", body.PlanID)
+	require.Equal(t, WorkspaceAllowanceItem{Key: "social_accounts", Limit: 20, Used: 1}, items["social_accounts"])
+	require.True(t, items["team_members"].Unlimited)
+	set("status = ?", "active")
+	set("cancel_at_period_end = ?", true)
+	require.Equal(t, WorkspacePlanStanding{State: "active", PlanID: "team", CanPublish: true, Provider: "paddle", BillingPeriod: "annual", EndsAt: &ends, CancelAtPeriodEnd: true, MissedPosts: 1}, standing())
+	set("cancel_at_period_end = ?", false)
 
-	_, err = srv.db.NewUpdate().Model((*models.AllowanceGrant)(nil)).
-		Set("expires_at = ?", now.Add(-time.Minute)).
-		Where("source = ?", models.AllowanceGrantSourceTrial).Exec(ctx)
-	require.NoError(t, err)
-	body, items = readWorkspaceAllowance(t, srv)
-	require.Nil(t, body.Trial)
-	require.EqualValues(t, 1, items["social_accounts"].Limit)
+	set("status = ?", "past_due")
+	set("past_due_since = ?", now)
+	require.Equal(t, WorkspacePlanStanding{
+		State: "past_due", PlanID: "team", Provider: "paddle", BillingPeriod: "annual", EndsAt: &ends, PastDueSince: &now, WaitingPosts: 2, MissedPosts: 1,
+	}, standing())
+	set("past_due_since = ?", nil)
+	set("status = ?", "canceled")
+	set("ended_at = ?", now)
+	require.Equal(t, WorkspacePlanStanding{
+		State: "ended", PlanID: "team", Provider: "paddle", BillingPeriod: "annual", EndsAt: &ends, EndedAt: &now, WaitingPosts: 2, MissedPosts: 1,
+	}, standing())
+	require.EqualValues(t, 5, items["social_accounts"].Limit, "after a plan the limits are those from before one")
+
+	// A gifted plan has no day on which anything would be charged.
+	require.NoError(t, billing.UpsertAdminSubscription(ctx, srv.db, "org-1", "agency", now))
+	require.Equal(t, WorkspacePlanStanding{State: "gift", PlanID: "agency", CanPublish: true, MissedPosts: 1}, standing())
 }
 
 func TestWorkspaceAllowanceIsUnlimitedWhenSelfHostedAndClosedToOutsiders(t *testing.T) {
@@ -110,7 +124,7 @@ func TestWorkspaceAllowanceIsUnlimitedWhenSelfHostedAndClosedToOutsiders(t *test
 	body, items := readWorkspaceAllowance(t, srv)
 
 	require.Equal(t, "selfhost", body.PlanID)
-	require.Zero(t, body.PublishedVideoDays, "a self-hosted instance keeps every file")
+	require.Equal(t, WorkspacePlanStanding{State: "self_hosted", CanPublish: true}, body.Standing)
 	for key, item := range items {
 		require.True(t, item.Unlimited, key)
 	}
@@ -129,7 +143,7 @@ func TestChoosingAPlanIsASetupStepOnlyWhereASubscriptionIsRequired(t *testing.T)
 
 	require.False(t, subscriptionStepApplies(entitlements.NewSelfHostedService()))
 	require.True(t, subscriptionStepApplies(hosted))
-	require.False(t, subscriptionStepApplies(hosted.WithFreePlan(entitlements.PlanSnapshot{PlanID: "free"})))
+	require.False(t, subscriptionStepApplies(hosted.WithoutPlan(billing.NoPlanLimits())))
 }
 
 // A plan is the organization's: its accounts, its people and its stored media
@@ -138,11 +152,9 @@ func TestAPlansAccountsAndPlacesAreCountedAcrossTheOrganization(t *testing.T) {
 	t.Parallel()
 	srv := newWorkspaceTestServer(t, nil)
 	seedWorkspaceUserAndMember(t, srv.db, "user-1", "user@example.com", models.WorkspaceRoleAdmin)
-	srv.handler.entitlement = entitlements.NewSubscriptionService(srv.db, entitlements.NewCloudBootstrapService()).
-		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{
-			entitlements.LimitSocialAccounts: 5, entitlements.LimitTeamMembers: 2, entitlements.LimitMediaBytesStored: 1000,
-		}})
-	srv.handler.team = workspaceteam.NewService(srv.db, srv.handler.entitlement, nil)
+	hostedWithoutPlan(srv, map[entitlements.LimitKey]int64{
+		entitlements.LimitSocialAccounts: 5, entitlements.LimitTeamMembers: 2, entitlements.LimitMediaBytesStored: 1000,
+	})
 	ctx := t.Context()
 	now := time.Now().UTC()
 	seedHandlerUsers(t, srv.db, "user-2", "outsider")

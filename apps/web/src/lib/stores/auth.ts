@@ -24,6 +24,7 @@ import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { purgeCloudVideoProjectDeviceData } from '#lib/video-editor/cloud/device-data.ts';
 import { ApiProblem, apiProblem, isConnectionFailure, toUserMessage } from '#lib/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { currentArrival } from '#lib/sign-up-origin.ts';
 
 interface AuthState {
 	user: User | null;
@@ -400,7 +401,8 @@ export function createAuthStore(dependencyOverrides: Partial<AuthStoreDependenci
 						password,
 						accepted_legal: acceptedLegal,
 						purchase_choice_token: purchaseChoiceToken,
-						invitation_token: invitationToken
+						invitation_token: invitationToken,
+						sign_up_origin: currentArrival()
 					}
 				});
 				if (await discardSupersededSession(actionGeneration, data?.user)) {

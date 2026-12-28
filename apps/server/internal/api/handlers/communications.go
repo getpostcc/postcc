@@ -495,6 +495,9 @@ func (h *EngagementMessagingHandler) queueEngagementAction(ctx context.Context, 
 	actor.CredentialWorkspaceID = input.Body.WorkspaceID
 	jobID, err := h.engagement.QueueEngagementActionReceipt(ctx, actor, input.ItemID, input.Body.Action, input.Body.Message, input.Body.ClientOperationID)
 	if err != nil {
+		if refusal := planRequired(err); refusal != nil {
+			return nil, refusal
+		}
 		if errors.Is(err, engagement.ErrOperationConflict) || errors.Is(err, engagement.ErrReviewReplyBusy) {
 			return nil, huma.Error409Conflict(err.Error())
 		}
@@ -581,6 +584,9 @@ func (h *EngagementMessagingHandler) sendConversationMessage(ctx context.Context
 	actor.CredentialWorkspaceID = input.Body.WorkspaceID
 	message, err := h.messaging.QueueMessage(ctx, actor, input.ConversationID, input.Body.Message, input.Body.ClientOperationID)
 	if err != nil {
+		if refusal := planRequired(err); refusal != nil {
+			return nil, refusal
+		}
 		if errors.Is(err, messaging.ErrOperationConflict) {
 			return nil, huma.Error409Conflict(err.Error())
 		}

@@ -3,7 +3,8 @@
 	import ReauthDeleteDialog from '#lib/components/reauth-delete-dialog.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { client, type AccountDeletionImpact } from '#lib/api/client.ts';
-	import { UserFacingError } from '#lib/errors.ts';
+	import { apiProblem, UserFacingError } from '#lib/errors.ts';
+	import EndPlanNow from '#lib/plan/end-plan-now.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -20,16 +21,28 @@
 	let {
 		open = $bindable(false),
 		email,
-		impact,
+		impact: reviewed,
 		hasPassword,
 		reauthProviderID = '',
 		hasPasskey = false,
 		onDeleted
 	}: Props = $props();
 
+	// What deleting would do, read again after a plan was ended from here.
+	let impact = $derived(reviewed);
+	let endingPlan = $state(false);
 	const blockers = $derived(impact.blockers ?? []);
+	const planToEnd = $derived(
+		blockers.find((blocker) => blocker.code === 'active_billing')?.organization_id
+	);
 	const ownershipTransfers = $derived(impact.ownership_transfers ?? []);
 	const instanceAdminTransfer = $derived(impact.instance_admin_transfer);
+
+	async function readImpact() {
+		const result = await client.GET('/auth/account/deletion-impact');
+		if (result.error || !result.data) throw apiProblem(result);
+		impact = result.data;
+	}
 
 	async function deleteAccount(payload: {
 		confirmText: string;
@@ -90,7 +103,10 @@
 	{hasPasskey}
 	fallbackBlockers={blockers.map((blocker) => ({
 		key: blocker.code + (blocker.organization_id ?? ''),
-		message: blocker.message
+		message:
+			blocker.code === 'active_store_billing'
+				? m.plan_store_delete({ store: 'App Store / Google Play' })
+				: blocker.message
 	}))}
 	fallbackExpectedConfirm={email}
 	blockerTitle={m.settings_delete_blockers()}
@@ -98,8 +114,19 @@
 	pendingButtonLabel={m.settings_delete_deleting()}
 	fallbackPreviewError={m.auth_login_failed()}
 	fallbackDeleteError={m.auth_login_failed()}
+	externalBusy={endingPlan}
 	onDelete={deleteAccount}
 >
+	{#snippet extraBlockerActions(actions)}
+		{#if planToEnd}
+			<EndPlanNow
+				organizationId={planToEnd}
+				bind:busy={endingPlan}
+				onEnded={readImpact}
+				onError={actions.reportError}
+			/>
+		{/if}
+	{/snippet}
 	{#snippet preview()}
 		<p class="rounded-md border bg-muted/30 p-3 text-sm leading-6">
 			{m.settings_delete_impact({

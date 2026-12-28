@@ -260,7 +260,7 @@ func FormatDiscordPayload(report Report) ([]byte, error) {
 		Name: "Installation", Value: clip(report.InstallationID, discordFieldLimit), Inline: true,
 	})
 	payload := discordDiagnosticsPayload{
-		Username: "OpenPost diagnostics",
+		Username: "PostCC errors",
 		Embeds: []discordDiagnosticsEmbed{{
 			Title:       clip(report.ErrorCode, discordTitleLimit),
 			Description: clip(windowDescription(report), discordDescriptionLimit),
@@ -271,6 +271,12 @@ func FormatDiscordPayload(report Report) ([]byte, error) {
 }
 
 func windowDescription(report Report) string {
+	if report.ErrorCode == CodeReportsPaused {
+		return fmt.Sprintf(
+			"More than %d different reports came within %d minutes. New ones from this side are not taken until %s.",
+			floodLimit, int(floodWindow.Minutes()), report.FirstSeen.Add(floodPause).UTC().Format(time.RFC3339),
+		)
+	}
 	if report.FirstSeen.IsZero() || report.LastSeen.IsZero() {
 		return "Accepted diagnostic report."
 	}

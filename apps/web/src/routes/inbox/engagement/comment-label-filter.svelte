@@ -20,7 +20,7 @@
 		needs_reply: m.engagement_triage_reply(),
 		leads: m.engagement_triage_leads(),
 		questions: m.engagement_triage_questions(),
-		support: m.preview_support(),
+		support: m.engagement_triage_support(),
 		suspected_spam: m.engagement_triage_spam()
 	} satisfies Record<CommentTriageFilter, string>);
 	function select(key: string) {

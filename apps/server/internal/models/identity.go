@@ -28,7 +28,13 @@ type User struct {
 	PrivacyVersion              string    `bun:"privacy_version,notnull,default:''" json:"privacy_version"`
 	LegalAcceptedAt             time.Time `bun:"legal_accepted_at,nullzero" json:"legal_accepted_at"`
 	EmailVerifiedAt             time.Time `bun:"email_verified_at,nullzero" json:"email_verified_at"`
-	CreatedAt                   time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	// DisabledAt is set while an operator has turned the account off.
+	DisabledAt time.Time `bun:"disabled_at,nullzero" json:"-"`
+	// DisabledReason is why: abuse, security, legal or payment_fraud.
+	DisabledReason string `bun:"disabled_reason,nullzero" json:"-"`
+	// DisabledToldAt is the DisabledAt the person was written to about.
+	DisabledToldAt time.Time `bun:"disabled_told_at,nullzero" json:"-"`
+	CreatedAt      time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
 }
 
 type EmailVerificationChallenge struct {
@@ -189,6 +195,7 @@ type OIDCAuthRequest struct {
 	ReauthAction       string    `bun:"reauth_action,notnull,default:''" json:"reauth_action,omitempty"`
 	ReturnPath         string    `bun:"return_path,notnull,default:'/'" json:"return_path"`
 	Native             bool      `bun:",notnull,default:false" json:"native"`
+	SignUpOrigin       string    `bun:"sign_up_origin,notnull,default:''" json:"-"`
 	AppChallenge       string    `bun:"app_challenge,notnull" json:"-"`
 	ProvidedName       string    `bun:"provided_name,notnull" json:"-"`
 	ProvidedFor        string    `bun:"provided_for,notnull" json:"-"`

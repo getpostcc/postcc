@@ -1,8 +1,10 @@
 <!--
 	Simple mode's Results page: one or two suggestions with an action, a period
 	and an account, four totals against the period before, the trend, and the
-	posts by views. Everything comes from the analytics overview the full page
-	reads; a number a platform does not report shows a dash, never a zero.
+	posts, newest first. YouTube's rules do not allow ranking its numbers, so the
+	posts are not in order of views. Everything comes from the analytics overview
+	the full page reads; a number a platform does not report shows a dash, never a
+	zero.
 -->
 <script lang="ts">
 	import { createInfiniteQuery, createQuery } from '@tanstack/svelte-query';
@@ -64,7 +66,7 @@
 		analyticsOverviewQueryOptions(analyticsQueryAPI, workspaceId, {
 			days,
 			accountIds,
-			sort: 'visibility',
+			sort: 'newest',
 			limit: 20
 		})
 	);
@@ -76,7 +78,7 @@
 			from: previous.from,
 			to: previous.to,
 			accountIds,
-			sort: 'visibility',
+			sort: 'newest',
 			limit: 1
 		})
 	);

@@ -4,9 +4,7 @@ import {
   authenticatePage,
   createPublication,
   createWorkspace,
-  markHostedEdition,
   registerUser,
-  setDeploymentFeatures,
   expectPostText,
 } from "./helpers";
 import { expectNoSeriousAccessibilityViolations } from "./accessibility";
@@ -39,17 +37,13 @@ test.describe("home", () => {
       "second_platform",
       "three_in_week",
     ]);
-    // Without a plan that counts posts every task is open at once and none has a reward.
     await expect(guide.locator('[data-state="open"]')).toHaveCount(7);
-    await expect(guide.locator("[data-reward]")).toHaveCount(0);
     // The app's own mark leads back here.
     await expect(page.getByTestId("sidebar-home-brand")).toHaveAttribute("href", "/home");
     // The rest of Home is there from the first visit: seven days, each an open slot.
     const week = page.getByTestId("home-upcoming");
     await expect(week.locator("[data-day]")).toHaveCount(7);
     await expect(week.getByRole("button", { name: /^New post on / })).toHaveCount(7);
-    // A plan without a monthly post limit has no count to show.
-    await expect(page.getByTestId("home-allowance")).toHaveCount(0);
     // The tasks fold away and stay folded.
     await guide.getByRole("button", { name: "Hide tasks", exact: true }).click();
     await expect(step("first_account")).toBeHidden();
@@ -226,155 +220,6 @@ test.describe("home", () => {
     ).toHaveText(["YouTube", "TikTok", "Instagram"]);
   });
 
-  test("on a plan with rewards a task unlocks by day and a finished one is paid", async ({
-    page,
-    request,
-  }) => {
-    const auth = await registerUser(request, `home-rewards-${randomUUID()}@example.com`);
-    const workspace = await createWorkspace(request, auth.token, "Rewards workspace");
-    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
-    // The test server has no free plan, so the tasks answer as its server would on day 2.
-    const posts = { limit_key: "publications_monthly", amount: 5 };
-    const task = (key: string, state: string, unlockDay: number, reward: object, more = {}) => ({
-      key,
-      state,
-      unlock_day: unlockDay,
-      reward,
-      rewarded: false,
-      reward_pending: false,
-      ...more,
-    });
-    const tasks = (draft: object) => [
-      task("first_draft", "done", 1, posts, draft),
-      task("first_account", "open", 1, posts),
-      task("first_post", "open", 2, posts),
-      task("weekly_goal", "locked", 3, posts),
-      task("second_language", "locked", 4, { limit_key: "ai_actions_monthly", amount: 10 }),
-      task("second_platform", "locked", 5, posts),
-      task("three_in_week", "locked", 6, posts),
-    ];
-    const answer = (draft: object, paid: string[]) => ({
-      profile: { answered: true, content_kind: "", team_use: "" },
-      rewards: true,
-      day: 2,
-      draft_id: "",
-      paid,
-      tasks: tasks(draft),
-    });
-    let claims = 0;
-    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks`, (route) =>
-      route.fulfill({ json: answer({ reward_pending: true }, []) }),
-    );
-    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks/rewards`, (route) => {
-      claims += 1;
-      return route.fulfill({ json: answer({ rewarded: true }, ["first_draft"]) });
-    });
-
-    await page.goto("/home");
-    const guide = page.getByTestId("home-guide");
-    const step = (key: string) => guide.locator(`[data-step="${key}"]`);
-    // The finished task is paid without a click, once, and the message says which one it was.
-    const message = page.locator("[data-sonner-toast]");
-    await expect(message).toContainText("Done: Make your first draft");
-    await expect(message).toContainText("Reward added: Monthly posts +5");
-    await expect(step("first_draft").locator('[data-reward="paid"]')).toHaveText(
-      /Monthly posts \+5/,
-    );
-    expect(claims).toBe(1);
-    await expect(guide.getByText("Day 2 · 1 of 7 done", { exact: true })).toBeVisible();
-    // Open tasks say what they give; the later ones say from which day on, and wait for their turn.
-    await expect(step("first_account").locator('[data-reward="offered"]')).toHaveText(
-      "Monthly posts +5",
-    );
-    await expect(
-      step("weekly_goal").getByText("Reward from tomorrow", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      step("three_in_week").getByText("Reward from day 6", { exact: true }),
-    ).toBeVisible();
-    await expect(step("second_language").locator("[data-reward]")).toHaveText(
-      "AI actions +10 a month",
-    );
-    await expect(step("weekly_goal").getByRole("button")).toHaveCount(0);
-    // Rewards are the point here, so the card can fold but not be dismissed.
-    await expect(guide.getByRole("button", { name: "Skip the guide", exact: true })).toHaveCount(0);
-  });
-
-  test("a first post sent before its reward day is ticked at once and the next step moves on", async ({
-    page,
-    request,
-  }) => {
-    const auth = await registerUser(request, `home-first-day-${randomUUID()}@example.com`);
-    const workspace = await createWorkspace(request, auth.token, "First day workspace");
-    const account = randomUUID();
-    execute(`INSERT INTO social_accounts
-      (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
-      VALUES ('${account}','${workspace.id}','first-day','bluesky','did:plc:day','day.test','',true)`);
-    const post = await createPublication(request, auth.token, workspace.id, "Out on day one");
-    // While the post is on its way nothing is counted yet; the page must still not call it undone.
-    execute(`UPDATE publications SET status = 'publishing' WHERE id = '${post.id}'`);
-    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
-    // The test server has no free plan. On its first day such a plan answers "locked" for every
-    // later task, the finished ones included, and pays two rewards together.
-    const task = (key: string, state: string, unlockDay: number, more = {}) => ({
-      key,
-      state,
-      unlock_day: unlockDay,
-      reward: { limit_key: "publications_monthly", amount: 5 },
-      rewarded: false,
-      reward_pending: false,
-      ...more,
-    });
-    const answer = (more: object) => ({
-      profile: { answered: true, content_kind: "", team_use: "" },
-      rewards: true,
-      day: 1,
-      draft_id: "",
-      paid: [],
-      tasks: [
-        task("first_draft", "done", 1, more),
-        task("first_account", "done", 1, more),
-        task("first_post", "locked", 2),
-        task("weekly_goal", "locked", 3),
-        task("second_platform", "locked", 5),
-        task("three_in_week", "locked", 6),
-      ],
-    });
-    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks`, (route) =>
-      route.fulfill({ json: answer({ reward_pending: true }) }),
-    );
-    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks/rewards`, (route) =>
-      route.fulfill({
-        json: { ...answer({ rewarded: true }), paid: ["first_draft", "first_account"] },
-      }),
-    );
-
-    await page.goto("/home");
-    const guide = page.getByTestId("home-guide");
-    const step = (key: string) => guide.locator(`[data-step="${key}"]`);
-    await expect(step("first_post")).toHaveAttribute("data-state", "waiting");
-    await expect(
-      step("first_post").getByText("Done. The reward comes tomorrow.", { exact: true }),
-    ).toBeVisible();
-    await expect(guide.getByText("Day 1 · 3 of 6 done", { exact: true })).toBeVisible();
-    await expect(guide.getByText("Next: Set a weekly goal", { exact: true })).toBeVisible();
-    // Two rewards arrive in one message that names both tasks and adds the rewards up.
-    const message = page.locator("[data-sonner-toast]");
-    await expect(message).toHaveCount(1);
-    await expect(message).toContainText("Done: Connect an account and Make your first draft");
-    await expect(message).toContainText("Reward added: Monthly posts +10");
-    // The next task can be started today, although its reward comes later. The ones after it wait.
-    await expect(guide.getByRole("button", { name: "Go", exact: true })).toHaveCount(1);
-    await expect(step("weekly_goal").getByText("Reward from day 3", { exact: true })).toBeVisible();
-    await step("weekly_goal").getByRole("button", { name: "Go", exact: true }).click();
-    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
-    await expect(step("weekly_goal")).toHaveAttribute("data-state", "waiting");
-    await expect(
-      step("weekly_goal").getByText("Done. The reward comes on day 3.", { exact: true }),
-    ).toBeVisible();
-    await expect(guide.getByText("Next: Connect a second platform", { exact: true })).toBeVisible();
-  });
-
   test("naming the first workspace says what it is for and leads straight to Home", async ({
     page,
     request,
@@ -483,69 +328,6 @@ test.describe("home", () => {
     await expect(page).toHaveURL(new RegExp(`/\\?date=${today}&workspace_id=${workspace.id}$`));
   });
 
-  test("home counts the posts a limited plan still lets out this month", async ({
-    page,
-    request,
-  }) => {
-    const auth = await registerUser(request, `home-allowance-${randomUUID()}@example.com`);
-    const workspace = await createWorkspace(request, auth.token, "Free plan workspace");
-    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
-    // The test server has no plan limits, so the allowance answers as the free plan would.
-    const item = (key: string, limit: number, used: number, queued = 0) => ({
-      key,
-      unlimited: false,
-      limit,
-      granted: 0,
-      used,
-      queued,
-    });
-    let allowance = [item("publications_monthly", 10, 2, 1), item("social_accounts", 1, 0)];
-    await page.route(`**/api/v1/workspaces/${workspace.id}/allowance`, (route) =>
-      route.fulfill({
-        json: {
-          plan_id: "free",
-          subscription_required: false,
-          period_start: "2026-12-01T00:00:00Z",
-          renews_at: "2027-01-01T00:00:00Z",
-          items: allowance,
-        },
-      }),
-    );
-
-    await page.goto("/home");
-    const card = page.getByTestId("home-allowance");
-    // Posts already scheduled take their place in the count.
-    await expect(card.getByText("7 of 10 posts left this month", { exact: true })).toBeVisible();
-    await expect(card.getByText("2 published · 1 scheduled", { exact: true })).toBeVisible();
-    await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
-    // The sidebar keeps the count in view on every page. This server has no plan page to lead to.
-    const side = page.getByTestId("sidebar-allowance");
-    await expect(side).toHaveText("Free plan · 7 posts left this month");
-    await expect(page.locator('a[data-testid="sidebar-allowance"]')).toHaveCount(0);
-    // With plenty left, the month is not among the things to deal with.
-    const attention = page.getByTestId("home-attention-allowance");
-    await expect(attention).toHaveCount(0);
-    await page.goto("/publications");
-    await expect(side).toHaveText("Free plan · 7 posts left this month");
-
-    // The last fifth of the month is worth saying before it is gone.
-    allowance = [item("publications_monthly", 10, 7, 1)];
-    await page.goto("/home");
-    await expect(
-      attention.getByText("Only 2 of 10 posts left this month", { exact: true }),
-    ).toBeVisible();
-    await expect(attention).toContainText("Starts again on January 1");
-
-    allowance = [item("publications_monthly", 10, 9, 4)];
-    await page.reload();
-    await expect(card.getByText("This month's posts are used up", { exact: true })).toBeVisible();
-    await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "10");
-    await expect(side).toHaveText("Free plan · this month’s posts are used up");
-    await expect(
-      attention.getByText("This month's posts are used up", { exact: true }),
-    ).toBeVisible();
-  });
-
   test("a plan without room for another workspace says so instead of offering the form", async ({
     page,
     request,
@@ -571,187 +353,6 @@ test.describe("home", () => {
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toHaveCount(0);
-  });
-
-  test("the free plan's page lists every limit with what is used", async ({ page, request }) => {
-    const auth = await registerUser(request, `plan-page-${randomUUID()}@example.com`);
-    const workspace = await createWorkspace(request, auth.token, "Plan page workspace");
-    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
-    // The plan page belongs to hosted instances; the test server is not one.
-    await markHostedEdition(page);
-    const features = { paid_plans_enabled: false };
-    await setDeploymentFeatures(page, features);
-    const item = (key: string, limit: number, used: number, more = {}) => ({
-      key,
-      unlimited: false,
-      limit,
-      granted: 0,
-      used,
-      queued: 0,
-      ...more,
-    });
-    let trial: { plan_id: string; ends_at: string } | undefined;
-    let postsCounted = true;
-    await page.route(`**/api/v1/workspaces/${workspace.id}/allowance`, (route) =>
-      route.fulfill({
-        json: {
-          plan_id: "free",
-          subscription_required: false,
-          period_start: "2026-12-01T00:00:00Z",
-          renews_at: "2027-01-01T00:00:00Z",
-          trial,
-          items: [
-            postsCounted
-              ? item("publications_monthly", 15, 2, { queued: 1, granted: 5 })
-              : item("publications_monthly", 0, 2, { unlimited: true }),
-            item("social_accounts", 1, 1),
-            item("team_members", 1, 1),
-            item("ai_actions_monthly", 20, 4),
-            item("media_bytes_stored", 5_000_000_000, 1_500_000_000),
-          ],
-          published_video_days: 30,
-        },
-      }),
-    );
-
-    // The plan page lists the starter tasks while rewards apply.
-    await page.route(`**/api/v1/workspaces/${workspace.id}/starter-tasks`, async (route) => {
-      const response = await route.fetch();
-      const real = await response.json();
-      const task = (key: string, state: string) => ({ ...real.tasks?.[0], key, state });
-      await route.fulfill({
-        response,
-        json: {
-          ...real,
-          rewards: true,
-          tasks: [
-            task("first_account", "done"),
-            task("first_draft", "done"),
-            task("three_in_week", "open"),
-            task("invite_colleague", "locked"),
-            task("second_language", "skipped"),
-          ],
-        },
-      });
-    });
-    await page.goto("/home");
-    // The sidebar's count leads to the plan page.
-    await page.locator('a[data-testid="sidebar-allowance"]').click();
-    await expect(page).toHaveURL(/\/settings\?tab=plan/);
-    await expect(page.getByRole("heading", { name: "Free plan", exact: true })).toBeVisible();
-    const usage = page.getByTestId("plan-usage");
-    const row = (key: string) => usage.locator(`[data-limit="${key}"]`);
-    await expect(usage.locator("[data-limit]")).toHaveCount(5);
-    // Scheduled posts have their place in the count, and what was added to the plan is said.
-    await expect(row("publications_monthly")).toContainText("3 of 15");
-    await expect(page.getByTestId("plan-usage-notes")).toHaveText(
-      /Posts this month · 2 published · 1 scheduled\s*Posts this month · Includes \+5 added to the plan/,
-    );
-    await expect(row("social_accounts").getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "1",
-    );
-    await expect(row("ai_actions_monthly")).toContainText("4 of 20");
-    await expect(row("media_bytes_stored")).toContainText("1.5 GB of 5 GB");
-    // The plan says what it does with a published video's file.
-    await expect(page.getByTestId("plan-video-period")).toHaveText(
-      "A video's file moves to the trash 30 days after its post goes out. The post and its results stay, and favorites are kept.",
-    );
-    // Nothing to buy yet, so there is no upgrade or checkout action.
-    await expect(page.getByRole("button", { name: /upgrade|checkout|subscribe/i })).toHaveCount(0);
-    await expect(page.getByTestId("paid-plans-later")).toHaveText("Paid plans go on sale later");
-    // Skipped tasks drop out of the count.
-    const tasks = page.getByTestId("plan-tasks");
-    await expect(tasks.getByRole("listitem")).toHaveCount(4);
-    await expect(page.getByText("2 of 4 done", { exact: true })).toBeVisible();
-    for (const width of [1280, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect
-        .poll(() =>
-          page.evaluate(
-            () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-          ),
-        )
-        .toBe(true);
-      if (process.env.OPENPOST_CAPTURE_LINKS)
-        await page.screenshot({ path: `tmp/ux-review/plan-${width}.png`, fullPage: true });
-    }
-    await expect(page.getByTestId("plan-trial")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar-trial")).toHaveCount(0);
-
-    // A sign-up trial names the plan it lends, when it ends and what happens then.
-    trial = { plan_id: "agency", ends_at: "2027-01-04T12:00:00Z" };
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.reload();
-    await expect(page.getByTestId("plan-trial")).toHaveText(
-      /Team trial until January 4: this team has the Team plan’s accounts, monthly posts and members\.\s*After that the Free plan’s limits apply again\. Accounts beyond them are paused; nothing is deleted\./,
-    );
-    // The trial explains the raised limits, so the notes about single limits step aside.
-    await expect(page.getByTestId("plan-usage-notes")).not.toContainText("added to the plan");
-    await expect(page.getByTestId("sidebar-trial")).toHaveText("Team trial · until Jan 4");
-    await expect(page.getByTestId("sidebar-allowance")).toContainText("12 posts left this month");
-    if (process.env.OPENPOST_CAPTURE_LINKS)
-      await page.screenshot({ path: "tmp/ux-review/plan-trial.png", fullPage: true });
-
-    // A plan without a monthly count still shows its trial, and says the posts have no limit.
-    postsCounted = false;
-    await page.reload();
-    await expect(page.getByTestId("sidebar-allowance")).toHaveText("Team trial · until Jan 4");
-    await expect(page.locator('[data-limit="publications_monthly"]')).toContainText("No limit");
-    // Posts sent now leave the count at zero, so the page says why.
-    await expect(page.getByTestId("plan-usage-notes")).toContainText(
-      "Posts sent during the trial are not counted. Counting starts from zero when it ends.",
-    );
-
-    // Where the server can take payment, the paid plans can be chosen here.
-    const upgrade = page.getByTestId("plan-upgrade");
-    await expect(upgrade).toHaveCount(0);
-    let canManage = false;
-    await page.route("**/api/v1/billing/checkout/config", (route) =>
-      route.fulfill({ json: { client_token: "test_e2e", environment: "sandbox" } }),
-    );
-    await page.route("**/api/v1/billing/status?*", (route) =>
-      route.fulfill({
-        json: {
-          organization_id: "org",
-          workspace_id: workspace.id,
-          can_manage_billing: canManage,
-          access_restricted: false,
-          cancel_at_period_end: false,
-          provider_costs: [],
-        },
-      }),
-    );
-    // The payment itself belongs to the provider: the test stops before it.
-    await page.route("https://cdn.paddle.com/**", (route) => route.abort());
-    await page.route("**/api/v1/billing/checkout", (route) =>
-      route.fulfill({
-        status: 400,
-        json: { title: "Bad Request", status: 400, detail: "stopped" },
-      }),
-    );
-    features.paid_plans_enabled = true;
-    await page.reload();
-    await expect(upgrade.locator("[data-plan]")).toHaveCount(3);
-    await expect(page.getByTestId("paid-plans-later")).toHaveCount(0);
-    // Someone who cannot pay for the organization sees the plans and why they cannot choose one.
-    await expect(upgrade.getByRole("button", { name: "Choose Pro", exact: true })).toBeDisabled();
-    await expect(upgrade).toContainText("Only an owner or admin of the organization can upgrade.");
-
-    canManage = true;
-    await page.reload();
-    const pro = upgrade.locator('[data-plan="team"]');
-    await expect(pro).toContainText("$59");
-    // The price is before tax, and the plan's numbers are the organization's in all.
-    await expect(upgrade).toContainText("Prices are in USD and exclude applicable taxes.");
-    await expect(upgrade).not.toContainText("Per workspace");
-    await expect(upgrade).not.toContainText("Only an owner or admin");
-    await upgrade.getByRole("button", { name: "Annual", exact: true }).click();
-    await expect(pro).toContainText("$47");
-    await expect(pro).toContainText("$564 billed once a year, 20% less than monthly");
-    await expect(upgrade).toContainText("Your trial ends when the plan you choose starts.");
-    await pro.getByRole("button", { name: "Choose Pro", exact: true }).click();
-    await expect(page).toHaveURL(/\/checkout\?plan=team&billing_period=annual$/);
   });
 
   test("home keeps the weekly goal and the streak, and lets an admin pause it", async ({
@@ -1556,12 +1157,12 @@ test.describe("locale", () => {
     context,
     baseURL,
   }) => {
-    await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "sk", url: baseURL! }]);
+    await context.addCookies([{ name: "PARAGLIDE_LOCALE", value: "pl", url: baseURL! }]);
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: "Prihlásenie", exact: true })).toBeVisible({
+    await expect(page.getByRole("heading", { name: "Zaloguj się", exact: true })).toBeVisible({
       timeout: 30_000,
     });
-    await expect(page.locator("html")).toHaveAttribute("lang", "sk");
+    await expect(page.locator("html")).toHaveAttribute("lang", "pl");
   });
 });
 

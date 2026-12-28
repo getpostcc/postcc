@@ -10,7 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/openpost/backend/internal/api/middleware"
-	"github.com/openpost/backend/internal/productbrand"
+	"github.com/openpost/backend/internal/applinks"
 	"github.com/openpost/backend/internal/services/oauthstate"
 )
 
@@ -19,8 +19,9 @@ import (
 // connect anything. It parks the provider's code, opens the app at one fixed
 // address with a one-time claim, and the app finishes with its own session.
 //
-// The claim is useless to another app that registered the same scheme: only the
-// session of the person who started the connection can use it. It is also new,
+// The address belongs to the signed app alone (applinks). The claim would be
+// useless to another app anyway: only the session of the person who started the
+// connection can use it. It is also new,
 // so a person who lures somebody else through their own authorization link never
 // receives it, and that account cannot end up in the wrong workspace.
 
@@ -63,7 +64,7 @@ func (h *OAuthHandler) appCallbackLocation(ctx context.Context, input *OAuthCall
 	case payload.Platform != input.Platform:
 		return h.appCallbackFailure(input.Platform, "invalid_state", nil)
 	case isOAuthCancellation(strings.ToLower(input.Error)), strings.EqualFold(input.Error, accountConnectionCancelled):
-		return appCallbackURL(input.Platform, accountConnectionCancelled, "", "")
+		return h.appReturnURL(input.Platform, accountConnectionCancelled, "", "")
 	case input.Error != "":
 		return h.appCallbackFailure(input.Platform, "authorization_failed", nil)
 	case input.Code == "":
@@ -76,20 +77,20 @@ func (h *OAuthHandler) appCallbackLocation(ctx context.Context, input *OAuthCall
 	if err != nil {
 		return h.appCallbackFailure(input.Platform, "account_save_failed", err)
 	}
-	return appCallbackURL(input.Platform, accountConnectionAuthorized, "connection_id", claim)
+	return h.appReturnURL(input.Platform, accountConnectionAuthorized, "connection_id", claim)
 }
 
 func (h *OAuthHandler) appCallbackFailure(platformName, reason string, cause error) string {
 	logAccountConnectionError(platformName, reason, cause)
-	return appCallbackURL(platformName, accountConnectionFailed, "reason", reason)
+	return h.appReturnURL(platformName, accountConnectionFailed, "reason", reason)
 }
 
-func appCallbackURL(platformName, status, name, value string) string {
+func (h *OAuthHandler) appReturnURL(platformName, status, name, value string) string {
 	query := url.Values{"platform": {platformName}, "status": {status}}
 	if name != "" {
 		query.Set(name, value)
 	}
-	return productbrand.AppAccountsCallbackURL + "?" + query.Encode()
+	return applinks.ReturnURL(h.publicURL, applinks.ForChannel, query)
 }
 
 type CompleteAppConnectionInput struct {

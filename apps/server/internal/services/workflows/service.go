@@ -54,16 +54,23 @@ func NewService(db *bun.DB, actions Actions, encryptor *servicecrypto.TokenEncry
 // before the service is used.
 func (s *Service) TurnOffOutreach() { s.outreachOff = true }
 
+var errPrivateMessagesOff = errors.New("automatic private messages are not available on this service")
+
+func sendsPrivateMessages(definition Definition) bool {
+	return findStep(definition.Steps, func(step Step) bool {
+		return step.Kind == KindPrivateReply || (step.Kind == KindCommentReply && step.Inputs["channel"].Literal == "private")
+	}) != nil
+}
+
 // checkOutreach refuses such steps when a workflow is switched on. One that
-// was on before is handled where it replies.
+// was on before starts no more runs if it sends private messages (poll), and
+// its replies wait in the Inbox.
 func (s *Service) checkOutreach(definition Definition) error {
 	if !s.outreachOff {
 		return nil
 	}
-	if findStep(definition.Steps, func(step Step) bool {
-		return step.Kind == KindPrivateReply || (step.Kind == KindCommentReply && step.Inputs["channel"].Literal == "private")
-	}) != nil {
-		return invalid("automatic private messages are not available on this service")
+	if sendsPrivateMessages(definition) {
+		return fmt.Errorf("%w: %w", ErrInvalid, errPrivateMessagesOff)
 	}
 	if findStep(definition.Steps, func(step Step) bool {
 		return step.Kind == KindCommentReply && step.Inputs["delivery"].Literal == "automatic"

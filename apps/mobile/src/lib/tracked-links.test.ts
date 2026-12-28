@@ -185,6 +185,26 @@ test("one whole-thread text keeps its saved choices and offers no new ones", () 
   expect(trackableLinks(joined, ["x"])).toEqual([]);
 });
 
+test("text kept of a removed part never stands for the part it hangs on", () => {
+  const draft = draftOf({ body: `Read ${url}`, links: [choice("x", 5)] });
+  const kept = {
+    position: 0,
+    publication_segment_id: "first",
+    body_override: `What is gone ${url}`,
+    part_removed: true,
+  };
+  const read = (segments: object[]) => {
+    const snapshot = {
+      ...draft.snapshot,
+      renditions: [{ social_account_id: "x", segments }],
+    } as unknown as Publication;
+    const opened = { ...draft, snapshot, trackedLinks: anchoredTrackedLinks(snapshot) };
+    return trackableLinks(opened, ["x"]).map((row) => row.accounts.map(({ link }) => link?.start));
+  };
+  expect(read([kept, { position: 1, publication_segment_id: "first" }])).toEqual([[5]]);
+  expect(read([kept])).toEqual([]);
+});
+
 test("offers each URL once with the accounts that publish it, skipping mentions", () => {
   const draft = draftOf({ body: `${url} ${url}`, links: [choice("x", 24)] });
   const rows = trackableLinks(draft, ["x", "bsky"]);

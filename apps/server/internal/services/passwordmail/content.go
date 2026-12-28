@@ -93,7 +93,9 @@ func notificationContent(message notificationMessage) (messageContent, error) {
 
 	htmlParts := []string{`<h1 style="font-size:20px;line-height:1.35">` + html.EscapeString(title) + `</h1>`}
 	if body != "" {
-		htmlParts = append(htmlParts, `<p>`+html.EscapeString(body)+`</p>`)
+		for paragraph := range strings.SplitSeq(body, "\n\n") {
+			htmlParts = append(htmlParts, `<p>`+html.EscapeString(paragraph)+`</p>`)
+		}
 	}
 	if actionURL != "" {
 		htmlParts = append(htmlParts, `<p><a href="`+html.EscapeString(actionURL)+`">`+html.EscapeString(w.review)+`</a></p>`)

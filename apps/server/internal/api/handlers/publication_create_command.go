@@ -170,7 +170,7 @@ func (command publicationApplication) persistCreateTx(
 	); err != nil {
 		return PublicationResponse{}, err
 	}
-	if err := command.handler.refreshPublicationTextCards(ctx, tx, publication.ID, false); err != nil {
+	if err := command.handler.refreshPublicationTextCards(ctx, tx, publication.ID); err != nil {
 		return PublicationResponse{}, err
 	}
 	if _, err := lifecycle.NewService(tx).Record(ctx, lifecycle.EventInput{

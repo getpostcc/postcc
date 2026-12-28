@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import { locales, setLocale } from '#lib/paraglide/runtime.js';
 import { loadServerText, serverOptionText, serverText } from './server-text.svelte.ts';
 
@@ -23,6 +24,22 @@ describe('server text', () => {
 			})
 		);
 		expect(told.size).toBe(locales.length);
+	});
+
+	it('tells a disabled person whom to write to, in every language', () => {
+		for (const locale of locales) {
+			setLocale(locale, { reload: false });
+			expect(
+				serverText('This account is disabled. Contact support to use it again.'),
+				locale
+			).toContain('support@getpostcc.com');
+			expect(
+				serverText(
+					"The owner's account is disabled, so nothing can be sent. Your drafts are kept."
+				),
+				locale
+			).toBe(m.workspace_owner_disabled());
+		}
 	});
 
 	it("shows server text in the reader's language", async () => {
@@ -107,11 +124,6 @@ describe('server text', () => {
 	it('says when the plan, not the platform, stopped a post', async () => {
 		await readIn('zh');
 
-		expect(
-			serverText(
-				"Monthly post limit reached: this plan publishes 10 posts a month, and this month's are used up or already scheduled. The count starts again on January 1."
-			)
-		).toBe('这个月的条数用完了（当前套餐每月 10 条，已安排的也算），1月1日恢复。');
 		expect(
 			serverText(
 				"This month's posts are used up. The count starts again next month; to publish sooner, upgrade the plan."

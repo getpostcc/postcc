@@ -160,6 +160,7 @@ const fullPublicationFixture = `{
 	"failure_dismissed_at": "2026-07-05T10:00:00Z",
 	"scheduled_at": "2026-07-06T10:00:00Z",
 	"actual_run_at": "2026-07-06T10:01:00Z",
+	"held_at": "2026-07-06T10:01:00Z",
 	"created_at": "2026-07-04T21:00:00Z",
 	"updated_at": "2026-07-04T22:00:00Z",
 	"segments": [
@@ -297,7 +298,8 @@ const fullPublicationFixture = `{
 							"media_inherited": true,
 							"media": [{"media_id": "med_1", "role": "inline", "alt_text": "launch art"}]
 						}
-					]
+					],
+					"part_removed": true
 				}
 			],
 			"media": [],
@@ -317,7 +319,8 @@ const fullPublicationFixture = `{
 	],
 	"media": [],
 	"collection_ids": ["col_1", "col_2"],
-	"inherited_collection_ids": ["col_2"]
+	"inherited_collection_ids": ["col_2"],
+	"accounts_not_updated": [{"social_account_id": "acc_2", "target_key": "x", "platform": "x", "username": "second", "reason": "own_version", "fields": ["text", "media"], "lost": ["poll", "link_card"]}]
 }`
 
 func TestPublicationJSONProjectionMatchesOpenAPI(t *testing.T) {

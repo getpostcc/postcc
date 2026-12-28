@@ -2,6 +2,7 @@ package publisher
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -35,7 +36,7 @@ func (s *Service) providerUsageUnlimited(ctx context.Context, workspaceID string
 	return true, nil
 }
 
-func (s *Service) admitProviderUsage(ctx context.Context, workspaceID string, scope providerWriteScope) error {
+func (s *Service) admitProviderUsage(ctx context.Context, workspaceID string, scope providerWriteScope, withLink bool) error {
 	if s.quota == nil || s.usage == nil || workspaceID == "" {
 		return nil
 	}
@@ -47,7 +48,7 @@ func (s *Service) admitProviderUsage(ctx context.Context, workspaceID string, sc
 	if !entitlements.RequiresTransactionalAdmission(s.quota) {
 		limits := []entitlements.LimitKey{entitlements.LimitProviderWriteCallsMonthly}
 		if scope.operation == "publish" {
-			limits = append(limits, entitlements.LimitPublishedPostsMonthly, entitlements.LimitPublicationsMonthly)
+			limits = append(limits, entitlements.LimitPublishedPostsMonthly, entitlements.LimitXPostsMonthly)
 		}
 		unlimited, err := s.providerUsageUnlimited(ctx, workspaceID, limits...)
 		if err != nil {
@@ -66,7 +67,7 @@ func (s *Service) admitProviderUsage(ctx context.Context, workspaceID string, sc
 		if err := s.reservePublishedQuota(ctx, tx, workspaceID, scope, now); err != nil {
 			return err
 		}
-		if err := s.reservePublicationQuota(ctx, tx, workspaceID, scope, now); err != nil {
+		if err := s.reserveXPost(ctx, tx, workspaceID, scope, withLink, now); err != nil {
 			return err
 		}
 
@@ -115,54 +116,41 @@ func (s *Service) reservePublishedQuota(ctx context.Context, db bun.IDB, workspa
 	return nil
 }
 
-// reservePublicationQuota charges a post once, at its first provider write.
-// Later writes of the same post find the receipt and cost nothing more; a
-// receipt returned after every destination failed is charged again on retry.
-func (s *Service) reservePublicationQuota(ctx context.Context, db bun.IDB, workspaceID string, scope providerWriteScope, now time.Time) error {
-	if scope.operation != "publish" || scope.publication == nil || scope.publication.ID == "" {
-		return nil
-	}
-	decision, err := s.providerUsagePolicy(ctx, db, workspaceID, entitlements.LimitPublicationsMonthly)
-	if err != nil {
-		return err
-	}
-	if decision.Unlimited {
-		return nil
-	}
-	if err := usage.ReserveMonthlyInTransaction(ctx, db, usage.PublicationReceiptKey(scope.publication.ID), workspaceID, entitlements.LimitPublicationsMonthly, now, decision); err != nil {
-		return fmt.Errorf("monthly post quota: %w", err)
-	}
-	return nil
+// xPostReceiptKey names the reservation of one post to X, beside the one of the
+// same write that counts posts to every platform.
+func xPostReceiptKey(scope providerWriteScope) string {
+	return "x:" + scope.operationID
 }
 
-// settlePublicationQuota keeps the post's unit once any destination accepted
-// it, and returns the unit when every write so far definitely failed. A write
-// still in flight or with an unknown outcome leaves the unit held.
-func (s *Service) settlePublicationQuota(ctx context.Context, tx bun.Tx, workspaceID string, scope providerWriteScope) error {
-	if scope.publication == nil || scope.publication.ID == "" {
+// reserveXPost counts a post to X against the plan's, each entry of a thread
+// as one: X charges for every one of them. The count is the organization's,
+// whichever Workspace sends. X charges many times as much for a post with a
+// link, and no plan includes one. A Workspace that sends through its own X app
+// pays X itself, so nothing is counted for it.
+func (s *Service) reserveXPost(ctx context.Context, tx bun.Tx, workspaceID string, scope providerWriteScope, withLink bool, now time.Time) error {
+	if scope.operation != "publish" || scope.providerKey != usage.ProviderX {
 		return nil
 	}
-	var statuses []string
-	err := tx.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
-		Column("status").
-		Where("publication_id = ? AND workspace_id = ? AND operation = ?", scope.publication.ID, workspaceID, "publish").
-		Scan(ctx, &statuses)
+	decision, err := s.providerUsagePolicy(ctx, tx, workspaceID, entitlements.LimitXPostsMonthly)
+	if err != nil || decision.Unlimited {
+		return err
+	}
+	if withLink {
+		return errors.New(deliveryfailure.XLinkReason)
+	}
+	if err := entitlements.LockPlanUsage(ctx, tx, workspaceID); err != nil {
+		return err
+	}
+	elsewhere, err := usage.MonthlyInOtherWorkspaces(ctx, tx, workspaceID, entitlements.LimitXPostsMonthly, now)
 	if err != nil {
 		return err
 	}
-	accepted, unresolved := false, false
-	for _, status := range statuses {
-		switch status {
-		case providerwrite.StatusAccepted:
-			accepted = true
-		case providerwrite.StatusSending, providerwrite.StatusAmbiguous, providerwrite.StatusPrepared:
-			unresolved = true
-		}
+	decision.Limit = max(decision.Limit-elsewhere, 0)
+	err = usage.ReserveMonthlyInTransaction(ctx, tx, xPostReceiptKey(scope), workspaceID, entitlements.LimitXPostsMonthly, now, decision)
+	if errors.Is(err, usage.ErrQuotaExceeded) {
+		return errors.New(deliveryfailure.XPostsUsedUpReason)
 	}
-	if !accepted && unresolved {
-		return nil
-	}
-	return usage.SettleMonthlyReservationInTransaction(ctx, tx, usage.PublicationReceiptKey(scope.publication.ID), workspaceID, accepted)
+	return err
 }
 
 func (s *Service) settleProviderUsage(ctx context.Context, workspaceID string, scope providerWriteScope) error {
@@ -170,7 +158,7 @@ func (s *Service) settleProviderUsage(ctx context.Context, workspaceID string, s
 		return nil
 	}
 	if !entitlements.RequiresTransactionalAdmission(s.quota) {
-		unlimited, err := s.providerUsageUnlimited(ctx, workspaceID, entitlements.LimitPublishedPostsMonthly, entitlements.LimitPublicationsMonthly)
+		unlimited, err := s.providerUsageUnlimited(ctx, workspaceID, entitlements.LimitPublishedPostsMonthly, entitlements.LimitXPostsMonthly)
 		if err != nil {
 			return err
 		}
@@ -180,9 +168,6 @@ func (s *Service) settleProviderUsage(ctx context.Context, workspaceID string, s
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := organizationguard.LockWorkspace(ctx, tx, workspaceID); err != nil {
-			return err
-		}
-		if err := s.settlePublicationQuota(ctx, tx, workspaceID, scope); err != nil {
 			return err
 		}
 		var attempts []models.ProviderWriteAttempt
@@ -200,6 +185,9 @@ func (s *Service) settleProviderUsage(ctx context.Context, workspaceID string, s
 		}
 		if !accepted && unresolved {
 			return nil
+		}
+		if err := usage.SettleMonthlyReservationInTransaction(ctx, tx, xPostReceiptKey(scope), workspaceID, accepted); err != nil {
+			return err
 		}
 		return usage.SettleMonthlyReservationInTransaction(ctx, tx, scope.operationID, workspaceID, accepted)
 	})

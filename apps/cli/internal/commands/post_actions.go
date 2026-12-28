@@ -81,7 +81,13 @@ func newPostVariantsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printPublicationSummary(cfg, publication)
+			if err := printPublicationSummary(cfg, publication); err != nil || cfg.AsJSON {
+				return err
+			}
+			for _, account := range publication.AccountsNotUpdated {
+				printerFrom(cfg).Printf("%s @%s: text of a removed part came back without part_removed; it is marked again unless it is the only text for its part, and part_removed: false makes it stand for the part", account.Platform, account.Username)
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "", "JSON array of variants, or '-' for stdin")

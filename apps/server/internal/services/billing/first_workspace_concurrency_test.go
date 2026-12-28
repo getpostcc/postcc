@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/testdb"
@@ -27,10 +28,8 @@ func assertConcurrentFirstWorkspaceConfirmation(t *testing.T, db *bun.DB) {
 		ClientToken: "test_client_token",
 		AppURL:      "https://app.openpost.test",
 		ReturnURL:   "https://app.openpost.test/checkout?status=success",
-		Plans: map[string]PlanConfig{
-			"founder": {PaddlePriceIDs: PaddlePriceIDs{Monthly: "pri_founder_month", Annual: "pri_founder_year"}},
-		},
 	})
+	service.SetPaddleClientForTest(newFakePaddle(time.Now))
 	choice := PurchaseChoice{PlanID: "founder", BillingPeriod: "monthly"}
 	const attempts = 16
 	start := make(chan struct{})

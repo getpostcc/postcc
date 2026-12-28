@@ -38,3 +38,27 @@ func TestNativeCaptionLegacyClearAndProjectionEcho(t *testing.T) {
 		}
 	}
 }
+
+// Two kept texts can hang on one part. A client that leaves the mentions out
+// gets those of the same words back, not those of the part or of the other text.
+func TestKeptTextGetsItsOwnMentionsBack(t *testing.T) {
+	t.Parallel()
+	mentioning := func(id string) string {
+		return mustJSON(map[string]any{posttext.SettingsKey: &posttext.Mentions{Version: 1, Spans: []posttext.MentionSpan{{Start: 3, End: 9, Text: "@alice", Target: posttext.MentionTarget{Provider: "workspace", Kind: "profile", ID: id, Profiles: []posttext.MentionProfile{{Provider: "x", Text: "@" + id}}}}}}})
+	}
+	canonical := []models.PublicationSegment{{ID: "a", Body: "To @alice", SettingsJSON: mentioning("shared")}}
+	previous := []models.RenditionSegment{
+		{PublicationSegmentID: "a", PartRemoved: true, BodyOverride: new("Hi @alice"), SettingsJSON: mentioning("first")},
+		{PublicationSegmentID: "a", PartRemoved: true, BodyOverride: new("Yo @alice, again"), SettingsJSON: mentioning("second")},
+		{PublicationSegmentID: "a"},
+	}
+	input := &RenditionInput{SocialAccountID: "account-1", Segments: []RenditionSegmentInput{
+		{PublicationSegmentID: "a", PartRemoved: new(true), BodyOverride: new("Yo @alice, again")},
+		{PublicationSegmentID: "a"},
+	}}
+	require.NoError(t, preserveRenditionSegmentMentions(input, previous, canonical, models.SocialAccount{Platform: "x"}))
+	mentions, err := posttext.Read(input.Segments[0].Settings)
+	require.NoError(t, err)
+	require.Equal(t, "second", mentions.Spans[0].Target.ID)
+	require.Empty(t, input.Segments[1].Settings)
+}

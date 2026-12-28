@@ -153,7 +153,7 @@ func (h *MCPHandler) moderateComment(ctx context.Context, userID, operation stri
 				Message: input.Body,
 			})
 			if err != nil {
-				return nil, &mcpError{Code: -32603, Message: "failed to queue provider comment action"}
+				return nil, mcpCommentActionError(err)
 			}
 			request.JobID = queuedID
 			if result, err := idempotency.Execute(ctx, h.db, request, func(txCtx context.Context, tx bun.Tx) (string, error) {
@@ -183,12 +183,19 @@ func (h *MCPHandler) moderateComment(ctx context.Context, userID, operation stri
 		Message: input.Body,
 	})
 	if err != nil {
-		return nil, &mcpError{Code: -32603, Message: "failed to queue provider comment action"}
+		return nil, mcpCommentActionError(err)
 	}
 	return map[string]any{
 		"content":           []mcpContent{{Type: "text", Text: message}},
 		"structuredContent": map[string]any{"message": message, "job_id": jobID},
 	}, nil
+}
+
+func mcpCommentActionError(err error) *mcpError {
+	if refusal := planRequired(err); refusal != nil {
+		return mcpErrorFromProblem(refusal)
+	}
+	return &mcpError{Code: mcpCodeInternal, Message: "failed to queue provider comment action"}
 }
 
 func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditionID string) (*models.Rendition, *models.Publication, *models.SocialAccount, *mcpError) {

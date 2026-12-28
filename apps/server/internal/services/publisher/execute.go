@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/lifecycle"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/openpost/backend/internal/textutil"
@@ -179,6 +180,7 @@ func (s *Service) finishRendition(ctx context.Context, plan *deliveryPlan, rootE
 	} else {
 		properties = map[string]any{"segment_count": len(plan.segments)}
 	}
+	milestones.Reach(ctx, s.db, publication.CreatedByID, milestones.Published)
 	s.captureRenditionEvent(ctx, telemetry.EventRenditionPublished, publication, rendition, properties, rendition.ID, publishedAt)
 	s.scheduleReposts(ctx, rendition.ID)
 	s.publishFirstCommentBestEffort(ctx, plan.deliveryTarget, rootExternalID, firstCommentSettingsForSegments(plan.baseSettings, plan.segments))

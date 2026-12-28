@@ -46,7 +46,7 @@ func TestAReminderWaitsForTheOrganizationWithEmptyHands(t *testing.T) {
 		return err
 	}))
 	require.NoError(t, <-told)
-	require.Len(t, nudgeNotifications(t, db, "user-1"), 1)
+	require.Len(t, nudgeNotifications(t, db), 1)
 
 	require.NoError(t, tell("gone"), "a deleted workspace has nobody to tell")
 }

@@ -34,9 +34,6 @@ func (passwordReauthTestAuthenticator) AuthenticateBearer(
 func TestOIDCSignupRequiresTheHostedPurchaseChoiceBeforeRedirecting(t *testing.T) {
 	t.Parallel()
 	choiceService := billing.NewService(nil, "", billing.PaddleConfig{
-		Plans: billing.DefaultPlanCatalog(
-			billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{},
-		),
 		PurchaseChoiceSecret: "pppppppppppppppppppppppppppppppp",
 	})
 	authHandler := NewAuthHandler(nil, auth.NewService("oidc-choice-secret"), nil, nil, nil, false)

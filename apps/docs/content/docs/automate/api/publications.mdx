@@ -197,6 +197,10 @@ curl https://app.openpo.st/api/v1/publications/pub_.../publish-now \
 
 A `409` means the post changed after revision 3. Read it again before you write.
 
+To rewrite the post on every account at once, send `segments` without `renditions`: all parts of the post in order, each with its `body`. You do not need the segment IDs, with one exception: if you add or remove parts and also reword others, and a part has media, settings, or an account's own text, send the `id` of every part that stays. Otherwise the request is refused and nothing is saved. A segment keeps the title, description, URL, media, and settings you leave out, and an empty value removes them. Accounts with their own version, and accounts where the post is already published, keep what they have. The response lists them in `accounts_not_updated` with the reason and the fields. Send `renditions` to change or remove an account's own version.
+
+Text an account has for a part you remove stays in its place in that account's thread, and every later update names the account again. That segment of the rendition has `part_removed: true`. Its `publication_segment_id` only says where it stands, and it takes nothing from that segment. A poll or a link card you chose for the removed part does not go out any more; `lost` lists it as `poll` or `link_card`. When you send the rendition back, keep `part_removed` as you read it, or leave the segment out to remove the text. If you send the text without `part_removed`, the update is saved, the server marks the text again, and `accounts_not_updated` names the account. Send `part_removed: false` if the text should stand for its segment.
+
 <Callout type="warning" title="Publishing twice posts twice">
   Send the same `Idempotency-Key` when you retry a publish. A new key for the same post can publish
   it again.

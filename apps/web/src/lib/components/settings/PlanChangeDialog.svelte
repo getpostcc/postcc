@@ -1,6 +1,6 @@
 <!--
-	PostCC: a paying organization moves to another plan or billing period, or
-	changes how many add-on units it holds. The dialog shows the payment provider's own preview of the change (what is
+	An organization with a plan moves to another plan or billing period. The
+	dialog shows the payment provider's own preview of the change (what is
 	charged or credited now, what each later bill is) and what the organization
 	holds beyond the new plan, before anything is changed.
 -->
@@ -15,26 +15,20 @@
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { planName } from '#lib/instance-user-plan.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { providerAmount, type BillingPeriod } from '#lib/plan/plans.ts';
 	import { planUsageAmount } from '#lib/settings/plan-usage.ts';
-	import { addOnForPlan } from '@openpost/plan-catalog';
 
 	type Preview = components['schemas']['BillingPlanChangePreviewResponse'];
 	type Overage = components['schemas']['BillingPlanChangeOverage'];
-	type BillingPeriod = 'monthly' | 'annual';
 
 	interface Props {
 		open?: boolean;
 		workspaceId: string;
 		planId: string;
 		period: BillingPeriod;
-		/**
-		 * The add-on units to hold, with the add-on's name, when the units are
-		 * what changes. Left out, the dialog is about the plan.
-		 */
-		addOn?: { name: string; quantity: number };
 		onChanged: (planId: string) => void | Promise<void>;
-		/** Opens the customer portal where a refusal can be put right. */
-		onOpenPortal: (purpose: 'manage' | 'update_payment_method') => void;
+		/** Leaves for the page where a payment method that failed is changed. */
+		onUpdatePayment: () => void;
 	}
 
 	let {
@@ -42,9 +36,8 @@
 		workspaceId,
 		planId,
 		period,
-		addOn,
 		onChanged,
-		onOpenPortal
+		onUpdatePayment
 	}: Props = $props();
 
 	let preview = $state<Preview | null>(null);
@@ -56,15 +49,6 @@
 
 	const name = $derived(planName(planId));
 	const periodLabel = $derived(period === 'annual' ? m.checkout_annual() : m.checkout_monthly());
-
-	function money(amount: number, currency: string) {
-		const value = amount / 100;
-		return new Intl.NumberFormat(getLocaleTag(), {
-			style: 'currency',
-			currency: currency || 'USD',
-			minimumFractionDigits: Number.isInteger(value) ? 0 : 2
-		}).format(value);
-	}
 
 	function refusalText(reason: string) {
 		if (reason === 'past_due') return m.plan_change_blocked_past_due();
@@ -90,8 +74,7 @@
 	const body = $derived({
 		workspace_id: workspaceId,
 		plan_id: planId,
-		billing_period: period,
-		add_on_quantity: addOn?.quantity
+		billing_period: period
 	});
 
 	async function loadPreview() {
@@ -135,31 +118,14 @@
 	}
 
 	const quote = $derived(preview && !refused ? preview : null);
-	// Add-on units the new plan also offers move with the subscription.
-	const carried = $derived(
-		!addOn && quote && quote.add_on_quantity > 0
-			? {
-					name:
-						addOnForPlan(planId)?.id === 'member' ? m.plan_addon_member() : m.plan_addon_account(),
-					count: String(quote.add_on_quantity)
-				}
-			: null
-	);
-	const portalPurpose = $derived(
-		refused === 'past_due' || refused === 'payment_declined' ? 'update_payment_method' : 'manage'
-	);
-	const canPutRight = $derived(
-		['past_due', 'payment_declined', 'cancellation_scheduled'].includes(refused)
-	);
+	const canPutRight = $derived(refused === 'past_due' || refused === 'payment_declined');
 </script>
 
 <Dialog.Root bind:open>
 	<Dialog.Content class="sm:max-w-lg" data-testid="plan-change-dialog">
 		<Dialog.Header>
 			<Dialog.Title>
-				{addOn
-					? m.plan_change_addon_title({ name: addOn.name, count: String(addOn.quantity) })
-					: m.plan_change_title({ plan: name, period: periodLabel })}
+				{m.plan_change_title({ plan: name, period: periodLabel })}
 			</Dialog.Title>
 			<Dialog.Description>{m.plan_change_takes_effect()}</Dialog.Description>
 		</Dialog.Header>
@@ -173,24 +139,28 @@
 				<div class="rounded-lg border bg-muted/20 p-4" data-testid="plan-change-amount">
 					{#if quote.action === 'charge'}
 						<p class="text-lg font-semibold">
-							{m.plan_change_charge({ amount: money(quote.amount, quote.currency ?? '') })}
+							{m.plan_change_charge({
+								amount: providerAmount(quote.amount, quote.currency || 'USD')
+							})}
 						</p>
 						<p class="mt-1 text-sm text-muted-foreground">
-							{addOn ? m.plan_change_addon_charge_note() : m.plan_change_charge_note()}
+							{m.plan_change_charge_note()}
 						</p>
 					{:else if quote.action === 'credit'}
 						<p class="text-lg font-semibold">
-							{m.plan_change_credit({ amount: money(quote.amount, quote.currency ?? '') })}
+							{m.plan_change_credit({
+								amount: providerAmount(quote.amount, quote.currency || 'USD')
+							})}
 						</p>
 						<p class="mt-1 text-sm text-muted-foreground">
-							{addOn ? m.plan_change_addon_credit_note() : m.plan_change_credit_note()}
+							{m.plan_change_credit_note()}
 						</p>
 					{:else}
 						<p class="text-lg font-semibold">{m.plan_change_free()}</p>
 					{/if}
 					{#if quote.next_billed_at}
 						{@const later = {
-							amount: money(quote.recurring_amount, quote.currency ?? ''),
+							amount: providerAmount(quote.recurring_amount, quote.currency || 'USD'),
 							date: new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'long' }).format(
 								new Date(quote.next_billed_at)
 							)
@@ -199,11 +169,6 @@
 							{period === 'annual'
 								? m.plan_change_then_annual(later)
 								: m.plan_change_then_monthly(later)}
-						</p>
-					{/if}
-					{#if carried}
-						<p class="mt-1 text-sm text-muted-foreground" data-testid="plan-change-carried">
-							{m.plan_change_carries_addon(carried)}
 						</p>
 					{/if}
 				</div>
@@ -228,20 +193,12 @@
 				{m.common_cancel()}
 			</Button>
 			{#if refused && canPutRight}
-				<Button type="button" onclick={() => onOpenPortal(portalPurpose)}>
-					{portalPurpose === 'manage'
-						? m.settings_customer_portal()
-						: m.common_update_payment_method()}
+				<Button type="button" onclick={onUpdatePayment}>
+					{m.common_update_payment_method()}
 				</Button>
 			{:else if quote}
 				<AsyncActionButton
-					label={quote.action === 'charge'
-						? addOn
-							? m.plan_change_addon_confirm_pay()
-							: m.plan_change_confirm_pay()
-						: addOn
-							? m.common_save_changes()
-							: m.plan_change_confirm()}
+					label={quote.action === 'charge' ? m.plan_change_confirm_pay() : m.plan_change_confirm()}
 					onclick={confirm}
 				/>
 			{/if}

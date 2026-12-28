@@ -99,8 +99,9 @@ func TestLimitedProviderIsOfferedToAndConnectedByChosenMembersOnly(t *testing.T)
 func TestTheHostedMCPCatalogNamesAnUnsupportedPlatformOnlyToWhomItIsOpen(t *testing.T) {
 	t.Parallel()
 	srv := newMCPTestServer(t)
-	apps := []platform.AppConfig{}
-	for _, name := range []string{"tiktok", "facebook"} {
+	limited := []string{"tiktok", "facebook"}
+	apps := make([]platform.AppConfig, 0, len(limited))
+	for _, name := range limited {
 		apps = append(apps, platform.AppConfig{
 			Provider: name, ClientID: name + "-app",
 			RedirectURI: "https://app.openpost.test/api/v1/accounts/" + name + "/callback",
@@ -118,7 +119,7 @@ func TestTheHostedMCPCatalogNamesAnUnsupportedPlatformOnlyToWhomItIsOpen(t *test
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled},
 		providerreadiness.ServiceOptions{
 			Configurations: catalog, DefaultControl: providerreadiness.RuntimeControlStateEnabled,
-			LimitedProviders:  []string{"tiktok", "facebook"},
+			LimitedProviders:  limited,
 			MayConnectLimited: func(ctx context.Context) bool { return chosen != "" && middleware.GetUserID(ctx) == chosen },
 		},
 	))
@@ -127,8 +128,9 @@ func TestTheHostedMCPCatalogNamesAnUnsupportedPlatformOnlyToWhomItIsOpen(t *test
 		t.Helper()
 		result, ok := srv.handler.listProviderCatalog(t.Context(), "user-1").(map[string]any)
 		require.True(t, ok)
-		var names []string
-		for _, provider := range result["structuredContent"].(map[string]any)["providers"].([]ProviderInfo) {
+		providers := result["structuredContent"].(map[string]any)["providers"].([]ProviderInfo)
+		names := make([]string, 0, len(providers))
+		for _, provider := range providers {
 			names = append(names, provider.Platform)
 		}
 		return result["content"].([]mcpContent)[0].Text, names

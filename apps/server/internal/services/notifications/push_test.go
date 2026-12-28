@@ -495,8 +495,9 @@ func TestPushesAreWrittenInEveryLanguageOfTheApp(t *testing.T) {
 	t.Parallel()
 	texts := loadPushText()
 	english := texts["en"]
-	languages := []string{"en", "es", "fr", "de", "it", "pl", "sk", "ru", "pt", "pt-BR", "tr", "ja", "ko", "zh", "ar"}
-	require.Len(t, texts, len(languages))
+	languages := []string{"en", "es", "fr", "de", "it", "pl", "ru", "pt", "pt-BR", "tr", "ja", "ko", "zh", "ar"}
+	// The Slovak texts are kept until the app is offered in Slovak again.
+	require.Len(t, texts, len(languages)+1)
 	for _, language := range languages {
 		require.Equal(t, language, userlanguage.Normalize(language))
 		words := texts[language]

@@ -26,6 +26,7 @@ import (
 	"github.com/openpost/backend/internal/services/credentialguard"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	"github.com/openpost/backend/internal/services/signupguard"
+	"github.com/openpost/backend/internal/services/signups"
 	"github.com/openpost/backend/internal/services/waitlist"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
@@ -85,7 +86,6 @@ type EnvironmentProviderConfig struct {
 
 type Config struct {
 	PublicURL             string
-	NativeCallbackURL     string
 	Environment           EnvironmentProviderConfig
 	FirstParty            []EnvironmentProviderConfig
 	RegistrationsDisabled bool
@@ -93,7 +93,9 @@ type Config struct {
 	// configured single sign-on providers allowed when registration is closed
 	// only by the self-hosted default.
 	RegistrationsClosedByDefault bool
-	WaitlistEnabled              bool
+	// WaitlistEnabled and RegistrationLimit hold until the operator sets them
+	// in signup_settings.
+	WaitlistEnabled bool
 	// RegistrationLimit closes first sign-ins once the instance holds that
 	// many accounts. Zero sets no limit.
 	RegistrationLimit int
@@ -139,6 +141,8 @@ type BeginInput struct {
 	ReturnPath     string
 	BrowserBinding string
 	Native         bool
+	// Origin is recorded when the sign-in makes a new account.
+	Origin signups.Origin
 	// AppChallenge is the S256 challenge of the value a phone app keeps to
 	// itself. Native requests need it to exchange the code they get back.
 	AppChallenge string
@@ -188,7 +192,6 @@ var hostedIssuerPolicy = netguard.URLPolicy{
 
 func NewService(db *bun.DB, encryptor *servicecrypto.TokenEncryptor, cfg Config) *Service {
 	cfg.PublicURL = strings.TrimRight(strings.TrimSpace(cfg.PublicURL), "/")
-	cfg.NativeCallbackURL = strings.TrimSpace(cfg.NativeCallbackURL)
 	cfg.Environment = normalizeManagedProvider(cfg.Environment, EnvironmentProviderID, "environment", "Single sign-on")
 	if cfg.Environment.Name == "" {
 		cfg.Environment.Name = "Single sign-on"
@@ -463,6 +466,7 @@ func (s *Service) newAuthRequest(
 		ReauthAction:       strings.TrimSpace(input.ReauthAction),
 		ReturnPath:         SafeReturnPath(input.ReturnPath),
 		Native:             input.Native,
+		SignUpOrigin:       input.Origin.Encode(),
 		AppChallenge:       input.AppChallenge,
 		ExpiresAt:          now.Add(AuthRequestTTL),
 		CreatedAt:          now,
@@ -585,6 +589,26 @@ func (s *Service) verifyAuthorizationCode(
 	return verified, nil
 }
 
+// RequestOrigin returns what a sign-in request kept about how the visit began.
+// It still answers for one that failed or was used, and only to the browser that
+// started it.
+func (s *Service) RequestOrigin(ctx context.Context, providerID, state, browserBinding string) signups.Origin {
+	var request models.OIDCAuthRequest
+	if err := s.db.NewSelect().Model(&request).Column("browser_binding_hash", "sign_up_origin").
+		Where("provider_id = ? AND state_hash = ?", strings.TrimSpace(providerID), hashSecret(state)).
+		Scan(ctx); err != nil || !boundTo(&request, browserBinding) {
+		return signups.Origin{}
+	}
+	return signups.Decode(request.SignUpOrigin)
+}
+
+func boundTo(request *models.OIDCAuthRequest, browserBinding string) bool {
+	return subtle.ConstantTimeCompare(
+		[]byte(request.BrowserBindingHash),
+		[]byte(hashSecret(strings.TrimSpace(browserBinding))),
+	) == 1
+}
+
 func (s *Service) consumeAuthRequest(ctx context.Context, providerID, state, browserBinding string) (*models.OIDCAuthRequest, error) {
 	var request models.OIDCAuthRequest
 	if err := s.db.NewSelect().
@@ -597,10 +621,7 @@ func (s *Service) consumeAuthRequest(ctx context.Context, providerID, state, bro
 	if !request.ExpiresAt.After(now) || !request.ConsumedAt.IsZero() {
 		return nil, ErrInvalidAuthRequest
 	}
-	if !finishesInApp(&request) && subtle.ConstantTimeCompare(
-		[]byte(request.BrowserBindingHash),
-		[]byte(hashSecret(strings.TrimSpace(browserBinding))),
-	) != 1 {
+	if !finishesInApp(&request) && !boundTo(&request, browserBinding) {
 		return nil, ErrBrowserBinding
 	}
 	result, err := s.db.NewUpdate().
@@ -764,13 +785,13 @@ func (s *Service) resolveUnlinkedIdentity(
 		if !provider.JITEnabled {
 			return nil, false, ErrJITDisabled
 		}
-		user, err := s.createJITUser(ctx, provider, verified)
+		user, err := s.createJITUser(ctx, provider, verified, signups.Decode(request.SignUpOrigin))
 		return user, err == nil, err
 	case models.OIDCIntentSignup:
 		if !provider.JITEnabled {
 			return nil, false, ErrJITDisabled
 		}
-		user, err := s.createJITUser(ctx, provider, verified)
+		user, err := s.createJITUser(ctx, provider, verified, signups.Decode(request.SignUpOrigin))
 		return user, err == nil, err
 	default:
 		return nil, false, ErrInvalidAuthRequest
@@ -813,6 +834,7 @@ func (s *Service) createJITUser(
 	ctx context.Context,
 	provider models.IdentityProvider,
 	verified VerifiedIdentity,
+	origin signups.Origin,
 ) (*models.User, error) {
 	if err := s.ensureJITEmailAvailable(ctx, verified.Email); err != nil {
 		return nil, err
@@ -822,7 +844,14 @@ func (s *Service) createJITUser(
 		return nil, err
 	}
 	err = s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
-		return s.insertJITUser(txCtx, tx, provider, user, linkedIdentity)
+		if err := s.insertJITUser(txCtx, tx, provider, user, linkedIdentity); err != nil {
+			return err
+		}
+		method := signups.MethodSSO
+		if provider.Source == "first_party" {
+			method = provider.ID
+		}
+		return signups.Record(txCtx, tx, user.ID, method, origin, user.CreatedAt)
 	})
 	if err != nil {
 		return nil, err
@@ -1298,10 +1327,6 @@ func (s *Service) providerSecret(provider models.IdentityProvider) (string, erro
 
 func (s *Service) callbackURL(providerID string) string {
 	return s.config.PublicURL + "/api/v1/auth/oidc/" + url.PathEscape(providerID) + "/callback"
-}
-
-func (s *Service) NativeCallbackURL() string {
-	return s.config.NativeCallbackURL
 }
 
 func (s *Service) PublicURL() string {

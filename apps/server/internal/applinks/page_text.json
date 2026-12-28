@@ -1,0 +1,77 @@
+{
+  "en": {
+    "lead": "Go back to the PostCC app to finish.",
+    "button": "Back to the PostCC app",
+    "hint": "If nothing happens, check that the PostCC app is installed on this phone, open it and try again."
+  },
+  "zh": {
+    "lead": "请回到 PostCC App 完成剩下的步骤。",
+    "button": "回到 PostCC App",
+    "hint": "如果没有反应，请确认这部手机装了 PostCC App，再打开它重试一次。"
+  },
+  "de": {
+    "lead": "Geh zurück zur PostCC-App, um den Vorgang abzuschließen.",
+    "button": "Zurück zur PostCC-App",
+    "hint": "Wenn nichts passiert, prüfe, ob die PostCC-App auf diesem Telefon installiert ist, öffne sie und versuche es noch einmal."
+  },
+  "es": {
+    "lead": "Vuelve a la app de PostCC para terminar.",
+    "button": "Volver a la app de PostCC",
+    "hint": "Si no pasa nada, comprueba que la app de PostCC está instalada en este teléfono, ábrela e inténtalo de nuevo."
+  },
+  "fr": {
+    "lead": "Revenez dans l’app PostCC pour terminer.",
+    "button": "Revenir à l’app PostCC",
+    "hint": "Si rien ne se passe, vérifiez que l’app PostCC est installée sur ce téléphone, ouvrez-la et réessayez."
+  },
+  "it": {
+    "lead": "Torna all’app PostCC per completare.",
+    "button": "Torna all’app PostCC",
+    "hint": "Se non succede nulla, controlla che l’app PostCC sia installata su questo telefono, aprila e riprova."
+  },
+  "pl": {
+    "lead": "Wróć do aplikacji PostCC, aby dokończyć.",
+    "button": "Wróć do aplikacji PostCC",
+    "hint": "Jeśli nic się nie dzieje, sprawdź, czy aplikacja PostCC jest zainstalowana na tym telefonie, otwórz ją i spróbuj ponownie."
+  },
+  "sk": {
+    "lead": "Vráťte sa do aplikácie PostCC a dokončite to.",
+    "button": "Späť do aplikácie PostCC",
+    "hint": "Ak sa nič nestane, overte, či je aplikácia PostCC v tomto telefóne nainštalovaná, otvorte ju a skúste to znova."
+  },
+  "ru": {
+    "lead": "Вернитесь в приложение PostCC, чтобы завершить.",
+    "button": "Вернуться в приложение PostCC",
+    "hint": "Если ничего не происходит, проверьте, установлено ли приложение PostCC на этом телефоне, откройте его и попробуйте ещё раз."
+  },
+  "pt": {
+    "lead": "Volte à aplicação PostCC para concluir.",
+    "button": "Voltar à aplicação PostCC",
+    "hint": "Se nada acontecer, verifique se a aplicação PostCC está instalada neste telemóvel, abra-a e tente novamente."
+  },
+  "pt-BR": {
+    "lead": "Volte ao app do PostCC para concluir.",
+    "button": "Voltar ao app do PostCC",
+    "hint": "Se nada acontecer, verifique se o app do PostCC está instalado neste celular, abra-o e tente de novo."
+  },
+  "tr": {
+    "lead": "Tamamlamak için PostCC uygulamasına dönün.",
+    "button": "PostCC uygulamasına dön",
+    "hint": "Bir şey olmazsa PostCC uygulamasının bu telefonda yüklü olduğunu kontrol edin, uygulamayı açıp yeniden deneyin."
+  },
+  "ja": {
+    "lead": "PostCC アプリに戻って、手続きを完了してください。",
+    "button": "PostCC アプリに戻る",
+    "hint": "何も起こらない場合は、このスマートフォンに PostCC アプリが入っているか確認し、アプリを開いてもう一度お試しください。"
+  },
+  "ko": {
+    "lead": "PostCC 앱으로 돌아가 마무리해 주세요.",
+    "button": "PostCC 앱으로 돌아가기",
+    "hint": "아무 반응이 없으면 이 휴대전화에 PostCC 앱이 설치되어 있는지 확인하고, 앱을 열어 다시 시도해 주세요."
+  },
+  "ar": {
+    "lead": "عد إلى تطبيق PostCC لإكمال الخطوات.",
+    "button": "العودة إلى تطبيق PostCC",
+    "hint": "إذا لم يحدث شيء، فتأكد من تثبيت تطبيق PostCC على هذا الهاتف، ثم افتحه وحاول مرة أخرى."
+  }
+}

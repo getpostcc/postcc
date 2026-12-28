@@ -49,6 +49,8 @@ func (g *storyGraph) respond(r *http.Request, _ url.Values) (int, string) {
 	case strings.HasSuffix(r.URL.Path, "/ig-1/media"):
 		g.containers++
 		return http.StatusOK, fmt.Sprintf(`{"id":"container-%d"}`, g.containers)
+	case strings.HasSuffix(r.URL.Path, "/ig-1/stories"):
+		return http.StatusOK, `{"data":[]}`
 	case strings.HasSuffix(r.URL.Path, "/ig-1/media_publish"):
 		answer := g.publishAnswers[min(g.publishCalls, len(g.publishAnswers)-1)]
 		g.publishCalls++
@@ -126,7 +128,8 @@ func TestInstagramStoryUnknownErrorWaitsInsteadOfPublishingAgain(t *testing.T) {
 }
 
 // requireStoryNeverPublishedAgain resumes twice with a FINISHED container and
-// proves each due pass ran: one more resume call and one more status read.
+// proves each due pass ran: one more resume call, one more status read and one
+// more look at the account's Stories.
 func requireStoryNeverPublishedAgain(t *testing.T, run *metaWriteRun, published int) {
 	t.Helper()
 	for pass := 1; pass <= 2; pass++ {
@@ -134,7 +137,7 @@ func requireStoryNeverPublishedAgain(t *testing.T, run *metaWriteRun, published 
 		run.makeDue(t)
 		requirePendingOutcome(t, run.executeAgain(t))
 		require.Equal(t, pass, run.resumes, "the due pass must reach the adapter's resume function")
-		require.Equal(t, readsBefore+1, run.graph.reads, "the due pass must check the container status once")
+		require.Equal(t, readsBefore+2, run.graph.reads, "the due pass must check the container status and look for the Story once")
 		require.Equal(t, published, run.graph.writes["media_publish"], "a resume must not publish the container again")
 	}
 	require.Equal(t, 1, run.sends)

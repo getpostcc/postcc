@@ -52,6 +52,10 @@ type Client struct {
 	UploadProgress func(sent, total int64)
 }
 
+// titlesAreMeant follows the name the command line goes by. Versions without it
+// made up a title for every new text, and the server ignores those.
+const titlesAreMeant = " explicit-title"
+
 // New returns a client targeting baseURL with the given bearer token.
 // Pass an empty token for unauthenticated calls (e.g. /health).
 func New(baseURL, token string) *Client {
@@ -59,7 +63,7 @@ func New(baseURL, token string) *Client {
 		BaseURL:   strings.TrimRight(baseURL, "/"),
 		Token:     token,
 		HTTP:      &http.Client{Timeout: 60 * time.Second},
-		UserAgent: "openpost-cli/" + Version(),
+		UserAgent: "openpost-cli/" + Version() + titlesAreMeant,
 	}
 }
 

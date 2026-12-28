@@ -36,6 +36,12 @@ const imperativeReadAllowlist = [
     reason: "one-shot deletion-impact preview for someone who has no workspace",
   },
   {
+    file: "apps/web/src/lib/components/delete-account-dialog.svelte",
+    endpoint: "/auth/account/deletion-impact",
+    count: 1,
+    reason: "deletion impact read again after a plan was ended from the dialog",
+  },
+  {
     file: "apps/web/src/lib/components/account-management.svelte",
     endpoint: "/accounts/{platform}/auth-url",
     count: 4,
@@ -171,12 +177,6 @@ const imperativeReadAllowlist = [
     reason: "checkout attempt lookup for the Paddle return flow, outside workspace state",
   },
   {
-    file: "apps/web/src/routes/checkout/+page.svelte",
-    endpoint: "/billing/checkout/{attempt_id}/return",
-    count: 1,
-    reason: "checkout return handling for the Paddle return flow, outside workspace state",
-  },
-  {
     file: "apps/web/src/routes/login/+page.svelte",
     endpoint: "/auth/oidc/discover",
     count: 1,
@@ -187,6 +187,12 @@ const imperativeReadAllowlist = [
     endpoint: "/organization-ownership-transfers/resolve",
     count: 1,
     reason: "transfer-token resolve from the invitation link, before workspace state exists",
+  },
+  {
+    file: "apps/web/src/lib/plan/checkout.ts",
+    endpoint: "/billing/checkout/{attempt_id}/return",
+    count: 1,
+    reason: "asked again until the payment provider confirms a payment, then never read",
   },
   {
     file: "apps/web/src/lib/invitations.ts",

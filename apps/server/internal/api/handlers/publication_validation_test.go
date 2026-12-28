@@ -63,10 +63,11 @@ func TestYouTubePublishingNeedsOnePermission(t *testing.T) {
 	t.Parallel()
 	const google = "https://www.googleapis.com/auth/"
 	missing := func(granted ...string) []string {
-		var codes []string
-		for _, issue := range renditionScopeIssues(models.Rendition{
+		issues := renditionScopeIssues(models.Rendition{
 			Platform: "youtube", Profile: models.ContentProfileLongVideo, SettingsJSON: `{"privacy":"private"}`,
-		}, models.SocialAccount{Platform: "youtube", GrantedScopes: google + strings.Join(granted, " "+google)}) {
+		}, models.SocialAccount{Platform: "youtube", GrantedScopes: google + strings.Join(granted, " "+google)})
+		codes := make([]string, 0, len(issues))
+		for _, issue := range issues {
 			codes = append(codes, issue.Code)
 		}
 		return codes

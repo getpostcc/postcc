@@ -29,6 +29,18 @@ function createBillingQueryAPI(transport: QueryTransport): BillingQueryAPI {
 					transport.GET('/billing/checkout/config', { signal: requestSignal })
 			});
 			return data;
+		},
+		async getPlanOffer(workspaceId, signal) {
+			const { data } = await queryGET({
+				signal,
+				fallback: m.settings_billing_load_failed(),
+				request: (requestSignal) =>
+					transport.GET('/billing/offer', {
+						params: { query: { workspace_id: workspaceId } },
+						signal: requestSignal
+					})
+			});
+			return data;
 		}
 	};
 }

@@ -1,19 +1,19 @@
 # Maintainer diagnostics
 
-Self-hosted instances send privacy-limited diagnostic reports to OpenPost so crashes and failed operations can be fixed for every deployment, not just Hosted. This channel is separate from product analytics: an operator's own PostHog project stays theirs, and diagnostic reports never carry user identities, sessions, or product events.
+An instance can send privacy-limited diagnostic reports to its operator, so crashes and failed operations are seen and fixed. This channel is separate from product analytics: an operator's own PostHog project stays theirs, and diagnostic reports never carry user identities, sessions, or product events.
 
-## Defaults and opt-out
+## Where reports go, and opt-out
 
-Reporting is **on by default**. Instances report to the official receiver at `https://app.openpo.st/api/v1/diagnostics/ingest` unless the operator overrides it. To opt out completely:
+Name the webhook of a private Discord channel of yours and the instance posts its reports there itself. PostCC has no built-in receiver and never reports to the upstream project: without a webhook or a receiver nothing is sent. To opt out completely:
 
 ```dotenv
-# Prevent diagnostic reports from being sent to OpenPost.
+# Prevent diagnostic reports from being sent.
 OPENPOST_DIAGNOSTICS_ENABLED=false
 ```
 
 Application browser test servers explicitly disable diagnostics and product telemetry. Maintainer diagnostics tests deliver to local HTTP receivers.
 
-The environment disable always wins, stops sending, and clears pending reports. Upgrading OpenPost activates this channel where previous versions sent nothing; the change is called out in the release notes. Browser reports additionally stop when Do Not Track or Global Privacy Control is set, regardless of the instance switch.
+The environment disable always wins, stops sending, and clears pending reports. Browser reports additionally stop when Do Not Track or Global Privacy Control is set, regardless of the instance switch.
 
 ## What is reported
 
@@ -41,34 +41,42 @@ These are privacy-limited reports, not anonymous telemetry: each installation ge
 - Uncaught browser exceptions and unhandled promise rejections (chunk-load deployment skew is excluded; it has its own recovery).
 - Unexpected API failures and panics, including Huma-generated 5xx responses the error hook never sees.
 - Worker panics, failed publishing, media processing, and editor export failures, reported even when the terminal job state could not persist.
-- First occurrence plus samples with counts for repeated background failures.
+- Reports of the phone app, which come through `POST /diagnostics/report` like those of the browser. Their operation names the system and the version, such as `app/ios/1.0.0/…`.
 - Startup failures (database init, migrations) through an early boundary that works without the application database.
 - Expected failures (expired credentials, rate limits, provider outages) as structured codes with counts.
 - Validation errors, 404s, cancellations, arbitrary console output, and application logs are not reported.
+
+The same error is one message. Repeats within an hour only count, and one summary gives the number.
+
+A person can send 10 reports a minute, 20 an hour, and 40 a day. When more than 30 different reports come within 10 minutes, new ones from that side are not taken for an hour: one message says so, and `POST /diagnostics/report` answers 429. Reports of people and reports of the server are counted apart. The first 30 of the server still go out; those of people that still wait are dropped.
+
+The server's own reports go first, and those of people take half of the 120 messages an hour at most. When the queue of 256 is full, the newest report of people makes room for one of the server. A message that Discord refuses waits a minute and is given up after 15 tries. An orderly stop takes up to three seconds to deliver what waits.
+
+Tokens and IDs of 20 characters or more in an operation, a module, or a function name become `redacted`. Shorter ones, such as a six-digit code or a username, pass, so an app must only send text that is fixed in its code. Someone who makes up a report by hand can still write single words without spaces into those fields.
 
 Delivery never blocks application work: bounded in-memory queue, short timeouts, backoff, drop-when-full, and hourly caps. `SIGKILL` and abrupt shutdowns cannot be caught, so delivery is best-effort.
 
 ## Configuration
 
 ```dotenv
-# Send diagnostic reports to OpenPost. On by default.
+# On by default. Sends nothing without one of the two addresses below.
 OPENPOST_DIAGNOSTICS_ENABLED=true
-# Receiver endpoint. Defaults to the official OpenPost receiver.
-OPENPOST_DIAGNOSTICS_RECEIVER_URL=https://app.openpo.st/api/v1/diagnostics/ingest
+# Webhook of a private Discord channel of yours. Use the _FILE companion for a
+# managed secret. Never commit this value.
+OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL=
+# A receiver that takes the reports instead.
+OPENPOST_DIAGNOSTICS_RECEIVER_URL=
 # Installation identity file. The release container defaults this to the
 # persistent /data volume; standalone installs may override the path.
 OPENPOST_DIAGNOSTICS_STATE_FILE=/data/diagnostics-installation-id
-# Public cross-instance ingest endpoint. Off unless this instance IS the
-# official receiver. Hosted enables it with the maintainer webhook below.
+# Public ingest endpoint for the reports of other instances. Leave it off
+# unless this instance is their receiver.
 OPENPOST_DIAGNOSTICS_INGEST_ENABLED=false
-# Server-only maintainer Discord webhook. Use the _FILE companion for a
-# managed secret. Never commit this value.
-OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL=
 ```
 
 Use the `_FILE` companions (`OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL_FILE`) for managed secrets. Webhook URLs never appear in logs, API responses, or the repository.
 
-## The official receiver
+## A receiver for other instances
 
 `POST /api/v1/diagnostics/ingest` accepts reports from any OpenPost instance when `OPENPOST_DIAGNOSTICS_INGEST_ENABLED=true`. It is unauthenticated by design (reporting instances hold no account here); protection comes from strict schema validation, a 16 KB body cap, per-installation hourly quotas, a global per-minute cap, and bounded Discord delivery. Accepted reports are forwarded to the maintainer Discord channel as embeds with the code, operation, build, occurrence count, and sanitized frames.
 

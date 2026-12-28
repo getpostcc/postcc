@@ -30,6 +30,7 @@ import (
 	apiroutes "github.com/openpost/backend/internal/api"
 	"github.com/openpost/backend/internal/api/handlers"
 	apimiddleware "github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/applinks"
 	"github.com/openpost/backend/internal/bundledpg"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/config"
@@ -50,7 +51,6 @@ import (
 	"github.com/openpost/backend/internal/services/accountprovisioning"
 	"github.com/openpost/backend/internal/services/aiprompts"
 	"github.com/openpost/backend/internal/services/aiusage"
-	"github.com/openpost/backend/internal/services/allowancecarry"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/appversions"
@@ -92,6 +92,7 @@ import (
 	"github.com/openpost/backend/internal/services/organizationownership"
 	"github.com/openpost/backend/internal/services/passwordmail"
 	"github.com/openpost/backend/internal/services/planningruns"
+	"github.com/openpost/backend/internal/services/platformquota"
 	"github.com/openpost/backend/internal/services/postgeneration"
 	postimportservice "github.com/openpost/backend/internal/services/postimport"
 	"github.com/openpost/backend/internal/services/providerapps"
@@ -108,7 +109,6 @@ import (
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/services/repurpose"
 	"github.com/openpost/backend/internal/services/sessions"
-	"github.com/openpost/backend/internal/services/signuptrial"
 	"github.com/openpost/backend/internal/services/sourcecontext"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
 	"github.com/openpost/backend/internal/services/tokenmanager"
@@ -200,6 +200,7 @@ func main() {
 		Enabled:            cfg.DiagnosticsEnabled,
 		EnvDisabled:        cfg.DiagnosticsEnvSet && !cfg.DiagnosticsEnabled,
 		ReceiverURL:        cfg.DiagnosticsReceiverURL,
+		DiscordWebhookURL:  cfg.DiagnosticsDiscordWebhookURL,
 		InstallationIDFile: diagnostics.DefaultInstallationIDFile(),
 		Version:            version,
 		Revision:           runningBuildRevision(),
@@ -249,7 +250,7 @@ func main() {
 	tokenEncryptor := buildTokenEncryptor(cfg, closeDatabase, diagnosticsReporter)
 
 	if command.deleteAccount != nil {
-		runDeleteAccountCommand(db, cfg, tokenEncryptor, command.deleteAccount, closeDatabase, diagnosticsReporter)
+		runDeleteAccountCommand(db, tokenEncryptor, command.deleteAccount, closeDatabase, diagnosticsReporter)
 		closeDatabase()
 		return
 	}
@@ -264,6 +265,15 @@ func main() {
 	aiPromptService := aiprompts.NewService(db, tokenEncryptor)
 	if err := instanceSettingsService.ApplyStored(context.Background(), cfg); err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to load administrator-managed instance settings: %v", err)
+	}
+	// The payment provider can be set up on the settings page, so this waits
+	// for the stored settings.
+	if ran, err := runPlanCommand(context.Background(), db, cfg, command); ran {
+		closeDatabase()
+		if err != nil {
+			fatalWithDiagnostics(diagnosticsReporter, err)
+		}
+		return
 	}
 	instanceSettingsService.CaptureRuntime(cfg)
 	if err := cfg.ValidateRuntime(); err != nil {
@@ -292,8 +302,15 @@ func main() {
 	e := echo.New()
 	apimiddleware.UseTrustedProxies(e, cfg.TrustedProxyCIDRs)
 	linkConfig := trackedlinks.Config{SharedHost: cfg.LinkSharedHost, CNAME: cfg.LinkCNAME, Hosted: cfg.Edition == config.EditionCloud}
+	appLinks, err := applinks.New(applinks.Config{
+		PublicURL: cfg.PublicURL, LinkURL: cfg.AppLinkURL, IOSAppID: cfg.AppIOSID,
+		AndroidPackage: cfg.AppAndroidPackage, AndroidFingerprints: cfg.AppAndroidFingerprints,
+	})
+	if err != nil {
+		fatalfWithDiagnostics(diagnosticsReporter, "The phone app's links (OPENPOST_APP_LINK_URL, OPENPOST_APP_IOS_ID, OPENPOST_APP_ANDROID_*) are invalid: %v", err)
+	}
 	if command.role.runsWeb() {
-		closeLinks, linkErr := trackedlinks.RegisterRedirects(e, db, linkConfig, cfg.LinkCountryDB, cfg.PublicURL, cfg.FrontendURL, cfg.UploadURL, cfg.MediaURL)
+		closeLinks, linkErr := trackedlinks.RegisterRedirects(e, db, linkConfig, cfg.LinkCountryDB, cfg.PublicURL, cfg.FrontendURL, cfg.UploadURL, cfg.MediaURL, appLinks.LinkURL())
 		if linkErr != nil {
 			fatalWithDiagnostics(diagnosticsReporter, linkErr)
 		}
@@ -351,18 +368,6 @@ func main() {
 	installTelemetryErrorHandler(e, telemetryRecorder, diagnosticsReporter)
 
 	authService := auth.NewService(cfg.JWTSecret)
-	if cfg.HostedFreePlanEnabled || cfg.AppE2EFreePlan {
-		// Deleting an account and registering again must not pay the free
-		// plan's rewards twice.
-		allowancecarry.RememberDepartedMailboxes("departed mailbox:" + cfg.JWTSecret)
-	}
-	if cfg.HostedTrialDays > 0 {
-		plan, known := billing.DefaultPlanCatalog(billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{})[cfg.HostedTrialPlan]
-		if !known {
-			fatalfWithDiagnostics(diagnosticsReporter, "OPENPOST_HOSTED_TRIAL_PLAN names no plan: %q", cfg.HostedTrialPlan)
-		}
-		signuptrial.Enable(signuptrial.NewOffer(cfg.HostedTrialPlan, cfg.HostedTrialDays, plan.Limits, billing.FreePlan().Limits))
-	}
 	if cfg.ProxyAuthSecret != "" {
 		e.Use(proxyauth.NewMiddleware(db, authService, proxyauth.Config{
 			SharedSecret:  cfg.ProxyAuthSecret,
@@ -392,13 +397,12 @@ func main() {
 	}, appleProvider}
 	identityService := identity.NewService(db, tokenEncryptor, identity.Config{
 		PublicURL:                    cfg.PublicURL,
-		NativeCallbackURL:            cfg.OIDCNativeCallbackURL,
 		RegistrationsDisabled:        cfg.DisableRegistrations,
 		RegistrationsClosedByDefault: cfg.RegistrationsClosedByDefault(),
 		RequireExplicitSignup:        cfg.Edition == config.EditionCloud,
 		WaitlistEnabled:              cfg.HostedWaitlistEnabled,
 		RegistrationLimit:            cfg.HostedRegistrationLimit,
-		SignupGuard:                  cfg.HostedFreePlanEnabled || cfg.AppE2EFreePlan,
+		SignupGuard:                  cfg.Edition == config.EditionCloud || cfg.AppE2EPlans,
 		Environment: identity.EnvironmentProviderConfig{
 			Issuer:            cfg.OIDCIssuer,
 			ClientID:          cfg.OIDCClientID,
@@ -416,36 +420,40 @@ func main() {
 	if _, err := identityService.ApplyBreakGlassEmails(context.Background(), cfg.OIDCBreakGlassEmails); err != nil {
 		log.Printf("Failed to apply SSO break-glass account configuration: %v", err)
 	}
+	platformquota.SetYouTubeUnits(cfg.YouTubeDailyQuota)
+	platform.CountYouTubeQuota(func(ctx context.Context, units int) {
+		// What was asked for is asked for, even when nobody waits for the answer.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer cancel()
+		if err := platformquota.CountYouTube(ctx, db, units, time.Now()); err != nil {
+			log.Printf("[YouTube quota] %v", err)
+		}
+	})
 	apiTokenService := apitokens.NewService(db)
 	sessionService := sessions.NewService(db)
 	waitlistService := waitlist.NewService(db, cfg.BillingDiscordWebhookURL)
 	waitlistService.SetTelemetry(telemetryRecorder)
-	billingService := billing.NewService(db, cfg.PaddleWebhookSecret, billing.PaddleConfig{
-		APIKey:               cfg.PaddleAPIKey,
-		APIBaseURL:           cfg.PaddleAPIBaseURL,
-		Environment:          cfg.PaddleEnvironment,
-		ClientToken:          cfg.PaddleClientToken,
-		AppURL:               cfg.FrontendURL,
-		ReturnURL:            cfg.PaddleCheckoutReturnURL,
-		DiscordWebhookURL:    cfg.BillingDiscordWebhookURL,
-		PurchaseChoiceSecret: cfg.JWTSecret,
-		Plans: billing.DefaultPlanCatalog(
-			billing.PaddlePriceIDs{Monthly: cfg.PaddleFounderMonthlyPriceID, Annual: cfg.PaddleFounderAnnualPriceID},
-			billing.PaddlePriceIDs{Monthly: cfg.PaddleTeamMonthlyPriceID, Annual: cfg.PaddleTeamAnnualPriceID},
-			billing.PaddlePriceIDs{Monthly: cfg.PaddleAgencyMonthlyPriceID, Annual: cfg.PaddleAgencyAnnualPriceID},
-		),
-		AddOns: billing.DefaultAddOnCatalog(
-			billing.PaddlePriceIDs{Monthly: cfg.PaddleAddOnAccountMonthlyPriceID, Annual: cfg.PaddleAddOnAccountAnnualPriceID},
-			billing.PaddlePriceIDs{Monthly: cfg.PaddleAddOnMemberMonthlyPriceID, Annual: cfg.PaddleAddOnMemberAnnualPriceID},
-		),
-	})
+	billingService := newBillingService(db, cfg)
+	if err := sellInPhoneStores(billingService, cfg); err != nil {
+		fatalfWithDiagnostics(diagnosticsReporter, "a phone store is set up wrongly: %v", err)
+	}
 	entitlementService := entitlements.Service(entitlements.NewSelfHostedService())
-	if cfg.Edition == config.EditionCloud || cfg.AppE2EFreePlan {
-		subscriptions := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService())
-		if cfg.HostedFreePlanEnabled || cfg.AppE2EFreePlan {
-			subscriptions = subscriptions.WithFreePlan(billing.FreePlan())
-		}
+	if cfg.Edition == config.EditionCloud || cfg.AppE2EPlans {
+		subscriptions := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).
+			WithoutPlan(billing.NoPlanLimits())
 		entitlementService = subscriptions
+		// First every organization that was here before gets its plan, then the
+		// rule begins, and only then does anything serve or send.
+		given, err := billing.GiveDuePlans(context.Background(), db, time.Now().UTC())
+		if err != nil {
+			fatalfWithDiagnostics(diagnosticsReporter, "failed to give a plan to the organizations from before plans: %v", err)
+		}
+		if given > 0 {
+			log.Printf("billing: gave a plan to %d organizations that were here before sending needed one", given)
+		}
+		entitlements.RequirePlanToPublish(&entitlements.Publishing{
+			Plans: subscriptions, OnSale: billingService.CheckoutAvailable, AppURL: cfg.FrontendURL,
+		})
 	}
 	authenticator := apimiddleware.NewCompositeServiceWithSessions(authService, apiTokenService, sessionService)
 	cliAuthService := cliauth.NewService(db, apiTokenService)
@@ -709,7 +717,6 @@ func main() {
 		notificationOptions.Push = pushSender
 	}
 	notificationService := notifications.NewService(db, notificationOptions)
-	notificationService.SetPlans(entitlementService)
 	tokenManager.SetNotifications(notificationService)
 	accountPreflightService := accountpreflightservice.NewService(db, tokenManager, notificationService)
 	publishSvc.SetNotificationService(notificationService)
@@ -1030,11 +1037,6 @@ func main() {
 			Identity:  identityService,
 			Telemetry: telemetryRecorder, Diagnostics: diagnosticsReporter,
 		}
-		// A plan that keeps a published video's file for a limited time is
-		// applied by the daily media cleanup.
-		if plans, ok := entitlementService.(entitlements.PlanDescriber); ok {
-			workerServices.Plans = plans
-		}
 		// Each lane claims its registered job kinds one at a time, so scheduled
 		// posts and inbox replies never wait behind builds, probes or sweeps.
 		newLaneWorker := func(lane jobregistry.Lane) *queue.BackgroundWorker {
@@ -1137,6 +1139,7 @@ func main() {
 		})
 
 		handlers.NewPublicDiscoveryHandler(cfg.PublicURL, version).RegisterRoutes(e)
+		appLinks.RegisterRoutes(e)
 
 		mcpHandler := handlers.NewMCPHandler(db, authenticator, entitlementService)
 		mcpHandler.SetRateLimiter(ratelimit.NewShared(db), 0, 0)
@@ -1175,14 +1178,10 @@ func main() {
 			RunningBuild:   runningBuildRevision(),
 		})
 		githubStarsService := githubstars.NewService(githubstars.Options{})
-		var registrationWaitlist *waitlist.Service
-		if cfg.HostedWaitlistEnabled || cfg.HostedRegistrationLimit > 0 {
-			registrationWaitlist = waitlistService
-		}
 		apiroutes.RegisterHumaRoutes(api, apiroutes.RouteDeps{
 			PublicationHandlers:       publicationHandlers,
 			AccountFeatures:           features,
-			WaitlistService:           registrationWaitlist,
+			WaitlistService:           waitlistService,
 			WaitlistAdmission:         waitlist.Admission{Always: cfg.HostedWaitlistEnabled, Limit: cfg.HostedRegistrationLimit},
 			HostedPreview:             cfg.HostedPreview,
 			OutreachOff:               !cfg.OutreachEnabled,
@@ -1226,10 +1225,10 @@ func main() {
 			EmailVerificationService:  emailVerificationService,
 			EmailChangeService:        emailChangeService,
 			EmailVerificationRequired: cfg.EmailVerificationRequired,
-			// With the free plan, signing up needs no plan and no card.
-			PurchaseChoiceRequired: (cfg.Edition == config.EditionCloud && !cfg.HostedFreePlanEnabled) || cfg.AppE2EHostedSignup,
-			// A free plan is worth opening several accounts for.
-			SignupGuard:           cfg.HostedFreePlanEnabled || cfg.AppE2EFreePlan,
+			// Signing up needs no plan and no card: the first thing to go out does.
+			PurchaseChoiceRequired: cfg.AppE2EHostedSignup,
+			// A trial is worth opening several accounts for.
+			SignupGuard:           cfg.Edition == config.EditionCloud || cfg.AppE2EPlans,
 			PublicProfilesEnabled: cfg.PublicProfilesEnabled,
 			AccountPolicy: handlers.AccountPolicy{
 				Required:       cfg.LegalAcceptanceRequired,
@@ -1576,12 +1575,7 @@ func runCreateAccountCommand(db *bun.DB, jwtSecret string, command *createAccoun
 // runDeleteAccountCommand deletes an account on the person's written request,
 // or with no --yes only reports what the deletion would remove. The stored
 // files go through the cleanup jobs, so the server has to be running.
-func runDeleteAccountCommand(db *bun.DB, cfg *config.Config, tokenEncryptor *crypto.TokenEncryptor, command *deleteAccountCommand, closeDatabase func(), diagnosticsReporter *diagnostics.Reporter) {
-	if cfg.HostedFreePlanEnabled {
-		// As in the running server: a deleted account's rewards wait under
-		// its mailbox, so registering again does not pay them twice.
-		allowancecarry.RememberDepartedMailboxes("departed mailbox:" + cfg.JWTSecret)
-	}
+func runDeleteAccountCommand(db *bun.DB, tokenEncryptor *crypto.TokenEncryptor, command *deleteAccountCommand, closeDatabase func(), diagnosticsReporter *diagnostics.Reporter) {
 	handler := handlers.NewAccountLifecycleHandler(db, nil, nil, nil)
 	handler.SetInvitationDecryptor(tokenEncryptor)
 	result, err := handler.DeleteForOperator(context.Background(), command.email, command.confirmed)

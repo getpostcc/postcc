@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
   authenticatePage,
   createWorkspace,
@@ -903,6 +903,168 @@ test.describe("joined reload", () => {
     await editors.nth(0).focus();
     await page.keyboard.press("Tab");
     await expect(editors.nth(0)).not.toBeFocused();
+  });
+});
+
+test.describe("text an account wrote for a removed part", () => {
+  /** A thread of three parts that one account takes as it is and the other has for itself. */
+  async function threadForTwo(request: APIRequestContext) {
+    const auth = await registerUser(request, `kept-part-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "Kept part");
+    const accounts = [
+      { id: randomUUID(), username: "shared.bsky.social" },
+      { id: randomUUID(), username: "own.bsky.social" },
+    ];
+    for (const { id, username } of accounts)
+      execute(
+        `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${id}','${workspace.id}','kept-${id}','bluesky','did:plc:${id}','${username}','\\x00',true);`,
+      );
+    const [follows, own] = accounts;
+    const headers = { Authorization: `Bearer ${auth.token}` };
+    const publication = await createPublication(request, auth.token, workspace.id, "One", {
+      title: "Kept part",
+      intent: "thread",
+      creation_preset: "thread",
+      contentProfile: "thread",
+      segments: [{ body: "One" }, { body: "Two" }, { body: "Three" }],
+      renditions: accounts.map(({ id }) => ({ social_account_id: id })),
+    });
+    const path = `/api/v1/publications/${publication.id}`;
+    const read = async () => await (await request.get(path, { headers })).json();
+    const sent = async (accountID: string) =>
+      (await read()).renditions
+        .find((item: { social_account_id: string }) => item.social_account_id === accountID)
+        .segments.map((segment: { body: string }) => segment.body);
+    return { auth, workspace, headers, publication, path, read, sent, follows, own };
+  }
+
+  test("stays in its place, says why it is there and can be removed", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const { auth, workspace, headers, publication, path, read, sent, follows, own } =
+      await threadForTwo(request);
+    const editors = page.getByRole("textbox", { name: "Post text", exact: true });
+    const openAccount = () => page.locator(`#composer-destination-${own.id}`).click();
+
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    await openAccount();
+    await expect(editors).toHaveCount(3);
+    await editors.nth(1).fill("Two, mine");
+    await expect.poll(() => sent(own.id)).toEqual(["One", "Two, mine", "Three"]);
+
+    // An assistant or the command line takes the second part out of the shared content.
+    const before = await read();
+    const [one, , three] = before.segments;
+    const removed = await request.put(path, {
+      headers,
+      data: {
+        expected_revision: before.revision,
+        segments: [
+          { id: one.id, body: "One" },
+          { id: three.id, body: "Three" },
+        ],
+      },
+    });
+    expect(removed.ok(), await removed.text()).toBe(true);
+    expect(await sent(follows.id)).toEqual(["One", "Three"]);
+    expect(await sent(own.id)).toEqual(["One", "Two, mine", "Three"]);
+
+    await page.reload();
+    await expect(editors).toHaveCount(2);
+    await openAccount();
+    const kept = page.getByTestId("composer-kept-part");
+    await expect(kept).toHaveCount(1);
+    await expect(kept).toContainText("Two, mine");
+    await expect(kept).toContainText("This text is no longer in the shared content.");
+    const tops = async () => {
+      const boxes = [editors.nth(0), kept, editors.nth(1)].map((item) => item.boundingBox());
+      return (await Promise.all(boxes)).map((box) => box!.y);
+    };
+    const [above, middle, below] = await tops();
+    expect(above).toBeLessThan(middle);
+    expect(middle).toBeLessThan(below);
+
+    // The page writes every part back when it saves.
+    await editors.nth(1).fill("Three, mine");
+    await expect.poll(() => sent(own.id)).toEqual(["One", "Two, mine", "Three, mine"]);
+    await page.locator("#composer-destination-all").click();
+    await editors.nth(0).fill("One, reworded");
+    await expect.poll(() => sent(follows.id)).toEqual(["One, reworded", "Three"]);
+    expect(await sent(own.id)).toEqual(["One, reworded", "Two, mine", "Three, mine"]);
+
+    await page.reload();
+    await openAccount();
+    await expect(kept).toContainText("Two, mine");
+    await kept.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(kept).toHaveCount(0);
+    await expect.poll(() => sent(own.id)).toEqual(["One, reworded", "Three, mine"]);
+  });
+
+  test("is not taken for the part below it, which keeps its poll", async ({ page, request }) => {
+    test.setTimeout(90_000);
+    const { auth, workspace, headers, publication, path, read, sent, own } =
+      await threadForTwo(request);
+    const put = async (data: object) => {
+      const response = await request.put(path, {
+        headers,
+        data: { expected_revision: (await read()).revision, ...data },
+      });
+      expect(response.ok(), await response.text()).toBe(true);
+    };
+    const [one, two, three] = (await read()).segments;
+    const poll = {
+      question: "Which?",
+      options: [
+        { id: "1", text: "Left" },
+        { id: "2", text: "Right" },
+      ],
+      duration_seconds: 86400,
+      destinations: { [own.id]: { mode: "text" } },
+    };
+    const parts = [
+      { id: two.id, body: "Two", settings: { poll } },
+      { id: three.id, body: "Three" },
+    ];
+    await put({ segments: [{ id: one.id, body: "One" }, ...parts] });
+    await put({
+      renditions: [
+        {
+          social_account_id: own.id,
+          segments: [
+            { publication_segment_id: one.id, body_override: "One, mine" },
+            { publication_segment_id: two.id, body_override: "Two, mine" },
+            { publication_segment_id: three.id },
+          ],
+        },
+      ],
+    });
+    // An assistant or the command line takes the first part out of the shared content.
+    await put({ segments: parts });
+    const [gone, asked, last] = await sent(own.id);
+    expect([gone, last]).toEqual(["One, mine", "Three"]);
+    expect(asked).toMatch(/^Two, mine\n[^]*Left/);
+
+    await authenticatePage(page, auth.token);
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    const editors = page.getByRole("textbox", { name: "Post text", exact: true });
+    await expect(editors).toHaveCount(2);
+    await page.locator(`#composer-destination-${own.id}`).click();
+    const kept = page.getByTestId("composer-kept-part");
+    await expect(kept).toHaveCount(1);
+    await expect(kept).toContainText("One, mine");
+    await expect(kept).not.toContainText("Left");
+    await expect(editors.nth(0)).toHaveText("Two, mine", { useInnerText: true });
+    const [top, below] = await Promise.all([kept.boundingBox(), editors.nth(0).boundingBox()]);
+    expect(top!.y).toBeLessThan(below!.y);
+
+    // The page writes the mark back when it saves.
+    await editors.nth(1).fill("Three, mine");
+    await expect.poll(() => sent(own.id)).toEqual([gone, asked, "Three, mine"]);
+
+    // The one Remove button takes out the kept text and leaves the account's own second part.
+    await kept.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(kept).toHaveCount(0);
+    await expect.poll(() => sent(own.id)).toEqual([asked, "Three, mine"]);
   });
 });
 

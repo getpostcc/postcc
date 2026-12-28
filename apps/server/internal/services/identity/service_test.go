@@ -203,9 +203,14 @@ func beginTestLogin(t *testing.T, service *Service, fake *fakeOIDCIssuer) (*Begi
 	})
 	require.NoError(t, err)
 	fake.configureAuthorization(result.AuthorizationURL)
+	return result, stateOf(t, result)
+}
+
+func stateOf(t *testing.T, result *BeginResult) string {
+	t.Helper()
 	parsed, err := url.Parse(result.AuthorizationURL)
 	require.NoError(t, err)
-	return result, parsed.Query().Get("state")
+	return parsed.Query().Get("state")
 }
 
 func TestOIDCLoginUsesPKCEAndStableIdentity(t *testing.T) {
@@ -507,6 +512,32 @@ func TestRegistrationLimitBlocksOIDCProvisioningOnceTheInstanceIsFull(t *testing
 	again, err := service.Complete(ctx, EnvironmentProviderID, state, "authorization-code", result.BrowserBinding)
 	require.NoError(t, err)
 	require.Equal(t, admitted.User.ID, again.User.ID)
+}
+
+// The row the operator's console writes replaces both deployment settings
+// while the server runs.
+func TestTheOperatorsRowDecidesOIDCProvisioning(t *testing.T) {
+	t.Parallel()
+	fake := newFakeOIDCIssuer(t)
+	service, db := newIdentityTestService(t, fake)
+	ctx := t.Context()
+	set := func(waitlistOnly bool) {
+		_, err := db.NewRaw(`INSERT INTO signup_settings (waitlist_only, account_limit) VALUES (?, 0)
+			ON CONFLICT (only_row) DO UPDATE SET waitlist_only = EXCLUDED.waitlist_only`, waitlistOnly).Exec(ctx)
+		require.NoError(t, err)
+	}
+
+	set(true)
+	service.config.WaitlistEnabled = false
+	result, state := beginTestLogin(t, service, fake)
+	_, err := service.Complete(ctx, EnvironmentProviderID, state, "authorization-code", result.BrowserBinding)
+	require.ErrorIs(t, err, ErrRegistrationsClosed)
+
+	set(false)
+	service.config.WaitlistEnabled = true
+	result, state = beginTestLogin(t, service, fake)
+	_, err = service.Complete(ctx, EnvironmentProviderID, state, "authorization-code", result.BrowserBinding)
+	require.NoError(t, err)
 }
 
 // On an instance with a free plan, signing in with a provider must not open a

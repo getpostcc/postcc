@@ -31,10 +31,15 @@ func TestHandleJobSendsBillingEmbedOnceWithUserDetails(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	customerID := "ctm_1"
-	subscriptionID := "sub_1"
-	service := NewService(db, "", PaddleConfig{AppURL: "https://app.openpo.st", Plans: testCatalog()})
-	service.api = &fakePaddleAPI{customer: &paddle.Customer{ID: customerID, Email: "owner@example.com"}, subscription: &paddle.Subscription{ID: subscriptionID, CustomerID: customerID, Status: paddle.SubscriptionStatusActive, UpdatedAt: now.Format(time.RFC3339), CustomData: paddle.CustomData{"checkout_id": "chkat_discord"}, Items: []paddle.SubscriptionItem{{Recurring: true, Price: paddle.Price{ID: "pri_founder_month"}}}}, transaction: &paddle.Transaction{ID: "txn_1", CustomerID: &customerID, SubscriptionID: &subscriptionID, Status: paddle.TransactionStatusCompleted, CurrencyCode: paddle.CurrencyCode("USD"), CustomData: paddle.CustomData{"checkout_id": "chkat_discord"}, Details: paddle.TransactionDetails{Totals: paddle.TransactionTotals{Total: "2900"}}}}
+	service := NewService(db, "", PaddleConfig{AppURL: "https://app.openpo.st"})
+	fake := newFakePaddle(func() time.Time { return now })
+	service.SetPaddleClientForTest(fake)
+	transaction, err := fake.CreateTransaction(t.Context(), &paddle.CreateTransactionRequest{
+		Items:      []paddle.CreateTransactionItems{*paddle.NewCreateTransactionItemsTransactionItemFromCatalog(&paddle.TransactionItemFromCatalog{PriceID: "pri_founder:monthly"})},
+		CustomData: paddle.CustomData{"checkout_id": "chkat_discord"},
+	})
+	require.NoError(t, err)
+	fake.Pay(transaction.ID)
 	service.discordNotifier = &billingDiscordNotifier{webhookURL: server.URL, client: server.Client()}
 	service.SetNowForTest(func() time.Time { return now.Add(time.Minute) })
 
@@ -55,7 +60,7 @@ func TestHandleJobSendsBillingEmbedOnceWithUserDetails(t *testing.T) {
 	require.Equal(t, "owner@example.com", fields["Email"])
 	require.Equal(t, "Owner Example", fields["Name"])
 	require.Equal(t, "Starter", fields["Plan"])
-	require.Equal(t, "USD 29.00", fields["Amount"])
+	require.Equal(t, "USD 19.00", fields["Amount"])
 
 	var event models.BillingWebhookEvent
 	require.NoError(t, db.NewSelect().Model(&event).Where("event_id = ?", "evt_discord").Scan(t.Context()))

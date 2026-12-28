@@ -2,11 +2,16 @@ package handlers
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/testdb"
@@ -132,4 +137,14 @@ func TestWorkflowNativeDraftWithDestinationAndReplyReplay(t *testing.T) {
 	count, err := srv.db.NewSelect().Model((*models.Job)(nil)).Where("scope_id = ?", rendition.PublicationID).Count(t.Context())
 	require.NoError(t, err)
 	require.EqualValues(t, 1, count)
+}
+
+// Approving a private message where they are switched off says so, not "try again".
+func TestARefusedPrivateMessageSaysWhy(t *testing.T) {
+	t.Parallel()
+	err := workflowHTTPError(fmt.Errorf("reply: %w", engagement.ErrOutreachOff))
+	var problem huma.StatusError
+	require.True(t, errors.As(err, &problem))
+	require.Equal(t, http.StatusForbidden, problem.GetStatus())
+	require.Equal(t, engagement.ErrOutreachOff.Error(), problem.Error())
 }

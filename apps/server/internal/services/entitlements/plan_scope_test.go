@@ -41,8 +41,7 @@ func TestAccountsBeyondThePlanArePausedInConnectionOrderAcrossWorkspaces(t *test
 	// A disconnected account takes no place.
 	_, err = db.NewUpdate().Model((*models.SocialAccount)(nil)).Set("is_active = ?", false).Where("id = ?", "gone").Exec(ctx)
 	require.NoError(t, err)
-	service := NewSubscriptionService(db, NewCloudBootstrapService()).
-		WithFreePlan(PlanSnapshot{PlanID: "free", Limits: map[LimitKey]int64{LimitSocialAccounts: 2}})
+	service := NewStaticService(PlanSnapshot{PlanID: "founder", Limits: map[LimitKey]int64{LimitSocialAccounts: 2}})
 
 	for workspaceID, want := range map[string]int64{"ws-1": 4, "ws-2": 4, "ws-3": 1} {
 		used, err := AccountsInUse(ctx, db, workspaceID)
@@ -59,4 +58,10 @@ func TestAccountsBeyondThePlanArePausedInConnectionOrderAcrossWorkspaces(t *test
 		require.Equal(t, int64(2), limit)
 		require.Equal(t, want, paused, workspaceID)
 	}
+
+	// Without a running plan nothing goes out anywhere, so no account is
+	// singled out as paused.
+	paused, _, err := PausedAccounts(ctx, withoutPlanForTest(db), db, "ws-1")
+	require.NoError(t, err)
+	require.Empty(t, paused)
 }

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestFacebookRejectsProviderUploadURLBeforeSendingCredentials(t *testing.T) {
@@ -149,4 +151,37 @@ func TestFacebookReelFinishUnknownErrorIsRejectedOnlyForClientErrors(t *testing.
 			}
 		})
 	}
+}
+
+// Facebook holds an uploaded reel when its owner is disabled, so the step that
+// would publish it is refused. Once the account is back, the reel still waits
+// for that step instead of an answer that never comes.
+func TestFacebookAsksForAReelThatWasStoppedBefore(t *testing.T) {
+	original := httpClient
+	defer func() { httpClient = original }()
+	finished := 0
+	httpClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method == http.MethodGet {
+			return jsonResponse(r, `{"status":{"video_status":"ready","processing_phase":{"status":"complete"}}}`), nil
+		}
+		finished++
+		return jsonResponse(r, `{"success":true}`), nil
+	})}
+	stopped := errors.New("the owner's account is disabled")
+	resume := func(refusal error, reference string) (PublishResult, error) {
+		req := &PublishRequest{OutputProfile: "facebook.reel"}
+		req.SetWriteFence(nil, func(PublishResult) error { return refusal })
+		return NewFacebookAdapter("", "", "").ResumePublish(t.Context(), "token", "page", req, reference)
+	}
+
+	held, err := resume(stopped, "fb1:processing:video-1")
+	require.ErrorIs(t, err, stopped)
+	require.Zero(t, finished)
+	require.Equal(t, PublishSubmissionPending, held.SubmissionState)
+	require.Equal(t, "fb1:processing:video-1", held.ProviderReference)
+
+	sent, err := resume(nil, held.ProviderReference)
+	require.NoError(t, err)
+	require.Equal(t, 1, finished)
+	require.Equal(t, "fb1:publishing:video-1", sent.ProviderReference)
 }

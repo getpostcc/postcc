@@ -145,8 +145,8 @@ export function trackDraftCreation<T>(creation: Promise<T>): Promise<T> {
 }
 
 /** Resolves when every creating save has its answer; null when none is running. */
-export function draftCreationsSettled(): Promise<unknown> | null {
-	return creations.size ? Promise.allSettled(creations) : null;
+export function draftCreationsSettled(): Promise<void> | null {
+	return creations.size ? Promise.allSettled(creations).then(() => undefined) : null;
 }
 
 /** Signing out removes every unsaved draft kept on this device. */

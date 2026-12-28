@@ -43,9 +43,9 @@
 	// Unmeasured accounts sort last instead of counting as zero.
 	const rows = $derived(
 		items.toSorted((left, right) => {
-			// A reported-only platform's numbers are shown, not ranked against others.
-			if (sort !== 'posts' && Boolean(left.reported_only) !== Boolean(right.reported_only))
-				return left.reported_only ? 1 : -1;
+			// A reported-only platform's numbers are shown, not ranked against others or each other.
+			if (sort !== 'posts' && (left.reported_only || right.reported_only))
+				return Number(Boolean(left.reported_only)) - Number(Boolean(right.reported_only));
 			const a = measured(left, sort);
 			const b = measured(right, sort);
 			if (a === null || b === null) return a === null ? (b === null ? 0 : 1) : -1;

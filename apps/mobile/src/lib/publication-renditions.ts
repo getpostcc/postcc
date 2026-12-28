@@ -214,6 +214,7 @@ function buildMobileRenditionInput(
       media_inherited: supplied.length ? false : segment.media_inherited,
       ...(supplied.length || !segment.media_inherited ? { media } : {}),
       ...(sources?.length ? { source_overrides: sources } : {}),
+      part_removed: segment.part_removed ?? false,
     };
   });
   return {

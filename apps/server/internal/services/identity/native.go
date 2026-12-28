@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -34,6 +36,8 @@ type NativeHandoff struct {
 	Action     string
 	ProviderID string
 	Identity   VerifiedIdentity
+	// NewUser says that this sign-in created the account.
+	NewUser bool
 }
 
 // finishesInApp reports whether the phone app, and not the browser, carries out
@@ -61,7 +65,7 @@ func (s *Service) CreateNativeHandoff(ctx context.Context, completion *Completio
 		if completion.User == nil {
 			return "", ErrNativeHandoff
 		}
-		handoff.Purpose, handoff.UserID = NativePurposeLogin, completion.User.ID
+		handoff.Purpose, handoff.UserID, handoff.NewUser = NativePurposeLogin, completion.User.ID, completion.NewUser
 	case models.OIDCIntentReauth:
 		handoff.Purpose = NativePurposeReauth
 	case models.OIDCIntentLink:
@@ -111,8 +115,10 @@ func (s *Service) ConsumeNativeHandoff(ctx context.Context, code, verifier, sess
 		Set("consumed_at = ?", now).
 		Where("code_hash = ? AND consumed_at IS NULL AND expires_at > ?", hashSecret(code), now).
 		Returning("*").
-		Scan(ctx); err != nil {
+		Scan(ctx); errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNativeHandoff
+	} else if err != nil {
+		return nil, err
 	}
 	if row.AppChallenge == "" || subtle.ConstantTimeCompare([]byte(appChallenge(verifier)), []byte(row.AppChallenge)) != 1 {
 		return nil, ErrNativeHandoff

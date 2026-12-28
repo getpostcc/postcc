@@ -145,7 +145,7 @@ describe('composer publication query cache', () => {
 	it('says that the month is used up instead of reporting an outage', async () => {
 		vi.spyOn(console, 'error').mockImplementation(() => {});
 		const limit =
-			"Monthly post limit reached: this plan publishes 30 posts a month, and this month's are used up or already scheduled. The count starts again on January 1.";
+			"This month's posts are used up. The count starts again next month; to publish sooner, upgrade the plan.";
 		mocks.post.mockResolvedValue({
 			error: {
 				title: 'Payment Required',

@@ -108,6 +108,7 @@ func (h *OIDCHandler) signInWithApple(ctx context.Context, input *AppleNativeSig
 	body := input.Body
 	request := identity.AppleNativeInput{
 		IdentityToken: body.IdentityToken, AuthorizationCode: body.AuthorizationCode, Nonce: body.Nonce, Name: body.Name,
+		Origin: signUpOrigin(ctx, nil, true),
 	}
 	if err := h.appleIntent(ctx, input, &request); err != nil {
 		return nil, err
@@ -126,6 +127,7 @@ func (h *OIDCHandler) signInWithApple(ctx context.Context, input *AppleNativeSig
 		return out, nil
 	}
 	h.captureCompletedSignup(ctx, completion)
+	h.noteSignup(ctx, completion.NewUser, completion.User.ID)
 	return out, h.startNativeSession(ctx, completion.User.ID, func(sessionID string) identity.AssuranceInput {
 		return completion.Assurance(sessionID, completion.User.ID)
 	}, out)
@@ -139,7 +141,11 @@ func (h *OIDCHandler) appleIntent(ctx context.Context, input *AppleNativeSignInI
 			return nil
 		}
 		request.Intent = models.OIDCIntentSignup
-		if h.auth.waitlist != nil {
+		closed, err := h.auth.waitlistOpen(ctx, h.auth.db)
+		if err != nil {
+			return huma.Error500InternalServerError("failed to start sign-up")
+		}
+		if closed {
 			return nativeProblem(input.Body.Purpose, identity.ErrRegistrationsClosed)
 		}
 		if h.auth.purchaseChoiceRequired {

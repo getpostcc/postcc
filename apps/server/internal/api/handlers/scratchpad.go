@@ -8,6 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -141,14 +142,18 @@ func (h *PublicationHandler) createScratchpadDraft(ctx context.Context, userID, 
 	if err != nil {
 		return scratchpad.ScratchpadItem{}, err
 	}
-	return service.Draft(ctx, actor, workspaceID, id, expectedRevision, func(ctx context.Context, tx bun.Tx, text string) (string, error) {
+	item, err := service.Draft(ctx, actor, workspaceID, id, expectedRevision, func(ctx context.Context, tx bun.Tx, text string) (string, error) {
 		if current.Revision != expectedRevision || current.DraftText != text {
 			return "", scratchpad.ErrConflict
 		}
 		post := publicationModelFromCreate(prepared.input, userID, publicationCreationSource(ctx, userID), prepared.repostOverrideJSON, prepared.now)
-		_, err = command.persistCreateTx(ctx, tx, post, prepared)
+		_, err := command.persistCreateTx(ctx, tx, post, prepared)
 		return post.ID, err
 	})
+	if err == nil {
+		milestones.Reach(ctx, h.db, userID, milestones.WrotePost)
+	}
+	return item, err
 }
 
 func scratchpadError(err error) error {

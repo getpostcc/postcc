@@ -111,3 +111,26 @@ func TestConcurrentWorkspaceDeletionKeepsFinalWorkspace(t *testing.T) {
 	require.NoError(t, server.db.NewRaw("SELECT id FROM unnest(ARRAY['workspace-1', 'workspace-2']) AS id WHERE id NOT IN (SELECT id FROM workspaces)").Scan(t.Context(), &deletedID))
 	requireNoReferences(t, server.db, []string{deletedID}, "workspace_lifecycle_audit_events")
 }
+
+// The plan belongs to the organization: it goes on when the Workspace it was
+// bought in is deleted.
+func TestDeletingAWorkspaceKeepsTheOrganizationsPlan(t *testing.T) {
+	t.Parallel()
+	server := newDeleteWorkspaceTestServer(t)
+	insertDeleteFixture(t, server.db)
+	now := time.Now().UTC()
+	for _, model := range []any{
+		&models.BillingCheckoutAttempt{CheckoutAttemptID: "checkout-1", OrganizationID: "org-1", WorkspaceID: "workspace-1", UserID: "user-1", Provider: "paddle", ProviderSubscriptionID: "subscription-1", Status: "completed", CreatedAt: now, UpdatedAt: now},
+		&models.BillingSubscription{OrganizationID: "org-1", WorkspaceID: "workspace-1", Provider: "paddle", ProviderCustomerID: "customer-1", ProviderSubscriptionID: "subscription-1", PlanID: "team", Status: "active", CreatedAt: now, UpdatedAt: now},
+	} {
+		_, err := server.db.NewInsert().Model(model).Exec(t.Context())
+		require.NoError(t, err)
+	}
+
+	err := workspacedeletion.NewService(server.db, auth.NewService("workspace-delete-test"), nil).Delete(t.Context(), "workspace-1",
+		workspacedeletion.Actor{UserID: "user-1"}, workspacedeletion.Confirmation{CanonicalName: "One", CurrentPassword: "current-password-123"})
+	require.NoError(t, err)
+
+	require.Equal(t, 1, countRows[models.BillingSubscription](t, server.db, "organization_id = ? AND status = ? AND workspace_id IS NULL", "org-1", "active"))
+	require.Equal(t, 1, countRows[models.BillingCheckoutAttempt](t, server.db, "organization_id = ? AND workspace_id IS NULL", "org-1"))
+}

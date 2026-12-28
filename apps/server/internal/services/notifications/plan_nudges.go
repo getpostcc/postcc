@@ -9,20 +9,16 @@ import (
 	"time"
 
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/publishingrhythm"
-	"github.com/openpost/backend/internal/services/usage"
 	"github.com/uptrace/bun"
 )
 
-// Two reminders that come from where a Workspace stands, not from an event:
-// the month's posts running out on a plan that counts them, and a week with
-// nothing planned. The hourly sweep finds them; each is told once per month
-// or week through the ordinary notification policy, so preferences and mutes
+// A reminder that comes from where a Workspace stands, not from an event: a
+// week with nothing planned. The hourly sweep finds it, and it is told once
+// per week through the ordinary notification policy, so preferences and mutes
 // apply.
 const (
-	TypeAllowanceLow  = "allowance_low"
 	TypeWeekUnplanned = "week_unplanned"
 
 	// The week's nudge waits for the morning of the week's third day, in the
@@ -33,63 +29,6 @@ const (
 	// habit worth a nudge. A Workspace quiet for longer is left alone.
 	recentPostWindow = 28 * 24 * time.Hour
 )
-
-// SetPlans gives the sweep the plan each Workspace is on. Without it no
-// allowance reminder is sent.
-func (s *Service) SetPlans(service entitlements.Service) {
-	if describer, ok := service.(entitlements.PlanDescriber); ok {
-		s.plans = describer
-	}
-}
-
-// AllowanceLevel says how close a month's posts are to running out.
-type AllowanceLevel string
-
-const (
-	AllowanceFine   AllowanceLevel = ""
-	AllowanceLow    AllowanceLevel = "low"
-	AllowanceUsedUp AllowanceLevel = "used_up"
-)
-
-// AllowanceLevelFor places what is left of a monthly limit. Low is the last
-// fifth of the limit, and at least the last post.
-func AllowanceLevelFor(limit, left int64) AllowanceLevel {
-	switch {
-	case limit <= 0 || left <= 0:
-		return AllowanceUsedUp
-	case left <= max(1, limit/5):
-		return AllowanceLow
-	default:
-		return AllowanceFine
-	}
-}
-
-type AllowanceLowFacts struct {
-	RecipientUserID string
-	WorkspaceID     string
-	// Month is the month the count belongs to, as 2006-01.
-	Month string
-	Left  int64
-	Limit int64
-}
-
-// NewAllowanceLowOutcome reports that a month's posts are running out or used
-// up. One Workspace hears each of the two once a month.
-func NewAllowanceLowOutcome(facts AllowanceLowFacts) (Outcome, error) {
-	level := AllowanceLevelFor(facts.Limit, facts.Left)
-	if level == AllowanceFine {
-		return nil, ErrInvalidOutcome
-	}
-	return newOutcome(semanticOutcome{
-		recipientID: facts.RecipientUserID, workspaceID: facts.WorkspaceID, topic: TypeAllowanceLow,
-		eventID: facts.WorkspaceID + ":" + facts.Month + ":" + string(level),
-		payload: map[string]any{
-			"level": string(level),
-			"left":  strconv.FormatInt(max(facts.Left, 0), 10),
-			"limit": strconv.FormatInt(facts.Limit, 10),
-		},
-	})
-}
 
 type WeekUnplannedFacts struct {
 	RecipientUserID string
@@ -109,22 +48,6 @@ func NewWeekUnplannedOutcome(facts WeekUnplannedFacts) (Outcome, error) {
 	})
 }
 
-func materializeAllowanceLowOutcome(value semanticOutcome) (createInput, error) {
-	input := baseOutcomeInput(value)
-	left, _ := value.payload["left"].(string)
-	limit, _ := value.payload["limit"].(string)
-	if level, _ := value.payload["level"].(string); level == string(AllowanceUsedUp) {
-		input.Title = "This month's posts are used up"
-		input.Body = fmt.Sprintf("All %s posts of this month are published or scheduled. The count starts again next month.", limit)
-	} else {
-		input.Title = "This month's posts are running low"
-		input.Body = fmt.Sprintf("%s of %s posts are left this month.", left, limit)
-	}
-	input.Href = "/home"
-	input.Actions = []models.NotificationAction{{Label: "See this month", Href: input.Href, Kind: "primary"}}
-	return input, nil
-}
-
 func materializeWeekUnplannedOutcome(value semanticOutcome) (createInput, error) {
 	input := baseOutcomeInput(value)
 	input.Title = "Nothing is planned for this week yet"
@@ -139,14 +62,10 @@ func materializeWeekUnplannedOutcome(value semanticOutcome) (createInput, error)
 	return input, nil
 }
 
-// RunPlanNudgeSweep tells the people who publish in a Workspace when its
-// month is running out and when its week has nothing planned.
+// RunPlanNudgeSweep tells the people who publish in a Workspace when its week
+// has nothing planned.
 func (s *Service) RunPlanNudgeSweep(ctx context.Context) error {
-	now := s.now().UTC()
-	if err := s.sweepAllowance(ctx, now); err != nil {
-		return err
-	}
-	return s.sweepUnplannedWeeks(ctx, now)
+	return s.sweepUnplannedWeeks(ctx, s.now().UTC())
 }
 
 // tellOnce sends one reminder of a kind to a Workspace's publishers for a
@@ -195,57 +114,6 @@ func publishers(ctx context.Context, db bun.IDB, workspaceID string) ([]string, 
 		Where("role IN (?)", bun.List([]string{models.WorkspaceRoleAdmin, models.WorkspaceRoleEditor})).
 		Order("user_id ASC").Scan(ctx, &userIDs)
 	return userIDs, err
-}
-
-func (s *Service) sweepAllowance(ctx context.Context, now time.Time) error {
-	if s.plans == nil {
-		return nil
-	}
-	month := usage.MonthStart(now)
-	// Only a Workspace that used or queued a post this month can be near its limit.
-	var workspaceIDs []string
-	err := s.db.NewRaw(`
-		SELECT workspace_id FROM usage_counters
-		WHERE metric = ? AND period_start = ? AND value > 0
-		UNION
-		SELECT workspace_id FROM publications
-		WHERE status IN (?) AND actual_run_at >= ? AND actual_run_at < ?
-		ORDER BY workspace_id`,
-		string(entitlements.LimitPublicationsMonthly), month,
-		bun.List([]string{models.PublicationStatusScheduled, models.PublicationStatusPublishing}), month, month.AddDate(0, 1, 0),
-	).Scan(ctx, &workspaceIDs)
-	if err != nil {
-		return err
-	}
-	for _, workspaceID := range workspaceIDs {
-		plan, err := s.plans.DescribePlan(ctx, entitlements.Request{WorkspaceID: workspaceID})
-		if err != nil {
-			return err
-		}
-		limit, limited := plan.Limits[entitlements.LimitPublicationsMonthly]
-		if !limited || plan.SubscriptionRequired {
-			continue
-		}
-		allowance, err := usage.MonthlyPublicationAllowance(ctx, s.db, workspaceID, now, "")
-		if err != nil {
-			return err
-		}
-		left := limit - allowance.Used - allowance.Queued
-		level := AllowanceLevelFor(limit, left)
-		if level == AllowanceFine {
-			continue
-		}
-		period := month.Format("2006-01")
-		err = s.tellOnce(ctx, workspaceID, TypeAllowanceLow+":"+string(level), period, func(userID string) (Outcome, error) {
-			return NewAllowanceLowOutcome(AllowanceLowFacts{
-				RecipientUserID: userID, WorkspaceID: workspaceID, Month: period, Left: left, Limit: limit,
-			})
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (s *Service) sweepUnplannedWeeks(ctx context.Context, now time.Time) error {

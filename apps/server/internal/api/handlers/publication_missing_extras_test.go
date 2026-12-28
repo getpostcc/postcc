@@ -68,6 +68,11 @@ func TestAddingWhatAPublishedPostMissesNeverPublishesIt(t *testing.T) {
 			seedMissingExtras(t, srv.db, models.MissingExtra{Extra: "caption", Reason: "busy", PostID: "video-1", AddingSince: time.Now().Add(-3 * time.Hour)})
 			require.False(t, missing()[0].Adding)
 
+			// It waits for YouTube's next day, however long ago it was asked for.
+			next := time.Now().Add(9 * time.Hour).UTC().Truncate(time.Second)
+			seedMissingExtras(t, srv.db, models.MissingExtra{Extra: "caption", Reason: "busy", PostID: "video-1", AddingSince: time.Now().Add(-20 * time.Hour), WaitsUntil: next})
+			require.Equal(t, []publicationservice.MissingExtraResponse{{Extra: "caption", Reason: "busy", Adding: true, WaitsUntil: next.Format(time.RFC3339)}}, missing())
+
 			// Three times an hour is enough. Nothing starts, and it says why.
 			_, err := srv.db.NewDelete().Model((*models.Job)(nil)).Where("TRUE").Exec(t.Context())
 			require.NoError(t, err)

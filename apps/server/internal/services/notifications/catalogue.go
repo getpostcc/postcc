@@ -35,7 +35,6 @@ var topicCatalogue = []topicPolicy{
 	newOptionalTopic(TypePublishFailed, "publishing", inAppRequired, EmailFrequencyImmediate, materializePublicationOutcome),
 	// PostCC: an account that stopped working is emailed at once; upstream leaves that email off.
 	newOptionalTopic(TypeAccountNeedsAttention, "publishing", inAppRequired, EmailFrequencyImmediate, materializeAccountAttentionOutcome),
-	newOptionalTopic(TypeAllowanceLow, "publishing", inAppDefaultOn, EmailFrequencyImmediate, materializeAllowanceLowOutcome),
 	newInAppOnlyTopic(TypeWeekUnplanned, "publishing", materializeWeekUnplannedOutcome),
 	newOptionalTopic(TypeWorkflowApproval, "publishing", inAppDefaultOn, EmailFrequencyOff, materializeWorkflowApproval),
 	newOptionalTopic(TypeNewEngagement, "conversations", inAppDefaultOn, EmailFrequencyOff, materializeEngagementOutcome),
@@ -45,7 +44,7 @@ var topicCatalogue = []topicPolicy{
 	newTransactionalTopic(TypeOwnershipTransfer, "account", materializeOwnershipTransferOutcome),
 	newTransactionalTopic(TypeSecurityAction, "account", materializeRequiredAccountOutcome),
 	newTransactionalTopic(TypeAccessChanged, "account", materializeRequiredAccountOutcome),
-	newTransactionalTopic(TypeCriticalBilling, "account", materializeRequiredAccountOutcome),
+	newTransactionalTopic(TypeCriticalBilling, "account", materializePlanNoticeOutcome),
 }
 
 // pushDefault turns pushes on for what a person waits to hear about: a post

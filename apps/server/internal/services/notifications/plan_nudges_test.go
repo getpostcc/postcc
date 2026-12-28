@@ -4,31 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/entitlements"
-	"github.com/openpost/backend/internal/services/usage"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
 )
 
-func TestAllowanceLevelForMarksTheLastFifthAndTheEnd(t *testing.T) {
-	t.Parallel()
-	require.Equal(t, AllowanceFine, AllowanceLevelFor(10, 3))
-	require.Equal(t, AllowanceLow, AllowanceLevelFor(10, 2))
-	require.Equal(t, AllowanceUsedUp, AllowanceLevelFor(10, 0))
-	require.Equal(t, AllowanceUsedUp, AllowanceLevelFor(10, -1), "more scheduled than the plan lets out")
-	// A small limit still warns before its last post.
-	require.Equal(t, AllowanceFine, AllowanceLevelFor(3, 2))
-	require.Equal(t, AllowanceLow, AllowanceLevelFor(3, 1))
-	require.Equal(t, AllowanceFine, AllowanceLevelFor(30, 7))
-	require.Equal(t, AllowanceLow, AllowanceLevelFor(30, 6))
-}
-
-func nudgeNotifications(t *testing.T, db *bun.DB, userID string) []models.UserNotification {
+func nudgeNotifications(t *testing.T, db *bun.DB) []models.UserNotification {
 	t.Helper()
 	var rows []models.UserNotification
-	require.NoError(t, db.NewSelect().Model(&rows).Where("user_id = ?", userID).Order("created_at ASC", "id ASC").Scan(t.Context()))
+	require.NoError(t, db.NewSelect().Model(&rows).Where("user_id = ?", "user-1").Order("created_at ASC", "id ASC").Scan(t.Context()))
 	return rows
 }
 
@@ -39,63 +23,6 @@ func seedNudgeAccount(t *testing.T, db *bun.DB, id, workspaceID string) {
 		ID: id, WorkspaceID: workspaceID, Platform: "x", AccountID: "x-" + id, AccessTokenEnc: []byte("ciphertext"), IsActive: true,
 	}).Exec(t.Context())
 	require.NoError(t, err)
-}
-
-func seedNudgeMember(t *testing.T, db *bun.DB, userID, role string) {
-	t.Helper()
-	_, err := db.NewInsert().Model(&models.User{ID: userID, Email: userID + "@example.com", PasswordHash: "hash"}).Exec(t.Context())
-	require.NoError(t, err)
-	_, err = db.NewInsert().Model(&models.WorkspaceMember{
-		WorkspaceID: "workspace-1", UserID: userID, Role: role, Status: models.WorkspaceMemberStatusActive,
-	}).Exec(t.Context())
-	require.NoError(t, err)
-}
-
-func TestPlanNudgeSweepTellsPublishersOnceWhenTheMonthRunsLowAndOnceWhenItIsUsedUp(t *testing.T) {
-	db := notificationsTestDB(t)
-	now := time.Date(2026, 9, 20, 9, 0, 0, 0, time.UTC)
-	service := NewService(db, Options{EmailDelivery: &recordingNotificationSender{}, PublicURL: "https://app.openpost.test"})
-	service.now = func() time.Time { return now }
-	seedNudgeMember(t, db, "viewer-1", models.WorkspaceRoleViewer)
-	seedNudgeAccount(t, db, "account-1", "workspace-1")
-	counters := usage.NewService(db)
-	_, err := counters.IncrementMonthly(t.Context(), "workspace-1", entitlements.LimitPublicationsMonthly, 8, now)
-	require.NoError(t, err)
-
-	// Without a plan that counts posts there is nothing to run out of.
-	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-	require.Empty(t, nudgeNotifications(t, db, "user-1"))
-
-	service.SetPlans(entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).
-		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{entitlements.LimitPublicationsMonthly: 10}}))
-	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-	require.NoError(t, service.RunPlanNudgeSweep(t.Context()), "the next hour finds the same state")
-
-	told := nudgeNotifications(t, db, "user-1")
-	require.Len(t, told, 1)
-	require.Equal(t, TypeAllowanceLow, told[0].Type)
-	require.Equal(t, "This month's posts are running low", told[0].Title)
-	require.Equal(t, "2 of 10 posts are left this month.", told[0].Body)
-	require.Equal(t, "/home", told[0].Href)
-	require.Empty(t, nudgeNotifications(t, db, "viewer-1"), "someone who cannot publish is not told")
-	emails, err := db.NewSelect().Model((*models.Job)(nil)).Where("type = ?", jobregistry.TypeNotificationEmail).Count(t.Context())
-	require.NoError(t, err)
-	require.EqualValues(t, 1, emails, "the email goes out once as well")
-
-	// A post scheduled for this month takes a place too; the last two used up the month.
-	seedQueuedPublication(t, db, "waiting", now.Add(24*time.Hour))
-	_, err = counters.IncrementMonthly(t.Context(), "workspace-1", entitlements.LimitPublicationsMonthly, 1, now)
-	require.NoError(t, err)
-	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-
-	told = nudgeNotifications(t, db, "user-1")
-	require.Len(t, told, 2)
-	bodies := map[string]string{}
-	for _, notification := range told {
-		bodies[notification.Title] = notification.Body
-	}
-	require.Equal(t, "All 10 posts of this month are published or scheduled. The count starts again next month.", bodies["This month's posts are used up"])
 }
 
 func seedSentPublication(t *testing.T, db *bun.DB, workspaceID, id string, sentAt time.Time) {
@@ -135,13 +62,13 @@ func TestPlanNudgeSweepRemindsAWeekWithNothingPlannedOnItsThirdMorningOnce(t *te
 	service.now = func() time.Time { return now.In(time.UTC) }
 
 	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-	require.Empty(t, nudgeNotifications(t, db, "user-1"), "Wednesday 09:30 is too early")
+	require.Empty(t, nudgeNotifications(t, db), "Wednesday 09:30 is too early")
 
 	now = time.Date(2026, 9, 16, 10, 30, 0, 0, shanghai)
 	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
 	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
 
-	told := nudgeNotifications(t, db, "user-1")
+	told := nudgeNotifications(t, db)
 	require.Len(t, told, 1, "once for the week, and only where there is a rhythm to keep")
 	require.Equal(t, TypeWeekUnplanned, told[0].Type)
 	require.Equal(t, "workspace-1", told[0].WorkspaceID)
@@ -152,7 +79,7 @@ func TestPlanNudgeSweepRemindsAWeekWithNothingPlannedOnItsThirdMorningOnce(t *te
 	seedQueuedPublication(t, db, "planned", time.Date(2026, 9, 25, 12, 0, 0, 0, shanghai))
 	now = time.Date(2026, 9, 23, 10, 30, 0, 0, shanghai)
 	require.NoError(t, service.RunPlanNudgeSweep(t.Context()))
-	require.Len(t, nudgeNotifications(t, db, "user-1"), 1)
+	require.Len(t, nudgeNotifications(t, db), 1)
 }
 
 func TestWeekUnplannedIsAReminderThatCanBeTurnedOffAndIsNeverEmailed(t *testing.T) {
@@ -166,8 +93,8 @@ func TestWeekUnplannedIsAReminderThatCanBeTurnedOffAndIsNeverEmailed(t *testing.
 	require.Equal(t, EmailFrequencyOff, policy.definition.DefaultPreference.EmailFrequency)
 	require.False(t, policy.definition.DefaultPreference.wantsPush())
 
-	// The three that are worth an email are emailed at once unless the person says otherwise.
-	for _, topic := range []string{TypePublishFailed, TypeAccountNeedsAttention, TypeAllowanceLow} {
+	// The two that are worth an email are emailed at once unless the person says otherwise.
+	for _, topic := range []string{TypePublishFailed, TypeAccountNeedsAttention} {
 		require.Equal(t, EmailFrequencyImmediate, DefaultPreferences()[topic].EmailFrequency, topic)
 	}
 }

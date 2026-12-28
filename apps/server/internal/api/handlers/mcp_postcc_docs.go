@@ -17,7 +17,7 @@ var mcpPostCCDocRegistry = []mcpDocEntry{
 	{Title: "Calendar and posting plans", Path: productbrand.SiteURL + "/features/calendar/", Snippet: "See every post by day, keep posting times in a plan, and fill the open times.", Keywords: "calendar posting plan schedule times slots queue week"},
 	{Title: "Results", Path: productbrand.SiteURL + "/features/results/", Snippet: "Views, engagement, new followers and posts out, against the period before.", Keywords: "results analytics metrics views likes followers engagement performance"},
 	{Title: "Comments", Path: productbrand.SiteURL + "/features/comments/", Snippet: "Read and answer comments from every account in one place.", Keywords: "comments reply replies inbox engagement"},
-	{Title: "Pricing", Path: productbrand.PricingURL, Snippet: "The plans, how many accounts and posts each allows, and the free plan.", Keywords: "pricing price plan plans cost free trial limit allowance upgrade billing"},
+	{Title: "Pricing", Path: productbrand.PricingURL, Snippet: "The three plans, how many accounts and people each includes, and the free trial.", Keywords: "pricing price plan plans cost free trial limit allowance upgrade billing"},
 	{Title: "Privacy policy", Path: productbrand.PrivacyURL, Snippet: "What PostCC reads from connected platforms and how it is used and kept.", Keywords: "privacy data policy platform data"},
 	{Title: "Deleting your data", Path: productbrand.SiteURL + "/data-deletion", Snippet: "Remove a connected account and its data, or delete the whole PostCC account.", Keywords: "delete deletion data remove account disconnect"},
 }

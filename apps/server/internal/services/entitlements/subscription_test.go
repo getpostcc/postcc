@@ -3,7 +3,6 @@ package entitlements
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
@@ -91,92 +90,71 @@ func TestSubscriptionServiceRejectsExceededActiveSubscriptionLimit(t *testing.T)
 	require.Contains(t, decision.Reason, "3 connected accounts")
 }
 
-func freePlanForTest() PlanSnapshot {
-	return PlanSnapshot{PlanID: "free", Limits: map[LimitKey]int64{LimitSocialAccounts: 1, LimitPublicationsMonthly: 10}}
+// withoutPlanForTest is a service whose organizations may connect one account
+// before they have a plan.
+func withoutPlanForTest(db *bun.DB) *SubscriptionService {
+	return NewSubscriptionService(db, NewCloudBootstrapService()).WithoutPlan(map[LimitKey]int64{LimitSocialAccounts: 1})
 }
 
-func seedAllowanceGrant(t *testing.T, db *bun.DB, grant models.AllowanceGrant) error {
-	t.Helper()
-	grant.ID = uuid.NewString()
-	grant.OrganizationID = "org-1"
-	if grant.Source == "" {
-		grant.Source = models.AllowanceGrantSourceTask
-	}
-	grant.CreatedAt = time.Now().UTC()
-	_, err := db.NewInsert().Model(&grant).Exec(t.Context())
-	return err
-}
-
-func TestOrganizationWithoutSubscriptionRunsOnTheFreePlanPlusItsGrants(t *testing.T) {
-	t.Parallel()
-
+// Before a plan is chosen an organization connects accounts and prepares
+// posts. Sending is what needs the plan, whoever collects the payment for it.
+func TestOnlyARunningPlanSendsAnything(t *testing.T) {
 	db := newSubscriptionEntitlementTestDB(t)
-	paidOnly := NewSubscriptionService(db, NewCloudBootstrapService())
-	service := paidOnly.WithFreePlan(freePlanForTest())
-	accounts := func(current int64) Decision {
-		decision, err := service.Check(t.Context(), Request{WorkspaceID: "ws-1", Limit: LimitSocialAccounts, Current: current, Amount: 1})
-		require.NoError(t, err)
-		return decision
+	service := withoutPlanForTest(db)
+	onSale := true
+	RequirePlanToPublish(&Publishing{Plans: service, OnSale: func() bool { return onSale }, AppURL: "https://app.example.test/"})
+	t.Cleanup(func() { RequirePlanToPublish(nil) })
+
+	refused := func() string {
+		t.Helper()
+		err := MayPublish(t.Context(), db, "ws-1")
+		require.Error(t, err)
+		require.True(t, IsPlanRequired(err))
+		return err.Error()
 	}
-
-	refused, err := paidOnly.Check(t.Context(), Request{WorkspaceID: "ws-1", Limit: LimitSocialAccounts, Amount: 1})
-	require.NoError(t, err)
-	require.False(t, refused.Allowed, "without a free plan the organization still needs a subscription")
-	require.True(t, accounts(0).Allowed)
-	require.False(t, accounts(1).Allowed)
-
-	require.NoError(t, seedAllowanceGrant(t, db, models.AllowanceGrant{LimitKey: string(LimitSocialAccounts), Amount: 1, SourceKey: "connect_account"}))
-	require.NoError(t, seedAllowanceGrant(t, db, models.AllowanceGrant{
-		LimitKey: string(LimitSocialAccounts), Amount: 5, SourceKey: "ended_boost", ExpiresAt: time.Now().Add(-time.Minute),
-	}))
-	require.NoError(t, seedAllowanceGrant(t, db, models.AllowanceGrant{
-		LimitKey: string(LimitSocialAccounts), Amount: 3, SourceKey: "running_boost", Source: models.AllowanceGrantSourceAdmin, ExpiresAt: time.Now().Add(time.Hour),
-	}))
-	// A limit the plan leaves out stays unlimited whatever is granted on it.
-	require.NoError(t, seedAllowanceGrant(t, db, models.AllowanceGrant{LimitKey: string(LimitScheduledPostsMonthly), Amount: 3, SourceKey: "connect_account"}))
-
-	decision := accounts(4)
-	require.True(t, decision.Allowed)
-	require.Equal(t, int64(5), decision.Limit, "1 from the plan, 1 from the task, 3 from the running boost")
-	require.False(t, accounts(5).Allowed)
-	scheduled, err := service.Check(t.Context(), Request{WorkspaceID: "ws-1", Limit: LimitScheduledPostsMonthly, Current: 900, Amount: 1})
-	require.NoError(t, err)
-	require.True(t, scheduled.Unlimited)
-
-	// The same source cannot grant the same limit twice.
-	require.Error(t, seedAllowanceGrant(t, db, models.AllowanceGrant{LimitKey: string(LimitSocialAccounts), Amount: 1, SourceKey: "connect_account"}))
-}
-
-func TestSubscriptionDecidesWhetherTheFreePlanApplies(t *testing.T) {
-	t.Parallel()
+	require.Equal(t, "Choose a plan to publish, schedule or reply. Nothing was sent. Plans: https://app.example.test/settings?tab=plan", refused())
+	onSale = false
+	require.Equal(t, "Plans are not on sale yet, so nothing can be sent. Your drafts are kept.", refused())
+	onSale = true
 
 	for _, test := range []struct {
-		status string
-		limit  int64
+		provider, status string
+		sends            bool
+		accounts         int64
 	}{
-		{status: "active", limit: 10},
-		{status: "trialing", limit: 10},
-		{status: "past_due", limit: 1},
-		{status: "canceled", limit: 1},
+		{provider: "paddle", status: "trialing", sends: true, accounts: 10},
+		{provider: "paddle", status: "active", sends: true, accounts: 10},
+		{provider: "paddle", status: "past_due", accounts: 1},
+		{provider: "paddle", status: "paused", accounts: 1},
+		{provider: "paddle", status: "canceled", accounts: 1},
+		{provider: "admin", status: "active", sends: true, accounts: 10},
+		// A store that sells the plan later is asked nothing special.
+		{provider: "app_store", status: "active", sends: true, accounts: 10},
 	} {
-		t.Run(test.status, func(t *testing.T) {
-			t.Parallel()
-			db := newSubscriptionEntitlementTestDB(t)
-			seedBillingSubscription(t, db, test.status, `{"limits":{"social_accounts":10}}`)
-			// Grants belong to the free plan; a paid plan's limits come from its subscription.
-			require.NoError(t, seedAllowanceGrant(t, db, models.AllowanceGrant{LimitKey: string(LimitSocialAccounts), Amount: 7, SourceKey: "connect_account"}))
-			service := NewSubscriptionService(db, NewCloudBootstrapService()).WithFreePlan(PlanSnapshot{
-				PlanID: "free", Limits: map[LimitKey]int64{LimitSocialAccounts: 1},
-			})
+		_, err := db.NewDelete().Model((*models.BillingSubscription)(nil)).Where("organization_id = ?", "org-1").Exec(t.Context())
+		require.NoError(t, err)
+		seedBillingSubscription(t, db, test.status, `{"limits":{"social_accounts":10}}`)
+		_, err = db.NewUpdate().Model((*models.BillingSubscription)(nil)).Set("provider = ?", test.provider).
+			Where("organization_id = ?", "org-1").Exec(t.Context())
+		require.NoError(t, err)
 
-			decision, err := service.Check(t.Context(), Request{WorkspaceID: "ws-1", Limit: LimitSocialAccounts, Amount: 1})
-
-			require.NoError(t, err)
-			want := test.limit
-			if want == 1 {
-				want += 7
-			}
-			require.Equal(t, want, decision.Limit)
-		})
+		if test.sends {
+			require.NoError(t, MayPublish(t.Context(), db, "ws-1"), "%+v", test)
+		} else {
+			require.Contains(t, refused(), "Choose a plan", "%+v", test)
+		}
+		decision, err := service.Check(t.Context(), Request{WorkspaceID: "ws-1", Limit: LimitSocialAccounts, Current: 1, Amount: 1})
+		require.NoError(t, err)
+		require.Equal(t, test.accounts, decision.Limit, "%+v", test)
+		if test.accounts == 1 {
+			require.Equal(t, "Without a plan you can connect 1 account. Choose a plan with more accounts to connect another.", decision.Reason)
+		}
 	}
+}
+
+// A self-hosted instance has no plans, so nothing there asks for one.
+func TestWithoutTheRuleEverythingMaySend(t *testing.T) {
+	db := newSubscriptionEntitlementTestDB(t)
+	require.NoError(t, MayPublish(t.Context(), db, "ws-1"))
+	require.False(t, PlansOnSale())
 }

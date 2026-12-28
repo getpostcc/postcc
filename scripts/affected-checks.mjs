@@ -374,6 +374,7 @@ export function affectedSelection(args, root) {
     }
     if (
       file.startsWith("tests/app/") ||
+      file.startsWith("tests/plans/") ||
       file.startsWith("tests/helpers/") ||
       file.startsWith("tests/capture/")
     ) {

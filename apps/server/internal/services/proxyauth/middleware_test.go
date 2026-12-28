@@ -14,6 +14,7 @@ import (
 	apimiddleware "github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/disabledaccounts/disabledtest"
 	"github.com/openpost/backend/internal/services/proxyauth"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
@@ -41,8 +42,8 @@ func TestMiddlewareAuthenticatesAndProvisionsAProxyUserOnce(t *testing.T) {
 		nil,
 	).RegisterRoutes(api)
 
-	first := proxyOwnerRequest(t, e, "Rodrigo@example.com", testProxySecret)
-	second := proxyOwnerRequest(t, e, "rodrigo@example.com", testProxySecret)
+	first := proxyOwnerRequest(t, e, "Rodrigo@example.com")
+	second := proxyOwnerRequest(t, e, "rodrigo@example.com")
 	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
 	require.Equal(t, http.StatusOK, second.Code, second.Body.String())
 	require.JSONEq(t, first.Body.String(), second.Body.String())
@@ -151,17 +152,40 @@ func TestMiddlewareRejectsIncompleteOrInvalidProxyCredentials(t *testing.T) {
 	}
 }
 
+func TestMiddlewareTurnsAwayADisabledAccount(t *testing.T) {
+	db := proxyAuthTestDB(t)
+	e := echo.New()
+	e.Use(proxyauth.NewMiddleware(db, auth.NewService(testJWTSecret), proxyauth.Config{SharedSecret: testProxySecret}))
+	reached := 0
+	e.GET("/api/v1/app/bootstrap", func(c echo.Context) error {
+		reached++
+		return c.NoContent(http.StatusNoContent)
+	})
+	require.Equal(t, http.StatusNoContent, proxyOwnerRequest(t, e, "owner@example.com").Code)
+
+	var user models.User
+	require.NoError(t, db.NewSelect().Model(&user).Where("email = 'owner@example.com'").Scan(t.Context()))
+	disabledtest.Set(t, db, user.ID, true)
+	refused := proxyOwnerRequest(t, e, "owner@example.com")
+	require.Equal(t, http.StatusForbidden, refused.Code)
+	require.JSONEq(t, `{"code":"account_disabled","error":"This account is disabled. Contact support to use it again."}`, refused.Body.String())
+	require.Equal(t, 1, reached)
+
+	disabledtest.Set(t, db, user.ID, false)
+	require.Equal(t, http.StatusNoContent, proxyOwnerRequest(t, e, "owner@example.com").Code)
+}
+
 func proxyAuthTestDB(t *testing.T) *bun.DB {
 	t.Helper()
 	db := testdb.New(t)
 	return db
 }
 
-func proxyOwnerRequest(t *testing.T, e *echo.Echo, user, secret string) *httptest.ResponseRecorder {
+func proxyOwnerRequest(t *testing.T, e *echo.Echo, user string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/app/bootstrap", nil)
 	request.Header.Set(proxyauth.UserHeader, user)
-	request.Header.Set(proxyauth.SecretHeader, secret)
+	request.Header.Set(proxyauth.SecretHeader, testProxySecret)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response

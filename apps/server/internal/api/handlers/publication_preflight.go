@@ -179,35 +179,49 @@ func preflightVariant(account models.SocialAccount, r RenditionInput, cap capabi
 	if v.SupportsComment {
 		v.FirstComment = platform.FirstCommentMessage(account.Platform, mergePublicationSettings(r.Settings, segments[0].Settings))
 	}
-	root := canonicalPublicationSegment(0, segments[0].PublicationSegmentID, canonical, sources)
+	first := max(0, slices.IndexFunc(segments, func(seg RenditionSegmentInput) bool { return !seg.Kept() }))
+	root := canonicalPublicationSegment(first, segments[first].PublicationSegmentID, canonical, sources)
 	for i, seg := range segments {
 		source := canonicalPublicationSegment(i, seg.PublicationSegmentID, canonical, sources)
 		if source.ID == "" {
 			return v, huma.Error400BadRequest("unknown source segment")
 		}
 		// Composer follow-ups share their root's source reference.
-		if i > 0 && source.ID == root.ID && v.SupportsComment {
+		if i > first && !seg.Kept() && source.ID == root.ID && v.SupportsComment {
 			_, v.FirstComment = renditionTextOverride(seg.BodyOverride, seg.Body, v.FirstComment)
 			continue
 		}
-		joined := len(sources) > 1 && (len(segments) == 1 || len(seg.SourceOverrides) > 0)
-		if len(seg.SourceOverrides) > 0 {
-			var err error
-			seg, err = normalizeJoinedSourceOverrides(seg, canonical, sources)
-			if err != nil {
-				return v, err
-			}
-		}
-		if len(effectiveRenditionMedia(seg, source.ID, sources, joined)) > 0 {
-			v.HasMedia = true
-		}
-		text, err := preflightCopy(account, r, seg, source, canonical, joined)
+		text, media, err := preflightRow(account, r, seg, source, canonical, sources, len(segments) == 1)
 		if err != nil {
-			return v, huma.Error400BadRequest("invalid destination text")
+			return v, err
 		}
+		v.HasMedia = v.HasMedia || media
 		v.Segments = append(v.Segments, publicationpreflight.Segment{ID: source.ID, Text: text})
 	}
 	return v, nil
+}
+
+// preflightRow is the text one row of an account sends, and whether media go
+// with it. A row kept of a removed part has only what it says itself.
+func preflightRow(account models.SocialAccount, r RenditionInput, seg RenditionSegmentInput, source models.PublicationSegment, canonical []models.PublicationSegment, sources []PublicationSegmentInput, only bool) (string, bool, error) {
+	joined := !seg.Kept() && len(sources) > 1 && (only || len(seg.SourceOverrides) > 0)
+	if seg.Kept() {
+		source, seg = models.PublicationSegment{ID: source.ID}, keptAsGiven(seg)
+		canonical = []models.PublicationSegment{source}
+	}
+	if len(seg.SourceOverrides) > 0 {
+		var err error
+		seg, err = normalizeJoinedSourceOverrides(seg, canonical, sources)
+		if err != nil {
+			return "", false, err
+		}
+	}
+	media := len(effectiveRenditionMedia(seg, source.ID, sources, joined)) > 0
+	text, err := preflightCopy(account, r, seg, source, canonical, joined)
+	if err != nil {
+		return "", false, huma.Error400BadRequest("invalid destination text")
+	}
+	return text, media, nil
 }
 
 func preflightCopy(account models.SocialAccount, r RenditionInput, seg RenditionSegmentInput, source models.PublicationSegment, canonical []models.PublicationSegment, joined bool) (string, error) {

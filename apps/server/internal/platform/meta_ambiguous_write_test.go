@@ -219,6 +219,8 @@ func metaWriteScenarios() []metaWriteScenario {
 					switch {
 					case pathEndsWith(r, "/ig-1/media"):
 						return http.StatusOK, `{"id":"container-1"}`
+					case pathEndsWith(r, "/ig-1/stories"):
+						return http.StatusOK, `{"data":[]}`
 					case r.Method == http.MethodGet && pathEndsWith(r, "/container-1"):
 						return http.StatusOK, `{"status_code":"FINISHED"}`
 					case pathEndsWith(r, "/ig-1/media_publish"):

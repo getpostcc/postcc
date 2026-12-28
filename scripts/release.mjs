@@ -200,6 +200,7 @@ function selectLocalPlaywrightSpecs(changedFiles) {
       file.startsWith("apps/web/") ||
       file.startsWith("apps/server/") ||
       file.startsWith("tests/app/") ||
+      file.startsWith("tests/plans/") ||
       file.startsWith("packages/ui/") ||
       file.startsWith("packages/social-preview/") ||
       file.startsWith("packages/editor-shared/") ||

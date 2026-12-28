@@ -7,6 +7,7 @@
     ".impeccable/",
     "**/.svelte-kit/",
     "apps/server/internal/memes/catalog/",
+    "apps/server/internal/servertext/",
     "docs/launch-kit/",
     "packages/api-contract/src/schema.d.ts",
     "config/provider-certification/",

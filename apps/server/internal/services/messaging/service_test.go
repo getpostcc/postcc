@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -282,4 +283,27 @@ func TestConnectionForegroundCadence(t *testing.T) {
 	require.Equal(t, 15*time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
 	require.NoError(t, s.Heartbeat(t.Context(), actor, Activity{WorkspaceID: "workspace", ClientID: "phone", View: "conversation", ConversationID: "conversation"}))
 	require.Equal(t, time.Minute, s.collectionCadence(t.Context(), account, 15*time.Minute))
+}
+
+// Without a plan a message is refused before it is stored. The rule is the
+// process's, so this test does not run in parallel.
+func TestSendingAMessageNeedsAPlan(t *testing.T) {
+	s, db, _, actor := messagingFixture(t)
+	s.SetProvider("bluesky", testProvider{send: func(context.Context) (platform.SendMessageResult, error) {
+		t.Fatal("nothing may be sent")
+		return platform.SendMessageResult{}, nil
+	}})
+	plans := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).WithoutPlan(map[entitlements.LimitKey]int64{})
+	entitlements.RequirePlanToPublish(&entitlements.Publishing{Plans: plans})
+	t.Cleanup(func() { entitlements.RequirePlanToPublish(nil) })
+
+	_, err := s.QueueMessage(t.Context(), actor, "conversation", "hello", "no-plan")
+	require.True(t, entitlements.IsPlanRequired(err), "%v", err)
+	stored, err := db.NewSelect().Model((*models.DirectMessage)(nil)).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, stored)
+
+	entitlements.RequirePlanToPublish(nil)
+	_, err = s.QueueMessage(t.Context(), actor, "conversation", "hello", "no-plan")
+	require.NoError(t, err, "the refused request goes through with the same key")
 }

@@ -66,3 +66,16 @@ The client owns the brand. They connect the brand's accounts, read what the agen
 ## Web
 
 Settings hides nothing an admin can use. For other roles, the General, Brand, Schedule and Members tabs render read-only with one line naming who can change them, and the Appearance tab shows the theme choice only to admins. The invite and role controls in Members describe each role in one line, from this matrix.
+
+## Disabled accounts
+
+An operator turns an account off by setting `users.disabled_at` together with `users.disabled_reason`, and on again by clearing both. The operator's console writes the columns; the app has no screen for it. Nothing is deleted either way.
+
+The terms let us act without notice for four reasons only: `abuse`, `security`, `legal` and `payment_fraud`. The database takes no other and no account without one. For anything else a person writes to the customer first.
+
+- **Sign-in.** A disabled person cannot sign in, in any way: `sessions.CreateSession` refuses under a lock on the user row, and the answer is `409 account_disabled`. A database trigger ends all their sessions, browser and phone, the moment the column is set, so no refresh works either. After enabling they sign in again.
+- **Keys.** API keys, MCP sign-ins and connected apps of a disabled person are refused while the account is off and work again afterwards (`apitokens`).
+- **Posts.** `entitlements.MayPublish` refuses a workspace when every owner of its organization is disabled (`services/disabledaccounts`). What is due then is held like a post without a plan: `publications.held_at` is set, nothing is sent and nothing fails. Sending now, replies, messages and reposts are refused. After enabling, held posts wait for a new time; posts whose time is still ahead go out as planned.
+  A post that has begun stops too: `entitlements.MayFinish` is asked before each further part.
+- **Plan and letter.** `billing.FollowDisabledAccounts` looks once a minute. A Paddle plan whose owners are all disabled is canceled for the end of the period (now, when a bill is unpaid) and kept again when one of them is back before that; nothing is paid back. What Paddle did not do yet is in `disabled_account_plans.last_error`, with the next try in `retry_at`; clearing `retry_at` asks for a try within a minute. The person gets one letter for each time, naming the reason (`notifications/account_letter.json`).
+- **Teams.** Disabling a member stops only that person. The team goes on as long as one owner's account is on.

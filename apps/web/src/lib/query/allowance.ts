@@ -1,28 +1,27 @@
-// What the Workspace's plan allows and how much is used. The server answers
-// from stored state (apps/server/internal/api/handlers/workspace_allowance.go).
+// What the Workspace's plan allows, how much is used, and where the plan
+// stands. The server answers from stored state
+// (apps/server/internal/api/handlers/workspace_allowance.go).
 import { client } from '#lib/api/client.ts';
-import { planName } from '#lib/instance-user-plan.ts';
 import type { components } from '#lib/api/types.js';
 import { m } from '#lib/paraglide/messages.js';
 import { queryGET } from '#lib/query/transport.ts';
 
 export type AllowanceItem = components['schemas']['WorkspaceAllowanceItem'];
+export type PlanStanding = components['schemas']['WorkspacePlanStanding'];
 
 export interface WorkspaceAllowance {
 	planId: string;
 	subscriptionRequired: boolean;
+	/** Where the organization stands with its plan. */
+	standing: PlanStanding;
+	/** Whether posts, replies and messages can go out now. */
+	canPublish: boolean;
 	/** When the monthly counts start again. */
 	renewsAt: string;
-	/** Whole posts that can go out in a month. */
-	posts: AllowanceItem | undefined;
 	/** Every limit with its usage, in display order. */
 	items: AllowanceItem[];
 	/** Workspaces the plan includes for the organization, and how many it has. */
 	workspaces: components['schemas']['WorkspaceAllowanceCount'];
-	/** Days a video's file is kept after its post went out; zero when kept for good. */
-	publishedVideoDays: number;
-	/** The sign-up trial raising the free plan's limits now, if one is running. */
-	trial?: { planName: string; endsAt: string };
 }
 
 export const workspaceAllowanceKey = (workspaceId: string) =>
@@ -46,17 +45,11 @@ export function workspaceAllowanceQuery(workspaceId: string, enabled = true) {
 			return {
 				planId: data.plan_id,
 				subscriptionRequired: data.subscription_required,
+				standing: data.standing,
+				canPublish: data.standing.can_publish,
 				renewsAt: data.renews_at,
-				posts: (data.items ?? []).find((item) => item.key === 'publications_monthly'),
 				items: data.items ?? [],
-				workspaces: data.workspaces,
-				publishedVideoDays: data.published_video_days,
-				trial: data.trial
-					? {
-							planName: planName(data.trial.plan_id),
-							endsAt: data.trial.ends_at
-						}
-					: undefined
+				workspaces: data.workspaces
 			};
 		}
 	};

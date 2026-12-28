@@ -109,20 +109,6 @@ func (h *PublicationHandler) loadCanonicalSegmentInputsWithDB(
 	return segments, inputs, nil
 }
 
-func (h *PublicationHandler) loadRenditionSegmentMediaWithDB(
-	ctx context.Context,
-	db bun.IDB,
-	segmentIDs []string,
-) (map[string][]MediaSummary, error) {
-	if len(segmentIDs) == 0 {
-		return map[string][]MediaSummary{}, nil
-	}
-	query := db.NewSelect().
-		TableExpr("rendition_segment_media AS rsm").
-		Where("rsm.rendition_segment_id IN (?)", bun.List(segmentIDs))
-	return scanRenditionSegmentMedia(ctx, query)
-}
-
 func scanRenditionSegmentMedia(ctx context.Context, query *bun.SelectQuery) (map[string][]MediaSummary, error) {
 	var rows []renditionSegmentMediaListRow
 	if err := query.

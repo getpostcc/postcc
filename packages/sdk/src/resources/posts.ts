@@ -67,6 +67,8 @@ export class Posts {
 
   /**
    * Updates a post. `input.expected_revision` must be the revision you last read.
+   * `accounts_not_updated` in the answer names the accounts that kept their own version, or
+   * whose text of a removed part came back without `part_removed`.
    * @throws OpenPostError with code `conflict` when the revision is stale.
    */
   async update(id: string, input: UpdatePostInput): Promise<Post> {

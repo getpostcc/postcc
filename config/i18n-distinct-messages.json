@@ -9,6 +9,7 @@
     "video_editor_scope_short_all"
   ],
   "Amount": ["video_editor_duck_amount", "video_editor_gpu_param_amount"],
+  "Analytics": ["common_analytics", "mobile_nav_analytics"],
   "Angle": ["image_editor_gradient_angle", "image_editor_shadow_angle"],
   "Applied": ["image_ai_added", "video_editor_text_motion_applied"],
   "Apply": ["media_apply", "video_editor_motion_when_applied"],
@@ -129,6 +130,7 @@
     "video_editor_export_range_in",
     "video_editor_text_motion_in"
   ],
+  "Inbox": ["common_inbox", "mobile_nav_inbox"],
   "Input": ["theme_token_input", "workflows_input"],
   "Instant": ["theme_value_instant", "video_editor_export_ran_instant"],
   "Invert": ["video_editor_gpu_effect_gpu-invert", "video_editor_gpu_param_invert"],
@@ -148,6 +150,7 @@
   "Live": ["publication_delivery_live", "workflows_live"],
   "Main": ["video_editor_main_sequence", "video_editor_text_sample_main"],
   "Master": ["video_editor_curves_master", "video_editor_mixer_master"],
+  "Media": ["common_media", "mobile_nav_media"],
   "Medium": [
     "image_ai_quality_medium",
     "image_editor_medium",
@@ -194,7 +197,7 @@
   "Plan": ["common_plan", "posting_plan_label", "scratchpad_plan_day"],
   "Playful": ["meme_generator_tone_playful", "theme_value_playful"],
   "Post created": ["publication_history_created", "workflows_post_created"],
-  "Posts": ["common_posts", "nav_posts"],
+  "Posts": ["common_posts", "mobile_nav_posts", "nav_posts"],
   "Preview": ["compose_preview", "stock_media_preview"],
   "Published": [
     "activity_status_published",
@@ -219,6 +222,7 @@
   "Rejected": ["engagement_review_rejected", "publication_delivery_rejected"],
   "Reverse": ["image_editor_gradient_reverse", "video_editor_lottie_reverse"],
   "Review": [
+    "mobile_nav_review",
     "nav_review",
     "video_editor_media_recovery_folder_conflict",
     "video_editor_speech_review"
@@ -290,6 +294,7 @@
   "Stretch": ["image_editor_stretch", "video_editor_gpu_param_stretch"],
   "Style": ["brand_font_style", "editor_agent_style", "video_editor_timer_style"],
   "Subtract": ["image_editor_selection_subtract", "video_editor_blend_subtract"],
+  "Support": ["engagement_triage_support", "preview_support"],
   "Switch": ["theme_token_component_switch", "video_editor_workspace_switch"],
   "System": ["settings_audit_system_actor", "sidebar_appearance_system"],
   "Table": ["analytics_export_table", "workflows_table"],
@@ -309,7 +314,6 @@
     "notifications_filter_unread",
     "notifications_status_unread"
   ],
-  "Uploaded media": ["compose_uploaded_media", "settings_usage_uploaded_media"],
   "View": ["image_editor_view", "publication_menu_view"],
   "Voice": ["ideate_voice_profile", "video_editor_local_ai_voice_label"],
   "Warmth": ["video_editor_audio_eq_preset_warmth", "video_editor_transition_parameter_warmth"],
@@ -317,5 +321,6 @@
   "Week": ["analytics_export_group_week", "calendar_week_view"],
   "Width": ["image_editor_width", "video_editor_audio_eq_band_width"],
   "Workspace": ["settings_audit_workspace", "settings_workspace", "theme_token_workspace"],
-  "You": ["preview_you", "settings_group_you", "templates_you"]
+  "You": ["preview_you", "settings_group_you", "templates_you"],
+  "Change": ["plan_pay_change", "purchase_choice_change"]
 }

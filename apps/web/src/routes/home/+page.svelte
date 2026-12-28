@@ -1,7 +1,7 @@
 <!--
-	Simple mode's start page. A greeting, then in this order: the first-week
-	tasks while any are left (they fold away), what needs the person now, the
-	numbers (streak, weekly goal, posts left this month), the next seven days
+	Simple mode's start page. A greeting, then in this order: the first tasks
+	while any are left (they fold away), what needs the person now, the numbers
+	(streak, weekly goal), the next seven days
 	with their open slots, the latest drafts, and, once an account collects them,
 	recent results and comments waiting for an answer. Everything
 	comes from the Workspace's stored state, so tasks tick themselves off.
@@ -24,7 +24,6 @@
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { accountPublishingReadiness } from '#lib/components/account-publishing-readiness.ts';
 	import { preloadComposerWhenIdle } from '#lib/composer/load-composer.ts';
-	import HomeAllowance from '#lib/components/home/home-allowance.svelte';
 	import HomeAssistant from '#lib/components/home/home-assistant.svelte';
 	import HomeAttention from '#lib/components/home/home-attention.svelte';
 	import { reconnectWaitsByAccount } from '#lib/reconnect-wait.ts';
@@ -40,34 +39,23 @@
 	import HomeWeek from '#lib/components/home/home-week.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { allowanceLevel, postsLeft, upcomingDays } from '#lib/home/workbench.ts';
-	import { planPageHref } from '#lib/plan-page.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
+	import { upcomingDays } from '#lib/home/workbench.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { createAIAvailability } from '#lib/ai-availability.ts';
-	import { isStarterTaskFinished, orderStarterTasks } from '#lib/starter-progress.ts';
 	import { starterTaskTitle } from '#lib/starter-task-title.ts';
 	import { recentPosts } from '#lib/analytics/post-performance.ts';
 	import { accountCatalogQueryAPI } from '#lib/query/accounts.ts';
-	import { workspaceAllowanceQuery } from '#lib/query/allowance.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { analyticsQueryAPI } from '#lib/query/analytics.ts';
 	import { createFeatureDestinations } from '#lib/query/feature-destinations.svelte.ts';
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { workspaceRhythmQuery } from '#lib/query/rhythm.ts';
-	import { createStarterProgress } from '#lib/query/starter-progress.svelte.ts';
-	import {
-		claimStarterRewards,
-		skipStarterTask,
-		type StarterTask
-	} from '#lib/query/starter-tasks.ts';
+	import { skipStarterTask, starterTasksQuery } from '#lib/query/starter-tasks.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import { readLocalStorage, writeLocalStorage } from '#lib/safe-storage.ts';
 	import { auth } from '#lib/stores/auth.ts';
 	import { gettingStartedStages } from '#lib/stores/getting-started.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
-	import { showToast } from '#lib/toast.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 
 	const workspace = $derived(workspaceCtx.currentWorkspace);
@@ -79,31 +67,14 @@
 	const now = new Date();
 
 	const guideWanted = $derived(canEdit && stage !== 'done');
-	const progress = createStarterProgress(
-		() => workspaceId,
-		() => guideWanted
-	);
-	const starter = $derived(progress.data);
+	// Tasks finish on other pages, so every visit asks again.
+	const starterQuery = createQuery(() => ({
+		...starterTasksQuery(workspaceId, guideWanted),
+		refetchOnMount: 'always' as const
+	}));
+	const starter = $derived(starterQuery.data);
 	// The goal, the pause and skipped tasks are the team's; only its admins change them.
 	const canManage = $derived(workspace?.role === 'admin');
-
-	const aiWriting = createAIAvailability();
-
-	function rewardLabel(reward: StarterTask['reward']): string {
-		if (!reward) return '';
-		if (reward.limit_key === 'social_accounts') {
-			return m.home_task_reward_accounts({ amount: reward.amount });
-		}
-		if (reward.limit_key === 'ai_actions_monthly') {
-			// Not a reward anybody can use where the server has no AI.
-			if (!aiWriting.available) return '';
-			return m.home_task_reward_ai({ amount: reward.amount });
-		}
-		if (reward.limit_key === 'team_members') {
-			return m.home_task_reward_members({ amount: reward.amount });
-		}
-		return m.home_task_reward_posts({ amount: reward.amount });
-	}
 
 	function taskWhy(key: string, draftId: string) {
 		if (key === 'first_draft') return m.home_task_draft_why();
@@ -117,59 +88,31 @@
 		return m.home_task_busy_week_why();
 	}
 
-	/** When a reward that cannot be had today comes, in words. */
-	function rewardDay(state: GuideTask['state'], unlockDay: number, day: number): string {
-		const tomorrow = unlockDay - day === 1;
-		if (state === 'waiting') {
-			return tomorrow ? m.home_task_waits_tomorrow() : m.home_task_waits_day({ day: unlockDay });
-		}
-		if (state !== 'locked') return '';
-		return tomorrow ? m.home_task_unlocks_tomorrow() : m.home_task_unlocks_day({ day: unlockDay });
-	}
-
-	const tasks = $derived.by((): GuideTask[] => {
-		if (!starter) return [];
-		const { day, draft_id: draftId } = starter;
-		return progress.tasks.map((task) => ({
+	const tasks = $derived(
+		(starter?.tasks ?? []).map((task) => ({
 			key: task.key,
 			state: task.state,
 			title: starterTaskTitle(task.key),
-			why: taskWhy(task.key, draftId),
-			reward: rewardLabel(task.reward),
-			rewarded: task.rewarded,
-			rewardDay: rewardDay(task.state, task.unlock_day, day),
+			why: taskWhy(task.key, starter?.draft_id ?? ''),
 			// The weekly goal is a team setting.
 			actionable: task.key !== 'weekly_goal' || canManage
-		}));
-	});
-	const firstPostState = $derived(tasks.find((task) => task.key === 'first_post')?.state);
-	// Complete means nothing is left to do or to wait for: a reward still to come is claimed here.
-	const complete = $derived(
-		tasks.length > 0 && tasks.every((task) => task.state === 'done' || task.state === 'skipped')
+		}))
 	);
-	const rewardPending = $derived((starter?.tasks ?? []).some((task) => task.reward_pending));
+	const firstPostState = $derived(tasks.find((task) => task.key === 'first_post')?.state);
+	const complete = $derived(tasks.length > 0 && tasks.every((task) => task.state !== 'open'));
 	const showGuide = $derived(guideWanted && tasks.length > 0 && !complete);
 	// Once the first post is out the team is working: its week leads and the tasks fold below it.
-	// On the day itself the tasks stay on top, so that the tick is seen.
 	const working = $derived(firstPostState === 'done');
-	const firstPostOut = $derived(
-		firstPostState !== undefined && isStarterTaskFinished(firstPostState)
-	);
-	// The sign-up questions set up the first post, so they are asked in the first week before it.
+	// The sign-up questions set up the first post, so they are asked before it.
 	const askProfile = $derived(
-		showGuide &&
-			canManage &&
-			starter !== undefined &&
-			!starter.profile.answered &&
-			starter.day <= 7 &&
-			!firstPostOut
+		showGuide && canManage && starter !== undefined && !starter.profile.answered && !working
 	);
 
 	// A finished Workspace never sees the tasks again on this device.
 	let finishedNow = $state(false);
 	$effect(() => {
 		if (!workspaceId || tasks.length === 0) return;
-		if (complete && !rewardPending) {
+		if (complete) {
 			if (stage === 'active') finishedNow = true;
 			if (stage !== 'done') gettingStartedStages.set(workspaceId, 'done');
 		} else if (!stage) {
@@ -177,47 +120,8 @@
 		}
 	});
 
-	// A finished task's reward is paid as soon as Home sees it; each is asked for once per visit.
-	const claimed = new Set<string>();
-	$effect(() => {
-		const pending = (starter?.tasks ?? []).filter(
-			(task) => task.reward_pending && !claimed.has(task.key)
-		);
-		if (pending.length === 0 || !workspaceId) return;
-		for (const task of pending) claimed.add(task.key);
-		void claimStarterRewards(workspaceId)
-			.then(announceRewards)
-			// The reward stays pending and the next visit asks again.
-			.catch(() => undefined);
-	});
-
-	/** One message for everything paid at once: which tasks were finished, and what they gave. */
-	function announceRewards(paid: StarterTask[]) {
-		const totals = new Map<string, number>();
-		for (const { reward } of paid) {
-			if (reward) totals.set(reward.limit_key, (totals.get(reward.limit_key) ?? 0) + reward.amount);
-		}
-		const rewards = [...totals]
-			.map(([limit_key, amount]) => rewardLabel({ limit_key, amount }))
-			.filter(Boolean);
-		if (rewards.length === 0) return;
-		const list = new Intl.ListFormat(getLocaleTag());
-		const titles = orderStarterTasks(paid).map((task) => starterTaskTitle(task.key));
-		showToast(m.home_tasks_paid({ tasks: list.format(titles) }), 'success', {
-			id: 'starter-rewards',
-			description: m.home_tasks_paid_rewards({ rewards: list.format(rewards) }),
-			// A phone keeps the next task's button and the navigation at the bottom.
-			position: 'top-center',
-			duration: 6_000
-		});
-	}
-
-	// Left alone, the card is open while the first post is still ahead; it is folded once the team
-	// is working or nothing is left to do.
-	const guideCollapsed = $derived(
-		gettingStartedStages.collapsed(workspaceId) ??
-			(working || !tasks.some((task) => task.state === 'open' || task.state === 'locked'))
-	);
+	// Left alone, the card is open while the first post is still ahead, and folded once it is out.
+	const guideCollapsed = $derived(gettingStartedStages.collapsed(workspaceId) ?? working);
 
 	let goalOpen = $state(false);
 	let skipping = $state(false);
@@ -276,40 +180,6 @@
 		select: accountPublishingReadiness
 	}));
 
-	// The count moves when posts are queued or sent elsewhere, so every visit asks again.
-	const allowanceQuery = createQuery(() => ({
-		...workspaceAllowanceQuery(workspaceId),
-		refetchOnMount: 'always' as const
-	}));
-	// Only a plan that counts posts has something to show.
-	const postAllowance = $derived.by(() => {
-		const allowance = allowanceQuery.data;
-		if (!allowance?.posts || allowance.posts.unlimited || allowance.subscriptionRequired) {
-			return undefined;
-		}
-		return { posts: allowance.posts, renewsAt: allowance.renewsAt };
-	});
-
-	// A month about to run out is said among the things to deal with, with the way to the plan
-	// for those who can open it.
-	const allowanceAttention = $derived.by(() => {
-		if (!postAllowance || allowanceLevel(postAllowance.posts) === 'fine') return undefined;
-		return {
-			left: postsLeft(postAllowance.posts) ?? 0,
-			limit: postAllowance.posts.limit,
-			renews: new Date(postAllowance.renewsAt).toLocaleDateString(getLocaleTag(), {
-				month: 'long',
-				day: 'numeric'
-			}),
-			planHref: planPageHref({
-				instanceAdmin: Boolean($auth.user?.is_admin),
-				workspace,
-				workspaceLoading: workspaceCtx.loading,
-				workspaces: workspaceCtx.workspaces
-			})
-		};
-	});
-
 	// Posts go out while the page is closed, so every visit asks again.
 	const rhythmQuery = createQuery(() => ({
 		...workspaceRhythmQuery(workspaceId),
@@ -319,7 +189,7 @@
 
 	// Installing is offered to people who already publish, never on the way to a first post.
 	const showInstall = $derived(
-		firstPostOut || (rhythm?.published ?? 0) > 0 || (rhythm?.streak_weeks ?? 0) > 0
+		working || (rhythm?.published ?? 0) > 0 || (rhythm?.streak_weeks ?? 0) > 0
 	);
 
 	// Without a goal there is nothing to read, so the card is only for whoever can set one.
@@ -389,7 +259,7 @@
 	}
 
 	const loading = $derived(
-		Boolean(workspaceId) && (scheduledQuery.isPending || (guideWanted && progress.loading))
+		Boolean(workspaceId) && (scheduledQuery.isPending || (guideWanted && starterQuery.isPending))
 	);
 
 	// Most visits go on to a post, so the publish page's files come in once this page has settled.
@@ -420,7 +290,6 @@
 	{/if}
 	<HomeGuide
 		{tasks}
-		day={starter?.rewards && starter.day <= 7 ? starter.day : undefined}
 		collapsed={guideCollapsed}
 		canSkip={canManage}
 		leading={!askProfile}
@@ -428,19 +297,19 @@
 		ontoggle={() => gettingStartedStages.setCollapsed(workspaceId, !guideCollapsed)}
 		onopen={openTask}
 		onskip={skipTask}
-		ondismiss={starter?.rewards ? undefined : () => gettingStartedStages.set(workspaceId, 'done')}
+		ondismiss={() => gettingStartedStages.set(workspaceId, 'done')}
 	/>
 {/snippet}
 
 <HomeFrame {loading}>
 	<div class="mx-auto w-full max-w-5xl space-y-4 md:space-y-5" data-testid="home-workbench">
-		{#if progress.error && guideWanted}
+		{#if starterQuery.error && guideWanted}
 			<InlineNotice
 				tone="error"
-				message={toUserMessage(progress.error, m.getting_started_load_failed())}
+				message={toUserMessage(starterQuery.error, m.getting_started_load_failed())}
 			>
 				{#snippet actions()}
-					<Button variant="outline" size="sm" onclick={() => progress.refetch()}>
+					<Button variant="outline" size="sm" onclick={() => starterQuery.refetch()}>
 						{m.common_retry()}
 					</Button>
 				{/snippet}
@@ -458,18 +327,17 @@
 			<InlineNotice tone="error" message={toUserMessage(loadError, m.activity_failed_posts())} />
 		{/if}
 
-		{#if askProfile && starter}
-			<HomeQuestions {workspaceId} seatNote={starter.rewards} />
+		{#if askProfile}
+			<HomeQuestions {workspaceId} />
 		{/if}
 		{#if showGuide && !working}{@render guide()}{/if}
 
-		{#if failed.length > 0 || late.length > 0 || reconnectAccounts.length > 0 || allowanceAttention}
+		{#if failed.length > 0 || late.length > 0 || reconnectAccounts.length > 0}
 			<HomeAttention
 				{failed}
 				{late}
 				reconnect={reconnectAccounts}
 				waits={reconnectWaitsByAccount(scheduledQuery.data ?? [])}
-				allowance={allowanceAttention}
 				{workspaceId}
 				{canEdit}
 			/>
@@ -479,24 +347,15 @@
 			<HomeAssistant ondismiss={dismissAssistant} />
 		{/if}
 
-		<!-- The numbers: streak, this week's goal, and the month's posts on a plan that counts them. -->
-		{#if rhythm || postAllowance}
-			<!-- Two across on a phone so the week below stays within reach; one row on wide screens. -->
-			<div
-				class="grid grid-cols-2 gap-3 md:gap-5 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none"
-			>
-				{#if rhythm}
-					<div class={showGoal ? '' : 'col-span-2 lg:col-span-1'}>
-						<HomeStreak {rhythm} {workspaceId} {canManage} />
-					</div>
-					{#if showGoal}
-						<div><HomeGoal {rhythm} {workspaceId} {canManage} bind:open={goalOpen} /></div>
-					{/if}
-				{/if}
-				{#if postAllowance}
-					<div class="col-span-2 lg:col-span-1">
-						<HomeAllowance posts={postAllowance.posts} renewsAt={postAllowance.renewsAt} />
-					</div>
+		<!-- The numbers: the streak and this week's goal. -->
+		{#if rhythm}
+			<!-- Two across on a phone so the week below stays within reach. -->
+			<div class={['grid grid-cols-2 gap-3 md:gap-5', !showGoal && 'lg:grid-cols-1']}>
+				<div class={showGoal ? '' : 'col-span-2 lg:col-span-1'}>
+					<HomeStreak {rhythm} {workspaceId} {canManage} />
+				</div>
+				{#if showGoal}
+					<div><HomeGoal {rhythm} {workspaceId} {canManage} bind:open={goalOpen} /></div>
 				{/if}
 			</div>
 		{/if}

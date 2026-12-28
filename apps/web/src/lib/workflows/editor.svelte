@@ -60,6 +60,7 @@
 	import { stepFields } from './fields';
 	import { connectionWouldLoop, type Port } from './graph';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -708,7 +709,7 @@
 		</div>
 	</header>
 	{#if record.source_error}<div class="border-b p-2">
-			<InlineNotice tone="error" message={record.source_error} />
+			<InlineNotice tone="error" message={serverText(record.source_error)} />
 		</div>{/if}
 	{#if error && !inspector}<div class="border-b p-2">
 			<InlineNotice tone="error" message={error}

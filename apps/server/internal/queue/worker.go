@@ -23,7 +23,6 @@ import (
 	billingservice "github.com/openpost/backend/internal/services/billing"
 	botingressservice "github.com/openpost/backend/internal/services/botingress"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
-	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/externalwebhooks"
 	"github.com/openpost/backend/internal/services/feedback"
 	growthservice "github.com/openpost/backend/internal/services/growth"
@@ -133,7 +132,6 @@ type Services struct {
 	Analytics             *analyticsservice.Service
 	YouTubeProfile        *youtubeprofile.Service
 	Billing               *billingservice.Service
-	Plans                 entitlements.PlanDescriber
 	Waitlist              *waitlist.Service
 	BotIngress            *botingressservice.Service
 	Engagement            *engagementservice.Service
@@ -435,6 +433,8 @@ func (w *BackgroundWorker) Start(ctx context.Context) {
 		<-maintenanceDone
 	}()
 	if len(w.jobTypes) == 0 {
+		// Its own loop: the payment provider may answer slowly.
+		go w.tendPlans(maintenanceCtx)
 		w.ensureMediaLifecycleJobs(ctx)
 		w.ensureQueueReminderSweepJob(ctx)
 		w.enqueueDuePostImports(ctx)
@@ -614,6 +614,43 @@ func (w *BackgroundWorker) runMaintenance(ctx context.Context) {
 			}
 		case <-retentionTicks:
 			w.pruneFinishedJobs(ctx)
+		}
+	}
+}
+
+// tendPlans looks after the plans that people pay for, while the instance sells
+// any: longer trials and disabled accounts the back office asked for, payments
+// that go back and notices every minute, and plans that nothing was heard of
+// every hour.
+func (w *BackgroundWorker) tendPlans(ctx context.Context) {
+	plans := w.services.Billing
+	if plans == nil {
+		return
+	}
+	report := func(doing string, err error) {
+		if err != nil && ctx.Err() == nil {
+			log.Printf("[Worker %s] %s: %v\n", w.workerID, doing, err)
+		}
+	}
+	minute, hour := time.NewTicker(time.Minute), time.NewTicker(time.Hour)
+	defer minute.Stop()
+	defer hour.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.quiesce:
+			return
+		case <-minute.C:
+			report("extending trials", plans.ApplyTrialExtensions(ctx))
+			if w.services.Notifications != nil {
+				report("following disabled accounts", plans.FollowDisabledAccounts(ctx, w.services.Notifications))
+				report("giving payments back", plans.SettleReturns(ctx, w.services.Notifications))
+				report("writing about plans", plans.TellAboutPlans(ctx, w.services.Notifications))
+			}
+		case <-hour.C:
+			report("asking about overdue plans", plans.RefreshOverduePlans(ctx))
+			report("forgetting old trials", plans.ForgetOldTrials(ctx))
 		}
 	}
 }
@@ -1429,28 +1466,7 @@ func (w *BackgroundWorker) handleMediaCleanup(ctx context.Context, payload strin
 		return err
 	}
 	lifecycle := medialifecycle.NewService(w.db, w.services.Storage)
-	now := time.Now().UTC()
-	if err := w.trashPublishedVideos(ctx, lifecycle, cleanupJob.WorkspaceID, now); err != nil {
-		return err
-	}
-	return lifecycle.Sweep(ctx, cleanupJob.WorkspaceID, now)
-}
-
-// trashPublishedVideos applies a plan that keeps a video's file only for some
-// days after its post went out. Plans without that limit keep every file.
-func (w *BackgroundWorker) trashPublishedVideos(ctx context.Context, lifecycle *medialifecycle.Service, workspaceID string, now time.Time) error {
-	if w.services.Plans == nil {
-		return nil
-	}
-	plan, err := w.services.Plans.DescribePlan(ctx, entitlements.Request{WorkspaceID: workspaceID})
-	if err != nil {
-		return err
-	}
-	days, limited := plan.Limits[entitlements.LimitPublishedVideoDays]
-	if !limited || days <= 0 || plan.SubscriptionRequired {
-		return nil
-	}
-	return lifecycle.TrashPublishedVideos(ctx, workspaceID, now, time.Duration(days)*24*time.Hour)
+	return lifecycle.Sweep(ctx, cleanupJob.WorkspaceID, time.Now().UTC())
 }
 
 func (w *BackgroundWorker) scheduleMediaCleanup(ctx context.Context, workspaceID string) error {

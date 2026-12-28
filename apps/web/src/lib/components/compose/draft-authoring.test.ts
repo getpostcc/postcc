@@ -50,6 +50,23 @@ describe('publication composer payloads', () => {
 			settings: { mentions: { version: 1, spans: [] } }
 		});
 	});
+	it('names a post without text after the title it has on a platform', () => {
+		const video = (content: string) =>
+			buildPublicationPayload({
+				mode: 'post',
+				workspaceId: 'ws',
+				accounts: [
+					{ id: 'bluesky', platform: 'bluesky' },
+					{ id: 'youtube', platform: 'youtube' }
+				],
+				fields: { postText: content },
+				media: [],
+				segments: [{ id: 'source', content, media: [] }],
+				settingsByAccount: { bluesky: {}, youtube: { title: ' Episode 2 ' } }
+			}).title;
+		expect(video('')).toBe('Episode 2');
+		expect(video('Out now\nLink below')).toBe('Out now');
+	});
 	it('preserves selected mentions and exact text in a single canonical post', () => {
 		const body = ' 🚀 Hi @alice\n\n';
 		const mentions = {

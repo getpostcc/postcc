@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/openpost/cli/internal/api"
 )
 
 func TestPostUpdateUsesPublicationRevision(t *testing.T) {
@@ -59,6 +61,72 @@ func TestPostUpdateUsesPublicationRevision(t *testing.T) {
 	}
 	if !strings.Contains(out, "post-1") || !strings.Contains(out, "draft") {
 		t.Fatalf("output = %q", out)
+	}
+}
+
+// The title is what a video goes out with; new text alone must not replace it.
+func TestPostUpdateSendsATitleOnlyWhenAsked(t *testing.T) {
+	for name, test := range map[string]struct {
+		title string
+		args  []string
+		sent  any
+		hint  bool
+	}{
+		"text alone":                        {title: "My great video", args: []string{"--content", "At dawn"}},
+		"text alone, title is its old line": {title: "At dusk", args: []string{"--content", "At dawn"}, hint: true},
+		"text with the same first line":     {title: "At dusk", args: []string{"--content", "At dusk\nwith boats"}},
+		"text and a title":                  {title: "At dusk", args: []string{"--content", "At dawn", "--title", "Harbour"}, sent: "Harbour"},
+		"text and its line as the title":    {title: "At dusk", args: []string{"--content", "At dawn", "--title", "At dawn"}, sent: "At dawn"},
+		"text and accounts":                 {title: "My great video", args: []string{"--content", "At dawn", "--accounts", "account-1"}},
+		"text and pictures":                 {title: "My great video", args: []string{"--content", "At dawn", "--media", ""}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var saved map[string]any
+			var agent string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET /api/v1/workspaces":
+					_, _ = w.Write([]byte(`[{"id":"ws-1","name":"Production"}]`))
+				case "GET /api/v1/workspaces/ws-1/settings":
+					_, _ = w.Write([]byte(`{"timezone":"UTC"}`))
+				case "GET /api/v1/accounts":
+					_, _ = w.Write([]byte(`[{"id":"account-1","platform":"youtube","account_username":"alice","is_active":true}]`))
+				case "GET /api/v1/media":
+					_, _ = w.Write([]byte(`{"media":[],"total":0}`))
+				case "PUT /api/v1/publications/post-1":
+					agent = r.Header.Get("User-Agent")
+					if err := json.NewDecoder(r.Body).Decode(&saved); err != nil {
+						t.Error(err)
+					}
+					fallthrough
+				case "GET /api/v1/publications/post-1":
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"id": "post-1", "workspace_id": "ws-1", "title": test.title, "source_text": "At dusk", "status": "draft", "revision": 7,
+						"segments":   []map[string]any{{"id": "source-1", "body": "At dusk"}},
+						"renditions": []map[string]any{{"social_account_id": "account-1", "platform": "youtube", "segments": []map[string]any{{"publication_segment_id": "source-1", "body": "At dusk", "media_inherited": true}}}},
+					})
+				default:
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+			out, err := executeRootCaptureStdout(t, append([]string{"--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production", "post", "update", "post-1"}, test.args...)...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if saved["source_text"] == nil || saved["title"] != test.sent {
+				t.Fatalf("sent = %#v, want title %#v", saved, test.sent)
+			}
+			// The server ignores such a title from command lines that made it up.
+			if agent != "openpost-cli/test explicit-title" {
+				t.Fatalf("user-agent = %q", agent)
+			}
+			if hint := strings.Contains(out, `the title is still "At dusk"; change it with --title`); hint != test.hint {
+				t.Fatalf("output = %q, want hint %t", out, test.hint)
+			}
+		})
 	}
 }
 
@@ -297,6 +365,23 @@ func TestPostMediaUpdatePreservesMentionedThreadsAndIndependentVariants(t *testi
 		t.Fatal("shared attachment edits must retain independent account variants")
 	}
 
+	kept := current
+	current = strings.Replace(current, `{`, `{"accounts_not_updated":[{"social_account_id":"account-1","platform":"bluesky","username":"alice","reason":"own_version","fields":["text","media"]},{"social_account_id":"account-2","platform":"x","username":"bob","reason":"own_version","fields":["text"],"lost":["poll","link_card"]}],`, 1)
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production", "post", "update", "post-1", "--media", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if media, sent := saved["segments"].([]any)[0].(map[string]any)["media"].([]any); !sent || len(media) != 0 {
+		t.Fatalf("cleared media must be sent as an empty list: %#v", saved)
+	}
+	if !strings.Contains(out, "not updated: bluesky @alice kept its text, media (it has its own version; change it with post variants)") {
+		t.Fatalf("output = %q", out)
+	}
+	if !strings.Contains(out, "not updated: x @bob kept its text (it has its own version; change it with post variants); gone with the removed part: poll, link card") {
+		t.Fatalf("output = %q", out)
+	}
+	current = kept
+
 	_, err = executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "--workspace", "Production", "post", "update", "post-1", "--accounts", "account-1")
 	if err != nil {
 		t.Fatal(err)
@@ -335,6 +420,25 @@ func TestPostMediaUpdatePreservesMentionedThreadsAndIndependentVariants(t *testi
 		if retained["body_override"] != "Custom @bob" || retained["settings"].(map[string]any)["mentions"] == nil {
 			t.Fatalf("account selection discarded legacy independent text: %#v", retained)
 		}
+	}
+}
+
+func TestAccountSelectionKeepsTheMarkOfARemovedPart(t *testing.T) {
+	own := "One, mine"
+	stored := api.Rendition{SocialAccountID: "account-1", Segments: []api.RenditionSegment{
+		{ID: "row-1", PublicationSegmentID: "source-2", Body: own, BodyOverride: &own, PartRemoved: true},
+		{ID: "row-2", PublicationSegmentID: "source-2", Body: "Two", MediaInherited: true},
+	}}
+	input, err := authoredRenditionInput(stored, []api.PublicationSegment{{ID: "source-2", Body: "Two"}, {ID: "source-3", Body: "Three"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, part := input.Segments[0], input.Segments[1]
+	if !*kept.PartRemoved || kept.BodyOverride == nil || *kept.BodyOverride != own || *kept.MediaInherited {
+		t.Fatalf("kept text = %#v", kept)
+	}
+	if *part.PartRemoved || part.BodyOverride != nil {
+		t.Fatalf("shared part = %#v", part)
 	}
 }
 
@@ -410,5 +514,40 @@ func TestSelectedMentionCommandsUseStructuredContracts(t *testing.T) {
 	}
 	if creates != 1 || prepares != 1 || lookups != 1 {
 		t.Fatalf("calls create=%d prepare=%d lookup=%d", creates, prepares, lookups)
+	}
+}
+
+func TestPostVariantsNamesAccountsWhoseMarkWasPutBack(t *testing.T) {
+	var saved map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		named := ""
+		if r.Method != http.MethodGet {
+			if err := json.NewDecoder(r.Body).Decode(&saved); err != nil {
+				t.Error(err)
+			}
+			named = `,"accounts_not_updated":[{"social_account_id":"account-1","platform":"x","username":"bob","reason":"own_version","fields":["text"]}]`
+		}
+		_, _ = w.Write([]byte(`{"id":"post-1","workspace_id":"ws-1","status":"draft","revision":7` + named + `}`))
+	}))
+	defer srv.Close()
+	file := filepath.Join(t.TempDir(), "variants.json")
+	if err := os.WriteFile(file, []byte(`[{"social_account_id":"account-1","segments":[{"publication_segment_id":"part-1"},{"publication_segment_id":"part-1","body_override":"Own words"},{"publication_segment_id":"part-1","body_override":"More","part_removed":false}]}]`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "post", "variants", "post-1", "--file", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "x @bob: text of a removed part came back without part_removed") {
+		t.Fatalf("output = %q", out)
+	}
+	// What the file leaves out stays out, and a false in it arrives.
+	rows := saved["renditions"].([]any)[0].(map[string]any)["segments"].([]any)
+	if _, said := rows[1].(map[string]any)["part_removed"]; said {
+		t.Fatalf("row = %#v", rows[1])
+	}
+	if said, ok := rows[2].(map[string]any)["part_removed"].(bool); !ok || said {
+		t.Fatalf("row = %#v", rows[2])
 	}
 }

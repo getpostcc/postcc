@@ -54,11 +54,9 @@
 			text:
 				blocker.code === 'final_workspace'
 					? m.workspace_delete_blocker_final_workspace()
-					: blocker.code === 'active_billing'
-						? m.workspace_delete_blocker_active_billing()
-						: blocker.code === 'pending_external_writes'
-							? m.workspace_delete_blocker_pending_external_writes()
-							: m.workspace_delete_blocker_pending_cleanup()
+					: blocker.code === 'pending_external_writes'
+						? m.workspace_delete_blocker_pending_external_writes()
+						: m.workspace_delete_blocker_pending_cleanup()
 		}))
 	);
 

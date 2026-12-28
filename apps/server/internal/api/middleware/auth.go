@@ -35,6 +35,7 @@ const (
 	ClientNameKey  contextKey = "client_name"
 	ScopeKey       contextKey = "scope"
 	UserAgentKey   contextKey = "user_agent"
+	CountryKey     contextKey = "client_country"
 	ClientIPKey    contextKey = "client_ip"
 	OriginKey      contextKey = "request_origin"
 	// LanguageKey holds the language the browser asks for (PostCC).
@@ -434,7 +435,23 @@ func withHumaPrincipal(ctx huma.Context, principal *Principal) huma.Context {
 	if principal.App.Platform != "" {
 		ctx = huma.WithValue(ctx, sessionAppKey, principal.App)
 	}
-	return ctx
+	client := principalClient(principal, ctx.Header(appclient.Header))
+	return huma.WithContext(ctx, appclient.NewContext(ctx.Context(), client))
+}
+
+// principalClient tells which client sent a signed-in request. The credential
+// decides, and the request adds the version the app has now.
+func principalClient(principal *Principal, header string) appclient.Client {
+	if principal.TokenID != "" || principal.Scope != "" {
+		return appclient.Client{Platform: appclient.Other}
+	}
+	if principal.App.Platform == "" {
+		return appclient.Client{Platform: appclient.Web}
+	}
+	if app, _ := appclient.Parse(header); app.Platform == principal.App.Platform && app.Version != "" {
+		return app
+	}
+	return principal.App
 }
 
 // GetSessionApp returns the phone app that owns the request's session, or nil.
@@ -546,15 +563,27 @@ func RequestMetadataMiddleware() func(ctx huma.Context, next func(huma.Context))
 			browserOrigin = "browser"
 		}
 		ctx = huma.WithValue(ctx, OriginKey, browserOrigin)
+		client := appclient.Client{Platform: appclient.Web}
 		if app, ok := appclient.Parse(ctx.Header(appclient.Header)); ok && browserOrigin == "" {
 			ctx = huma.WithValue(ctx, requestAppKey, app)
+			client = app
+		}
+		if appclient.FromContext(ctx.Context()).Platform == appclient.Other {
+			ctx = huma.WithContext(ctx, appclient.NewContext(ctx.Context(), client))
 		}
 		ctx = huma.WithValue(ctx, ClientIPKey, requestClientIP(ctx))
 		ctx = huma.WithValue(ctx, UserAgentKey, strings.TrimSpace(ctx.Header("User-Agent")))
 		ctx = huma.WithValue(ctx, LanguageKey, userlanguage.FromRequest(ctx.Header("Cookie"), ctx.Header("Accept-Language")))
+		ctx = huma.WithValue(ctx, CountryKey, strings.TrimSpace(ctx.Header("CF-IPCountry")))
 		ctx = huma.WithValue(ctx, SecureKey, ctx.TLS() != nil || strings.EqualFold(strings.TrimSpace(ctx.Header("X-Forwarded-Proto")), "https"))
 		next(ctx)
 	}
+}
+
+// ClientCountry is the country Cloudflare saw the request come from, if any.
+func ClientCountry(ctx context.Context) string {
+	country, _ := ctx.Value(CountryKey).(string)
+	return country
 }
 
 func IsSecureRequest(ctx context.Context) bool {

@@ -19,10 +19,6 @@ type UserIdentity struct {
 	LastLoginAt time.Time `bun:"last_login_at,nullzero" json:"last_login_at,omitempty"`
 }
 
-// BillingGrantingProviders are the providers whose active subscriptions grant
-// plan entitlements. Administrator overrides grant exactly like paid plans.
-var BillingGrantingProviders = []string{BillingProviderPaddle, BillingProviderAdmin}
-
 type MastodonInstance struct {
 	bun.BaseModel `bun:"table:mastodon_instances"`
 

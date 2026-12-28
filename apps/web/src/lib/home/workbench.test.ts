@@ -6,8 +6,6 @@ import {
 	platformNames,
 	goalChoice,
 	goalFromChoice,
-	allowanceLevel,
-	postsLeft,
 	upcomingDays
 } from './workbench.ts';
 
@@ -188,46 +186,6 @@ describe('platformNames', () => {
 			})
 		).toBe('YouTube · TikTok');
 		expect(platformNames({ renditions: null })).toBe('');
-	});
-});
-
-describe('postsLeft', () => {
-	it('counts posts that went out and posts already waiting', () => {
-		expect(postsLeft({ unlimited: false, limit: 10, used: 2, queued: 3 })).toBe(5);
-	});
-
-	it('never goes below zero when a plan shrank under its usage', () => {
-		expect(postsLeft({ unlimited: false, limit: 10, used: 9, queued: 4 })).toBe(0);
-	});
-
-	it('has no count on an unlimited plan', () => {
-		expect(postsLeft({ unlimited: true, limit: 0, used: 40, queued: 2 })).toBeUndefined();
-	});
-});
-
-describe('allowanceLevel', () => {
-	const item = (limit: number, used: number, queued = 0) => ({
-		unlimited: false,
-		limit,
-		used,
-		queued
-	});
-
-	it('is low in the last fifth of the month and used up at the end', () => {
-		expect(allowanceLevel(item(10, 7))).toBe('fine');
-		expect(allowanceLevel(item(10, 7, 1))).toBe('low');
-		expect(allowanceLevel(item(10, 9, 1))).toBe('used_up');
-		expect(allowanceLevel(item(30, 23))).toBe('fine');
-		expect(allowanceLevel(item(30, 24))).toBe('low');
-	});
-
-	it('warns before the last post of a small limit', () => {
-		expect(allowanceLevel(item(3, 1))).toBe('fine');
-		expect(allowanceLevel(item(3, 2))).toBe('low');
-	});
-
-	it('never warns on an unlimited plan', () => {
-		expect(allowanceLevel({ unlimited: true, limit: 0, used: 500, queued: 0 })).toBe('fine');
 	});
 });
 

@@ -207,6 +207,9 @@ func RemapTrackedLinks(before, after string, settings map[string]any, ownText fu
 
 // TrackedSources names the canonical segments whose text an output carries.
 func TrackedSources(canonical []models.PublicationSegment, output models.RenditionSegment, outputCount int) []models.PublicationSegment {
+	if output.PartRemoved {
+		return nil
+	}
 	if outputCount == 1 && len(canonical) > 1 || HasSourceOverrides(output.SourceOverridesJSON) {
 		return canonical
 	}

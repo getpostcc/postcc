@@ -12,11 +12,14 @@ import (
 	"slices"
 	"time"
 
+	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/deliveryfailure"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/notifications"
+	"github.com/openpost/backend/internal/services/platformquota"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/openpost/backend/internal/textutil"
@@ -36,10 +39,22 @@ const (
 	// the server shares the platform's daily quota.
 	extrasAsksAllowed = 3
 	extrasAsksWindow  = time.Hour
+	// extrasWaitFor bounds waiting for a day with enough quota. After that it
+	// is left to a person.
+	extrasWaitFor = 7 * 24 * time.Hour
 )
 
 // ErrExtrasAskedTooOften refuses one more try that a person asks for.
 var ErrExtrasAskedTooOften = errors.New("adding what is missing was tried three times in the last hour; try again later")
+
+// extrasQuotaWait says until when adding extras has to wait on this platform.
+// It is zero when there is quota for them.
+func extrasQuotaWait(ctx context.Context, db bun.IDB, provider string, now time.Time) (time.Time, error) {
+	if provider != capabilities.ProviderYouTube {
+		return time.Time{}, nil
+	}
+	return platformquota.ExtrasWaitUntil(ctx, db, now)
+}
 
 // extraSettings are the settings each extra needs to be added later.
 var extraSettings = map[string][]string{
@@ -113,8 +128,9 @@ func addMissingExtrasLater(ctx context.Context, tx bun.Tx, renditionID, postID s
 		// An earlier upload of this destination may have left its own list.
 		missing = slices.DeleteFunc(missing, func(item models.MissingExtra) bool { return item.PostID != postID })
 		for index := range missing {
+			switch missing[index].Reason {
 			// A long upload can outlive its access token; the job gets a new one.
-			if missing[index].Reason == deliveryfailure.ExtraBusy || missing[index].Reason == deliveryfailure.ExtraReconnect {
+			case deliveryfailure.ExtraBusy, deliveryfailure.ExtraReconnect, deliveryfailure.ExtraDailyQuota:
 				missing[index].AddingSince = now
 			}
 		}
@@ -182,8 +198,10 @@ func QueueMissingExtras(ctx context.Context, tx bun.Tx, renditionID string, now 
 		return "", err
 	}
 	missing, tooOften := false, false
+	runAt := now
 	// Without a job nothing is being added, whatever the list says.
 	idle := func(item models.MissingExtra) bool { return active.ID == "" || item.AddingSince.IsZero() }
+	var waitErr error
 	if err := updateMissingExtras(ctx, tx, renditionID, func(rendition *models.Rendition, items []models.MissingExtra) []models.MissingExtra {
 		if rendition.Status != models.RenditionStatusPublished {
 			return items
@@ -196,16 +214,24 @@ func QueueMissingExtras(ctx context.Context, tx bun.Tx, renditionID string, now 
 		if tooOften = len(asked) >= extrasAsksAllowed; tooOften {
 			return items
 		}
+		var wait time.Time
+		if wait, waitErr = extrasQuotaWait(ctx, tx, rendition.Platform, now); waitErr != nil {
+			return items
+		}
+		if !wait.IsZero() {
+			runAt = wait
+		}
 		asked = append(asked, now.UTC())
 		for index := range items {
 			if idle(items[index]) {
 				items[index].AddingSince = now.UTC()
+				items[index].WaitsUntil = wait
 			}
 			items[index].Asked = asked
 		}
 		return items
-	}); err != nil || !missing {
-		return "", err
+	}); err != nil || waitErr != nil || !missing {
+		return "", errors.Join(err, waitErr)
 	}
 	if tooOften {
 		return "", ErrExtrasAskedTooOften
@@ -213,7 +239,7 @@ func QueueMissingExtras(ctx context.Context, tx bun.Tx, renditionID string, now 
 	if active.ID != "" {
 		return active.ID, nil
 	}
-	return enqueueExtras(ctx, tx, renditionID, now)
+	return enqueueExtras(ctx, tx, renditionID, runAt)
 }
 
 // recentAsks lists when people asked for the tries that still count. Every
@@ -239,6 +265,8 @@ type extrasRun struct {
 	again error
 	// left is the platform's ID of the post when something is left to a person.
 	left string
+	// until is when the rest goes on, if the platform's daily quota is used up.
+	until time.Time
 }
 
 func (r *extrasRun) waits(item models.MissingExtra) bool {
@@ -267,11 +295,9 @@ func (s *Service) HandleRenditionExtrasJob(ctx context.Context, jobPayload strin
 	if err := s.db.NewSelect().Model(&publication).Where("id = ?", rendition.PublicationID).Scan(ctx); err != nil {
 		return err
 	}
-	run := &extrasRun{tried: map[string]time.Time{}}
-	for _, item := range rendition.MissingExtras {
-		if run.waits(item) {
-			run.next = append(run.next, item)
-		}
+	run, err := s.startExtrasRun(ctx, &rendition)
+	if err != nil {
+		return err
 	}
 	// Somebody may ask for one more while the others are being added.
 	for {
@@ -286,10 +312,26 @@ func (s *Service) HandleRenditionExtrasJob(ctx context.Context, jobPayload strin
 			break
 		}
 	}
-	if run.again != nil || run.left == "" {
+	if run.again != nil || run.left == "" || !run.until.IsZero() {
 		return run.again
 	}
 	return s.notifyMissingExtras(ctx, &publication, &rendition, run.left)
+}
+
+// startExtrasRun lists what waits for a try, unless all of it has to wait for
+// the platform's next day.
+func (s *Service) startExtrasRun(ctx context.Context, rendition *models.Rendition) (*extrasRun, error) {
+	until, err := extrasQuotaWait(ctx, s.db, rendition.Platform, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	run := &extrasRun{tried: map[string]time.Time{}, until: until}
+	for _, item := range rendition.MissingExtras {
+		if run.until.IsZero() && run.waits(item) {
+			run.next = append(run.next, item)
+		}
+	}
+	return run, nil
 }
 
 // addExtras tries each extra once. Only a run that has to stop is an error.
@@ -316,13 +358,19 @@ func (s *Service) addExtras(ctx context.Context, publication *models.Publication
 // the worker's next run, until the last one. Under the same lock it looks for
 // what people asked for in the meantime. When nothing is left to do the job
 // gives up its place, so that somebody who asks from now on gets a new one.
+// What has to wait for the platform's next day gets a new job for that day.
 func (s *Service) settleMissingExtras(ctx context.Context, renditionID string, outcomes map[string]error, run *extrasRun) error {
 	last := lastTry(ctx, jobregistry.TypeRenditionExtras)
+	now := time.Now().UTC()
 	return s.fencedTx(ctx, func(ctx context.Context, tx bun.Tx) error {
 		for _, item := range run.next {
 			run.tried[item.Extra] = item.AddingSince
 		}
 		run.next, run.left = nil, ""
+		if err := run.noteSpentQuota(ctx, tx, outcomes, now); err != nil {
+			return err
+		}
+		waiting := false
 		if err := updateMissingExtras(ctx, tx, renditionID, func(_ *models.Rendition, missing []models.MissingExtra) []models.MissingExtra {
 			kept := missing[:0]
 			for _, item := range missing {
@@ -331,17 +379,10 @@ func (s *Service) settleMissingExtras(ctx context.Context, renditionID string, o
 					continue
 				}
 				if tried {
-					reason, passes := deliveryfailure.MissingExtraReason(outcome)
-					item.Reason = reason
-					if passes && !last {
-						run.again = outcome
-					} else {
-						item.AddingSince = time.Time{}
-					}
+					run.noteFailure(&item, outcome, last)
 				}
-				if run.waits(item) {
-					run.next = append(run.next, item)
-				}
+				run.planNext(&item, now)
+				waiting = waiting || !item.WaitsUntil.IsZero()
 				run.left = item.PostID
 				kept = append(kept, item)
 			}
@@ -349,10 +390,70 @@ func (s *Service) settleMissingExtras(ctx context.Context, renditionID string, o
 		}); err != nil || len(run.next) > 0 || run.again != nil {
 			return err
 		}
-		execution, _ := providerwrite.JobExecutionFromContext(ctx)
-		_, err := tx.NewUpdate().Model((*models.Job)(nil)).Set("dedupe_key = ''").Where("id = ?", execution.ID).Exec(ctx)
-		return err
+		if !waiting {
+			run.until = time.Time{}
+		}
+		return giveUpExtrasJob(ctx, tx, renditionID, run.until)
 	})
+}
+
+// giveUpExtrasJob ends the running job's claim on the destination, and leaves
+// what waits to a new one.
+func giveUpExtrasJob(ctx context.Context, tx bun.Tx, renditionID string, until time.Time) error {
+	execution, _ := providerwrite.JobExecutionFromContext(ctx)
+	_, err := tx.NewUpdate().Model((*models.Job)(nil)).Set("dedupe_key = ''").Where("id = ?", execution.ID).Exec(ctx)
+	if err != nil || until.IsZero() {
+		return err
+	}
+	_, err = enqueueExtras(ctx, tx, renditionID, until)
+	return err
+}
+
+// noteFailure keeps why one try failed and whether it is worth another.
+func (r *extrasRun) noteFailure(item *models.MissingExtra, outcome error, last bool) {
+	reason, passes := deliveryfailure.MissingExtraReason(outcome)
+	item.Reason = reason
+	switch {
+	case reason == deliveryfailure.ExtraDailyQuota:
+		// It waits for the platform's next day, see planNext.
+	case passes && !last:
+		r.again = outcome
+	default:
+		item.AddingSince = time.Time{}
+	}
+}
+
+// planNext decides what happens to an extra that is still missing.
+func (r *extrasRun) planNext(item *models.MissingExtra, now time.Time) {
+	item.WaitsUntil = time.Time{}
+	switch {
+	case !r.until.IsZero() && !item.AddingSince.IsZero():
+		if now.Sub(item.AddingSince) > extrasWaitFor {
+			item.AddingSince, item.Reason = time.Time{}, deliveryfailure.ExtraDailyQuota
+			return
+		}
+		item.WaitsUntil = r.until
+	case r.waits(*item):
+		r.next = append(r.next, *item)
+	}
+}
+
+// noteSpentQuota believes the platform when it says that the day's quota is
+// used up, whatever was counted here.
+func (r *extrasRun) noteSpentQuota(ctx context.Context, tx bun.Tx, outcomes map[string]error, now time.Time) error {
+	for _, outcome := range outcomes {
+		if outcome == nil {
+			continue
+		}
+		if reason, _ := deliveryfailure.MissingExtraReason(outcome); reason != deliveryfailure.ExtraDailyQuota {
+			continue
+		}
+		if err := platformquota.MarkYouTubeSpent(ctx, tx, now); err != nil {
+			return err
+		}
+		r.until = platformquota.ExtrasGoOn(now)
+	}
+	return nil
 }
 
 // lastTry reports whether a failure of the running job is final.
@@ -363,6 +464,9 @@ func lastTry(ctx context.Context, jobType string) bool {
 }
 
 func (s *Service) extrasTarget(ctx context.Context, publication *models.Publication, rendition *models.Rendition) (*deliveryTarget, platform.ExtrasAdder, error) {
+	if err := entitlements.MayFinish(ctx, s.db, publication.WorkspaceID); err != nil {
+		return nil, nil, err
+	}
 	account := new(models.SocialAccount)
 	if err := s.db.NewSelect().Model(account).
 		Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).

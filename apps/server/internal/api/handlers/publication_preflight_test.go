@@ -113,3 +113,40 @@ func TestPreflightResolvedVariant(t *testing.T) {
 	segment.Description = "Custom video description"
 	require.Equal(t, "Custom video description", resolve(segment).Segments[0].Text)
 }
+
+// Kept text of a removed part is a post of its own, even where it hangs on the
+// first part like a first comment does.
+func TestPreflightReadsKeptTextAsAPost(t *testing.T) {
+	t.Parallel()
+	photo := []PublicationMediaInput{{MediaID: "photo"}}
+	cap := capabilities.ResolvedCapability{Capability: capabilities.Capability{Settings: []capabilities.SettingDefinition{{Key: "first_comment"}}}}
+	kept := RenditionSegmentInput{PublicationSegmentID: "a", PartRemoved: new(true), BodyOverride: new("Kept")}
+	part := RenditionSegmentInput{PublicationSegmentID: "a"}
+	comment := RenditionSegmentInput{PublicationSegmentID: "a", BodyOverride: new("A comment")}
+	for name, test := range map[string]struct {
+		rows  []RenditionSegmentInput
+		texts []string
+		media bool
+	}{
+		"above the part":   {rows: []RenditionSegmentInput{kept, part, comment}, texts: []string{"Kept", "Original"}, media: true},
+		"below the part":   {rows: []RenditionSegmentInput{part, kept, comment}, texts: []string{"Original", "Kept"}, media: true},
+		"and nothing else": {rows: []RenditionSegmentInput{kept}, texts: []string{"Kept"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			v, err := preflightVariant(models.SocialAccount{ID: "dest", Platform: "linkedin"}, RenditionInput{Segments: test.rows}, cap,
+				[]models.PublicationSegment{{ID: "a", Body: "Original", SettingsJSON: "{}"}, {ID: "b", Body: "Reply", SettingsJSON: "{}"}},
+				[]PublicationSegmentInput{{ID: "a", Body: "Original", Media: photo}, {ID: "b", Body: "Reply"}})
+			require.NoError(t, err)
+			texts := make([]string, len(v.Segments))
+			for index, segment := range v.Segments {
+				texts[index] = segment.Text
+			}
+			require.Equal(t, test.texts, texts)
+			require.Equal(t, test.media, v.HasMedia)
+			if len(test.rows) > 1 {
+				require.Equal(t, "A comment", v.FirstComment)
+			}
+		})
+	}
+}

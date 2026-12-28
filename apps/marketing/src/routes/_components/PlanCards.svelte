@@ -14,11 +14,9 @@
 	type Plan = (typeof planCatalog.plans)[number];
 	const count = (value: number, singular: string, plural = `${singular}s`) =>
 		`${value.toLocaleString('en-US')} ${value === 1 ? singular : plural}`;
-	const workspaces = (plan: Plan) => count(plan.limits.workspaces, 'workspace');
+	const accounts = (plan: Plan) => count(plan.limits.social_accounts, 'account');
 	const people = (plan: Plan) =>
-		plan.limits.team_members === 1
-			? 'Just you'
-			: `${count(plan.limits.team_members, 'person', 'people')} each`;
+		plan.limits.team_members === 1 ? 'Just you' : 'Unlimited people and workspaces';
 </script>
 
 <ul class="plan-cards">
@@ -41,8 +39,7 @@
 					/><span>/{periodUnit}</span>
 				</p>
 				<p class="plan-chip">
-					<span>{workspaces(plan)}</span><span aria-hidden="true">·</span><span>{people(plan)}</span
-					>
+					<span>{accounts(plan)}</span><span aria-hidden="true">·</span><span>{people(plan)}</span>
 				</p>
 				<Button
 					href={`${appUrl}/register?plan=${plan.id}&billing_period=${billingPeriod}`}

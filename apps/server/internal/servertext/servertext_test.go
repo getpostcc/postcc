@@ -43,7 +43,7 @@ func TestTranslatePutsServerTextInTheReadersLanguage(t *testing.T) {
 	require.Equal(t, "公开范围", Translate("zh", "Privacy"))
 	// A sentence built around a setting name translates the name too.
 	require.Equal(t, "请选择分类", Translate("zh", "Category is required"))
-	require.Equal(t, "本月还能发 2 条（共 10 条）。", Translate("zh", "2 of 10 posts are left this month."))
+	require.Equal(t, "有 2 条作品等你审核", Translate("zh", "2 posts ready for your review"))
 
 	// Unknown text and languages without a catalogue keep the English.
 	require.Equal(t, "Something nobody translated", Translate("zh", "Something nobody translated"))

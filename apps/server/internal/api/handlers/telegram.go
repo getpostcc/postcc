@@ -12,6 +12,7 @@ import (
 	account_saver "github.com/openpost/backend/internal/services/account_saver"
 	"github.com/openpost/backend/internal/services/botingress"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	telegramservice "github.com/openpost/backend/internal/services/telegram"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -85,6 +86,7 @@ func (handler *TelegramConnectionHandler) issueCode(ctx context.Context, input *
 	if err != nil {
 		return nil, huma.Error503ServiceUnavailable("telegram connection code is unavailable")
 	}
+	milestones.Expect(ctx, handler.db, middleware.GetUserID(ctx), milestones.ConnectedAccount)
 	// This authenticated response is the only plaintext delivery boundary for
 	// the credential. Persistence stores only its digest.
 	return &IssueTelegramConnectionCodeOutput{Body: IssueTelegramConnectionCodeResponse{

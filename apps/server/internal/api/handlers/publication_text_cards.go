@@ -104,7 +104,9 @@ func (h *PublicationHandler) previewTextCardForUser(ctx context.Context, userID 
 	return output, nil
 }
 
-func (h *PublicationHandler) refreshPublicationTextCards(ctx context.Context, db bun.Tx, publicationID string, resolveFormats bool, previousIDs ...string) error {
+// refreshPublicationTextCards draws the cards of every account that is still to
+// send the post. What is out, or may be, keeps the cards it went out with.
+func (h *PublicationHandler) refreshPublicationTextCards(ctx context.Context, db bun.Tx, publicationID string, previousIDs ...string) error {
 	if h.textCards == nil {
 		return nil
 	}
@@ -117,17 +119,21 @@ func (h *PublicationHandler) refreshPublicationTextCards(ctx context.Context, db
 		return err
 	}
 	var renditions []models.Rendition
-	if err := db.NewSelect().Model(&renditions).Where("publication_id = ?", publicationID).Scan(ctx); err != nil {
+	if err := db.NewSelect().Model(&renditions).Where("publication_id = ? AND status <> ?", publicationID, models.RenditionStatusPublished).Scan(ctx); err != nil {
+		return err
+	}
+	unclear, err := unclearDestinations(ctx, db, publicationID)
+	if err != nil {
 		return err
 	}
 	for _, rendition := range renditions {
-		if !textcards.Supported(rendition.Platform, "") {
+		if unclear[rendition.ID] || !textcards.Supported(rendition.Platform, "") {
 			continue
 		}
 		if !textCardSettingsEnabled(rendition.SettingsJSON) {
 			continue
 		}
-		if err := h.refreshTextCardRendition(ctx, db, publication, rendition, canonical, sourceInputs, resolveFormats); err != nil {
+		if err := h.refreshTextCardRendition(ctx, db, rendition, canonical, sourceInputs); err != nil {
 			return err
 		}
 	}
@@ -144,14 +150,6 @@ func publicationTextCardIDs(publication PublicationResponse) []string {
 				}
 			}
 		}
-	}
-	return ids
-}
-
-func cardSegmentIDs(segments []models.RenditionSegment) []string {
-	ids := make([]string, len(segments))
-	for i, segment := range segments {
-		ids[i] = segment.ID
 	}
 	return ids
 }
@@ -251,6 +249,9 @@ func joinTextCardSources(input RenditionInput, canonical []models.PublicationSeg
 		if len(segment.SourceOverrides) > 0 {
 			return joined, huma.Error400BadRequest("A joined text card accepts one source_overrides list")
 		}
+		if segment.Kept() {
+			return joined, huma.Error400BadRequest("A joined text card has no place for text kept of a removed part. Take that text out first")
+		}
 		if mustJSON(segment.Settings) != mustJSON(joined.Settings) {
 			return joined, huma.Error400BadRequest("Joined text cards require the same destination segment settings")
 		}
@@ -301,7 +302,7 @@ func validateTextCardOutput(rendition models.Rendition, segment RenditionSegment
 	return []capabilities.ValidationIssue{{Severity: "error", Code: "text_card_unavailable", Message: message, FallbackMessage: message, Provider: rendition.Platform, OutputProfile: rendition.OutputProfile, SegmentID: segment.ID, Scope: capabilities.SettingScopeSegment, ScopeID: segment.ID, Field: "text_card"}}
 }
 
-func (h *PublicationHandler) refreshTextCardRendition(ctx context.Context, db bun.IDB, publication models.Publication, rendition models.Rendition, canonical []models.PublicationSegment, sourceInputs []PublicationSegmentInput, resolveFormats bool) error {
+func (h *PublicationHandler) refreshTextCardRendition(ctx context.Context, db bun.IDB, rendition models.Rendition, canonical []models.PublicationSegment, sourceInputs []PublicationSegmentInput) error {
 	var account models.SocialAccount
 	if err := db.NewSelect().Model(&account).Where("id = ?", rendition.SocialAccountID).Scan(ctx); err != nil {
 		return err
@@ -315,25 +316,14 @@ func (h *PublicationHandler) refreshTextCardRendition(ctx context.Context, db bu
 	if err := refreshTextCardSources(ctx, db, rendition, segments, canonical, sourceInputs); err != nil {
 		return err
 	}
-	if resolveFormats && !rendition.FormatLocked {
-		var inputs []capabilities.ResolveSegment
-		media, err := h.loadRenditionSegmentMediaWithDB(ctx, db, cardSegmentIDs(segments))
-		if err != nil {
-			return err
+	sources := publicationsource.Sources(publicationsource.StoredRows(segments), canonical)
+	for i, segment := range segments {
+		if segment.Status == models.RenditionStatusPublished {
+			continue
 		}
-		for _, segment := range segments {
-			inputs = append(inputs, capabilities.ResolveSegment{ID: segment.ID, Body: segment.Body, Media: capabilityMediaFromSummaries(authoredPublicationMedia(media[segment.ID]))})
-		}
-		resolved := h.resolveStoredAccountCapability(ctx, db, account, capabilities.ResolveInput{Segments: inputs, Settings: settings, CreationPreset: publication.CreationPreset, Intent: publication.Intent})
-		rendition.Profile, rendition.OutputProfile = resolved.Profile, resolved.OutputProfile
-		if _, err := db.NewUpdate().Model(&rendition).Column("profile", "output_profile").Where("id = ?", rendition.ID).Exec(ctx); err != nil {
-			return err
-		}
-	}
-	for _, segment := range segments {
 		var overrides map[string]any
 		_ = json.Unmarshal([]byte(segment.SettingsJSON), &overrides)
-		if body, _, err := publicationsource.DeliveryText(canonical, segment.PublicationSegmentID, segment.SourceOverridesJSON, segment.BodyOverride, overrides, len(segments) == 1 && len(canonical) > 1, segment.Body, rendition.Platform, account.InstanceURL, rendition.SocialAccountID); err == nil {
+		if body, _, err := publicationsource.DeliveryText(sources[i], segment.PublicationSegmentID, segment.SourceOverridesJSON, segment.BodyOverride, overrides, len(segments) == 1 && len(sources[i]) > 1, segment.Body, rendition.Platform, account.InstanceURL, rendition.SocialAccountID); err == nil {
 			segment.Body = body
 		}
 		if err := h.textCards.RefreshSegment(ctx, db, account, rendition, segment, mergePublicationSettings(settings, overrides)); err != nil {
@@ -347,14 +337,18 @@ func (h *PublicationHandler) refreshTextCardRendition(ctx context.Context, db bu
 }
 
 func refreshTextCardSources(ctx context.Context, db bun.IDB, rendition models.Rendition, segments []models.RenditionSegment, canonical []models.PublicationSegment, sourceInputs []PublicationSegmentInput) error {
+	sources := publicationsource.Sources(publicationsource.StoredRows(segments), canonical)
 	for i := range segments {
 		segment := &segments[i]
-		for _, source := range canonical {
+		if segment.Status == models.RenditionStatusPublished || segment.PartRemoved {
+			continue
+		}
+		for _, source := range sources[i] {
 			if source.ID != segment.PublicationSegmentID {
 				continue
 			}
-			joined := len(segments) == 1 && len(canonical) > 1
-			refreshPollSegment(segment, rendition, source, canonical, nil, joined)
+			joined := len(segments) == 1 && len(sources[i]) > 1
+			refreshPollSegment(segment, rendition, source, sources[i], joined)
 			if _, err := db.NewUpdate().Model(segment).Column("body", "settings_json").Where("id = ?", segment.ID).Exec(ctx); err != nil {
 				return err
 			}

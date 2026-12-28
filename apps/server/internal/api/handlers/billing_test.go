@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/PaddleHQ/paddle-go-sdk/v5"
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/billing"
+	"github.com/openpost/backend/internal/services/billing/paddletest"
 	"github.com/openpost/backend/internal/services/entitlements"
 	usageservice "github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/telemetry"
@@ -32,52 +32,20 @@ import (
 type billingTestServer struct {
 	echo     *echo.Echo
 	db       *bun.DB
-	client   *billingPaddleClient
+	client   *paddletest.Paddle
 	usage    *usageservice.Service
 	recorder *telemetry.MemoryRecorder
 }
 
-type billingPaddleClient struct {
-	portalRequests int
-	portalInput    *paddle.CreateCustomerPortalSessionRequest
-	portal         *paddle.CustomerPortalSession
-	preview        *paddle.SubscriptionPreview
-	previewInput   *paddle.PreviewSubscriptionUpdateRequest
-	updated        *paddle.Subscription
-	updateInput    *paddle.UpdateSubscriptionRequest
-	changeErr      error
-}
-
-func (c *billingPaddleClient) GetSubscription(context.Context, *paddle.GetSubscriptionRequest) (*paddle.Subscription, error) {
-	return nil, fmt.Errorf("unexpected subscription request")
-}
-
-func (c *billingPaddleClient) CancelSubscription(context.Context, *paddle.CancelSubscriptionRequest) (*paddle.Subscription, error) {
-	return nil, fmt.Errorf("unexpected subscription cancellation request")
-}
-
-func (c *billingPaddleClient) GetTransaction(context.Context, *paddle.GetTransactionRequest) (*paddle.Transaction, error) {
-	return nil, fmt.Errorf("unexpected transaction request")
-}
-
-func (c *billingPaddleClient) GetCustomer(context.Context, *paddle.GetCustomerRequest) (*paddle.Customer, error) {
-	return nil, fmt.Errorf("unexpected customer request")
-}
-
-func (c *billingPaddleClient) CreateCustomerPortalSession(_ context.Context, input *paddle.CreateCustomerPortalSessionRequest) (*paddle.CustomerPortalSession, error) {
-	c.portalRequests++
-	c.portalInput = input
-	return c.portal, nil
-}
-
-func (c *billingPaddleClient) PreviewSubscriptionUpdate(_ context.Context, input *paddle.PreviewSubscriptionUpdateRequest) (*paddle.SubscriptionPreview, error) {
-	c.previewInput = input
-	return c.preview, c.changeErr
-}
-
-func (c *billingPaddleClient) UpdateSubscription(_ context.Context, input *paddle.UpdateSubscriptionRequest) (*paddle.Subscription, error) {
-	c.updateInput = input
-	return c.updated, c.changeErr
+// newTestPaddle is a Paddle with the prices of the plan catalogue.
+func newTestPaddle() *paddletest.Paddle {
+	ids := []string{"founder", "team", "agency"}
+	plans := make([]paddletest.Plan, 0, len(ids))
+	for _, id := range ids {
+		plan, _ := billing.GetPlanConfig(id)
+		plans = append(plans, paddletest.Plan{ID: id, Monthly: plan.MonthlyPriceUSD, Annual: plan.AnnualPriceUSD})
+	}
+	return paddletest.New(time.Now, plans...)
 }
 
 func newBillingHandlerTestServer(t *testing.T, secret string, now time.Time) *billingTestServer {
@@ -100,23 +68,12 @@ func newBillingHandlerTestServer(t *testing.T, secret string, now time.Time) *bi
 func newBillingAPITestServer(t *testing.T) *billingTestServer {
 	t.Helper()
 
-	client := &billingPaddleClient{}
+	client := newTestPaddle()
 	return newBillingAPITestServerWithPaddleConfig(t, client, billing.PaddleConfig{
-		Environment: "sandbox",
-		ClientToken: "test_client_token",
-		AppURL:      "https://app.openpost.test",
-		ReturnURL:   "https://app.openpost.test/checkout?status=success",
-		Plans: map[string]billing.PlanConfig{
-			"founder": {
-				PaddlePriceIDs:  billing.PaddlePriceIDs{Monthly: "pri_founder_month", Annual: "pri_founder_year"},
-				MonthlyPriceUSD: 25,
-				AnnualPriceUSD:  250,
-				Limits: map[entitlements.LimitKey]int64{
-					entitlements.LimitScheduledPostsMonthly: 500,
-					entitlements.LimitSocialAccounts:        6,
-				},
-			},
-		},
+		Environment:          "sandbox",
+		ClientToken:          "test_client_token",
+		AppURL:               "https://app.openpost.test",
+		ReturnURL:            "https://app.openpost.test/checkout?status=success",
 		PurchaseChoiceSecret: "pppppppppppppppppppppppppppppppp",
 	})
 }
@@ -158,6 +115,9 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 	require.Equal(t, "founder", checkout["plan_id"])
 	require.Equal(t, "annual", checkout["billing_period"])
 	require.NotEmpty(t, checkout["id"])
+	require.Equal(t, "txn_1", checkout["transaction_id"])
+	require.EqualValues(t, 14, checkout["trial_days"])
+	require.EqualValues(t, 0, checkout["due_today_usd"])
 
 	resumed := srv.postJSON(t, "/api/v1/billing/welcome", request)
 	require.Equal(t, http.StatusOK, resumed.Code, resumed.Body.String())
@@ -190,7 +150,7 @@ func TestConfirmFirstWorkspacePurchaseCreatesAndResumesOneBoundAttempt(t *testin
 	require.Contains(t, rejected.Body.String(), "confirmed welcome details")
 }
 
-func newBillingAPITestServerWithPaddleConfig(t *testing.T, client *billingPaddleClient, cfg billing.PaddleConfig) *billingTestServer {
+func newBillingAPITestServerWithPaddleConfig(t *testing.T, client *paddletest.Paddle, cfg billing.PaddleConfig) *billingTestServer {
 	t.Helper()
 
 	db := testdb.New(t)
@@ -384,7 +344,7 @@ func TestBillingMutationsRequireOrganizationAdmin(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, checkout.Code, checkout.Body.String())
 	require.Equal(t, http.StatusForbidden, portal.Code, portal.Body.String())
 	require.Contains(t, portal.Body.String(), "organization admin role required")
-	require.Zero(t, srv.client.portalRequests)
+	require.Nil(t, srv.client.Portal)
 	var checkoutAttempts int
 	require.NoError(t, srv.db.NewSelect().ColumnExpr("COUNT(*)").TableExpr("billing_checkout_attempts").Scan(t.Context(), &checkoutAttempts))
 	require.Zero(t, checkoutAttempts)
@@ -509,12 +469,6 @@ func TestOrganizationBillingAdminCanUsePurposeLinkWithoutWorkspaceAdminRole(t *t
 	t.Parallel()
 
 	srv := newBillingAPITestServer(t)
-	srv.client.portal = &paddle.CustomerPortalSession{
-		ID: "cpls_cancel", CustomerID: "ctm_1",
-		URLs: paddle.CustomerPortalSessionURLs{Subscriptions: []paddle.CustomerPortalSessionSubscriptionURLs{{
-			ID: "sub_1", CancelSubscription: "https://customer-portal.paddle.com/cancel?token=fresh",
-		}}},
-	}
 	_, err := srv.db.NewUpdate().Model((*models.WorkspaceMember)(nil)).
 		Set("role = ?", models.WorkspaceRoleViewer).
 		Where("workspace_id = ? AND user_id = ?", "ws-1", "user-1").Exec(t.Context())
@@ -534,7 +488,7 @@ func TestOrganizationBillingAdminCanUsePurposeLinkWithoutWorkspaceAdminRole(t *t
 	var body map[string]any
 	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
 	require.Equal(t, "cancel_subscription", body["purpose"])
-	require.Equal(t, "https://customer-portal.paddle.com/cancel?token=fresh", body["url"])
+	require.Equal(t, "https://pay.example/cancel", body["url"])
 }
 
 func TestPastDueBillingStatusIsVisibleWithoutBillingPermission(t *testing.T) {

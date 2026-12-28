@@ -8,6 +8,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { client } from '#lib/api/client.ts';
 	import { organizationQueryKeys, workspaceSettingsQueryKeys } from '@openpost/query-catalog';
+	import EndPlanNow from '#lib/plan/end-plan-now.svelte';
 	import { auth } from '#lib/stores/auth.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,11 +41,14 @@
 	}: Props = $props();
 	let deletionPreview = $state<Preview | null>(null);
 	let cancellingCheckouts = $state(false);
+	let endingPlan = $state(false);
 
 	function blockerMessage(blocker: Blocker): string {
 		switch (blocker.code) {
 			case 'active_billing':
 				return m.organization_delete_blocker_active_billing();
+			case 'active_store_billing':
+				return m.plan_store_delete({ store: 'App Store / Google Play' });
 			case 'pending_billing_checkout':
 				return m.organization_delete_blocker_pending_billing_checkout();
 			case 'pending_ownership_transfer':
@@ -182,7 +186,7 @@
 	fallbackPreviewError={m.organization_delete_preview_failed()}
 	fallbackDeleteError={m.organization_delete_failed()}
 	contentClass="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
-	externalBusy={cancellingCheckouts}
+	externalBusy={cancellingCheckouts || endingPlan}
 	onDelete={(payload) =>
 		onConfirm(organizationID, {
 			confirmName: payload.confirmText,
@@ -265,6 +269,14 @@
 		{/if}
 	{/snippet}
 	{#snippet extraBlockerActions(actions)}
+		{#if (deletionPreview?.blockers ?? []).some((blocker) => blocker.code === 'active_billing')}
+			<EndPlanNow
+				organizationId={organizationID}
+				bind:busy={endingPlan}
+				onEnded={actions.reloadPreview}
+				onError={actions.reportError}
+			/>
+		{/if}
 		{#if (deletionPreview?.blockers ?? []).some((blocker) => blocker.code === 'pending_billing_checkout')}
 			<Button
 				class="mt-3"

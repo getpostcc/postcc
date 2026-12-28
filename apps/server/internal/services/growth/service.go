@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
 	"github.com/uptrace/bun"
@@ -568,6 +569,9 @@ func (s *Service) QueueFollow(ctx context.Context, actor workspaceaccess.ActorFa
 	now := s.now()
 	var jobID string
 	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(txCtx context.Context, tx bun.Tx) error {
+		if err := entitlements.MayPublish(txCtx, tx, workspaceID); err != nil {
+			return err
+		}
 		result, err := tx.NewUpdate().Model(&rec).
 			Set("follow_state = ?", models.GrowthRecommendationFollowPending).
 			Set("follow_error_code = ''").

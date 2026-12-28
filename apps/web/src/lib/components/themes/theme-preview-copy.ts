@@ -265,9 +265,9 @@ export function themePreviewCopy(locale: Locale = getLocale()): ThemePreviewCopy
 		},
 		mobileNavigation: [
 			{ label: m.common_calendar({}, options), role: 'calendar' },
-			{ label: m.common_posts({}, options), role: 'publications' },
+			{ label: m.mobile_nav_posts({}, options), role: 'publications' },
 			{ label: m.sidebar_new({}, options), role: 'add' },
-			{ label: m.common_media({}, options), role: 'media' },
+			{ label: m.mobile_nav_media({}, options), role: 'media' },
 			{ label: m.sidebar_more({}, options), role: 'menu' }
 		],
 		previewNavigation: m.theme_preview_navigation_label({}, options),

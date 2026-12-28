@@ -44,6 +44,16 @@ func ingestTestBody(t *testing.T) []byte {
 	return body
 }
 
+func TestAClosedReceiverIsNoServerError(t *testing.T) {
+	t.Parallel()
+	e := newIngestTestAPI(diagnostics.NewIngester(diagnostics.IngestConfig{DiscordWebhookURL: "https://discord.example/hooks"}))
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/diagnostics/ingest", bytes.NewReader(ingestTestBody(t)))
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, request)
+	require.Equal(t, http.StatusNotFound, recorder.Code, "it would be reported to the channel as a failure of ours")
+}
+
 func TestIngestHandlerAcceptsAnonymousValidReport(t *testing.T) {
 	t.Parallel()
 	e := newIngestTestAPI(diagnostics.NewIngester(diagnostics.IngestConfig{

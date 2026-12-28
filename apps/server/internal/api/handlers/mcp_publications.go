@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -359,13 +360,77 @@ func (h *MCPHandler) updatePublication(ctx context.Context, userID string, args 
 				}
 				return nil, publicationMutationMCPError(err, "failed to update post")
 			}
-			return h.mcpPostResult(ctx, userID, publication.ID, "Post updated: "+publication.ID, "", args)
+			return h.mcpUpdatedPostResult(ctx, userID, publication, args)
 		}
 	}
-	if err := h.publicationHandler().publicationApplication().Update(ctx, userID, input.PublicationID, body); err != nil {
+	publication, err := h.publicationHandler().publicationApplication().updateWithResponse(ctx, userID, input.PublicationID, body)
+	if err != nil {
 		return nil, publicationMutationMCPError(err, "failed to update post")
 	}
-	return h.mcpPostResult(ctx, userID, input.PublicationID, "Post updated: "+input.PublicationID, "", args)
+	return h.mcpUpdatedPostResult(ctx, userID, publication, args)
+}
+
+// mcpUpdatedPostResult also names the accounts an edit of the shared post did
+// not reach. Without that, an assistant would tell its user that all of them
+// send the new text.
+func (h *MCPHandler) mcpUpdatedPostResult(ctx context.Context, userID string, updated PublicationResponse, args map[string]any) (any, *mcpError) {
+	message := "Post updated: " + updated.ID
+	missed := h.mcpAccountsNotUpdated(ctx, updated)
+	if len(missed) > 0 {
+		names := make([]string, len(missed))
+		for index, account := range missed {
+			kept := notUpdatedReasons[account.Reason] + ": " + strings.Join(account.Fields, ", ")
+			if len(account.Lost) > 0 {
+				kept += "; gone with the removed part: " + strings.ReplaceAll(strings.Join(account.Lost, ", "), "_", " ")
+			}
+			names[index] = fmt.Sprintf("%s @%s (%s)", account.Platform, account.Username, kept)
+		}
+		message += ". Not every account took all of the change. Check what these have now: " + strings.Join(names, "; ") + "."
+	}
+	return h.mcpNamingResult(ctx, userID, updated.ID, message, missed, args)
+}
+
+// mcpUpdatedVariantsResult names the accounts whose text of a removed part came
+// back without its mark. Only the assistant can say whether that was meant.
+func (h *MCPHandler) mcpUpdatedVariantsResult(ctx context.Context, userID string, updated PublicationResponse, args map[string]any) (any, *mcpError) {
+	message := "Post variants updated: " + updated.ID
+	unsaid := h.mcpAccountsNotUpdated(ctx, updated)
+	if len(unsaid) > 0 {
+		names := make([]string, len(unsaid))
+		for index, account := range unsaid {
+			names[index] = fmt.Sprintf("%s @%s", account.Platform, account.Username)
+		}
+		message += ". Text of a removed segment came back without part_removed: " + strings.Join(names, "; ") +
+			". It is marked again, unless it is the only text for its segment now. Send part_removed: false if it should stand for its segment."
+	}
+	return h.mcpNamingResult(ctx, userID, updated.ID, message, unsaid, args)
+}
+
+// mcpAccountsNotUpdated leaves out the accounts the caller may not see.
+func (h *MCPHandler) mcpAccountsNotUpdated(ctx context.Context, updated PublicationResponse) []publicationservice.AccountNotUpdated {
+	if err := h.publicationHandler().filterExternalPublicationRenditions(ctx, &updated); err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(updated.AccountsNotUpdated), func(account publicationservice.AccountNotUpdated) bool {
+		return !slices.ContainsFunc(updated.Renditions, func(rendition RenditionResponse) bool { return rendition.SocialAccountID == account.SocialAccountID })
+	})
+}
+
+func (h *MCPHandler) mcpNamingResult(ctx context.Context, userID, id, message string, missed []publicationservice.AccountNotUpdated, args map[string]any) (any, *mcpError) {
+	result, rpcErr := h.mcpPostResult(ctx, userID, id, message, "", args)
+	if content, ok := result.(map[string]any); ok && len(missed) > 0 {
+		if structured, ok := content["structuredContent"].(map[string]any); ok {
+			structured["accounts_not_updated"] = missed
+		}
+	}
+	return result, rpcErr
+}
+
+var notUpdatedReasons = map[string]string{
+	publicationservice.NotUpdatedOwnVersion:      "has its own version",
+	publicationservice.NotUpdatedPublished:       "published already",
+	publicationservice.NotUpdatedPartlyPublished: "that part is published already",
+	publicationservice.NotUpdatedUnclear:         "unclear whether it was published",
 }
 
 func mcpMetadataValue(metadata *map[string]interface{}) map[string]interface{} {
@@ -454,15 +519,17 @@ func (h *MCPHandler) setPublicationRenditions(ctx context.Context, userID string
 			if err != nil {
 				return nil, publicationMutationMCPError(err, "failed to update post variants")
 			}
-			return h.mcpPostResult(ctx, userID, publication.ID, "Post variants updated: "+publication.ID, "", args)
+			return h.mcpUpdatedVariantsResult(ctx, userID, publication, args)
 		}
 	}
-	if err := handler.publicationApplication().ReplaceRenditions(
-		ctx, userID, input.PublicationID, input.ExpectedRevision, input.Renditions,
-	); err != nil {
+	publication, err := handler.publicationApplication().updateWithResponse(ctx, userID, strings.TrimSpace(input.PublicationID), PublicationUpdateBody{
+		ExpectedRevision: input.ExpectedRevision,
+		Renditions:       input.Renditions,
+	})
+	if err != nil {
 		return nil, publicationMutationMCPError(err, "failed to update post variants")
 	}
-	return h.mcpPostResult(ctx, userID, strings.TrimSpace(input.PublicationID), "Post variants updated: "+strings.TrimSpace(input.PublicationID), "", args)
+	return h.mcpUpdatedVariantsResult(ctx, userID, publication, args)
 }
 
 func (h *MCPHandler) replyToRendition(ctx context.Context, userID string, args map[string]any) (any, *mcpError) {

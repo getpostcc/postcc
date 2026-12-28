@@ -199,6 +199,7 @@ func newPostViewCmd() *cobra.Command {
 				{"status", publication.Status},
 				{"scheduled_at", scheduleLabel(publication.ScheduledAt)},
 				{"actual_run_at", emptyDash(publication.ActualRunAt)},
+				{"held_at", emptyDash(publication.HeldAt)},
 				{"created_at", emptyDash(publication.CreatedAt)},
 				{"content", publication.SourceText},
 				{"media_count", strconv.Itoa(len(publication.Media))},
@@ -247,9 +248,6 @@ func newPostUpdateCmd() *cobra.Command {
 					return err
 				}
 				in.SourceText = &text
-				if in.Title == nil {
-					in.Title = new(cmp.Or(firstLineCLI(text), "Untitled post"))
-				}
 				changed = true
 			}
 			if cmd.Flags().Changed("accounts") {
@@ -303,7 +301,16 @@ func newPostUpdateCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return printPostPublicationSummary(cfg, publication)
+			if err := printPostPublicationSummary(cfg, publication); err != nil || cfg.AsJSON {
+				return err
+			}
+			if titleIsAnOldLine(current, in) {
+				printerFrom(cfg).Printf("the title is still %q; change it with --title", current.Title)
+			}
+			for _, account := range publication.AccountsNotUpdated {
+				printerFrom(cfg).Printf("not updated: %s @%s kept its %s (%s)%s", account.Platform, account.Username, strings.Join(account.Fields, ", "), notUpdatedReason(account.Reason), wentWithPart(account.Lost))
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&flags.content, "content", "", "post content")
@@ -320,6 +327,28 @@ func newPostUpdateCmd() *cobra.Command {
 	cmd.Flags().StringArrayVar(&flags.mediaAlt, "media-alt", nil, "alt text for the matching uploaded --media")
 	cmd.MarkFlagsMutuallyExclusive("segments-file", "file", "content")
 	return cmd
+}
+
+func notUpdatedReason(reason string) string {
+	switch reason {
+	case "own_version":
+		return "it has its own version; change it with post variants"
+	case "published":
+		return "published already"
+	case "partly_published":
+		return "that part is published already"
+	case "unclear":
+		return "unclear whether it was published"
+	}
+	return reason
+}
+
+// wentWithPart names what an account no longer sends since its part was removed.
+func wentWithPart(lost []string) string {
+	if len(lost) == 0 {
+		return ""
+	}
+	return "; gone with the removed part: " + strings.ReplaceAll(strings.Join(lost, ", "), "_", " ")
 }
 
 func newPostDeleteCmd() *cobra.Command {
@@ -620,9 +649,16 @@ func authoredRenditionInput(rendition api.Rendition, canonical []api.Publication
 		}
 		inherited := segment.MediaInherited
 		bodyOverride := retainedSegmentBody(segment, rendition, canonical)
-		out.Segments = append(out.Segments, api.RenditionSegmentInput{PublicationSegmentID: segment.PublicationSegmentID, BodyOverride: bodyOverride, TitleOverride: segment.TitleOverride, DescriptionOverride: segment.DescriptionOverride, URLOverride: segment.URLOverride, Settings: segment.Settings, SourceOverrides: segment.SourceOverrides, MediaInherited: &inherited, Media: authoredMediaInputs(segment.Media)})
+		out.Segments = append(out.Segments, api.RenditionSegmentInput{PublicationSegmentID: segment.PublicationSegmentID, BodyOverride: bodyOverride, TitleOverride: segment.TitleOverride, DescriptionOverride: segment.DescriptionOverride, URLOverride: segment.URLOverride, Settings: segment.Settings, SourceOverrides: segment.SourceOverrides, MediaInherited: &inherited, Media: authoredMediaInputs(segment.Media), PartRemoved: &segment.PartRemoved})
 	}
 	return out, nil
+}
+
+// titleIsAnOldLine reports whether a new text leaves the post with a title that
+// was only the first line of its old one.
+func titleIsAnOldLine(current *api.Publication, in api.UpdatePublicationInput) bool {
+	return in.Title == nil && in.SourceText != nil && current.Title != "" &&
+		current.Title == firstLineCLI(current.SourceText) && current.Title != firstLineCLI(*in.SourceText)
 }
 
 func scheduleLabel(s string) string {
@@ -646,6 +682,9 @@ func preview(s string, n int) string {
 // Legacy ordinary variants may own text without a persisted override. Preserve
 // that ownership when retaining accounts, before a canonical edit is applied.
 func retainedSegmentBody(segment api.RenditionSegment, rendition api.Rendition, canonical []api.PublicationSegment) *string {
+	if segment.PartRemoved && segment.BodyOverride == nil {
+		return &segment.Body
+	}
 	if segment.BodyOverride != nil || len(segment.SourceOverrides) > 0 || (len(rendition.Segments) == 1 && len(canonical) > 1) {
 		return segment.BodyOverride
 	}

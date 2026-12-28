@@ -4,6 +4,7 @@
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatWaitUntil } from '#lib/reconnect-wait.ts';
 
 type MissingExtra = components['schemas']['MissingExtraResponse'];
 
@@ -23,6 +24,8 @@ export function missingExtraLabel(extra: MissingExtra['extra']): string {
 
 /** Why it is missing and what to do about it. */
 export function missingExtraReason(item: MissingExtra, platform: string): string {
+	if (item.waits_until)
+		return m.missing_extras_waits({ platform, time: formatWaitUntil(item.waits_until) });
 	if (item.adding) return m.missing_extras_adding();
 	switch (item.reason) {
 		case 'busy':
@@ -69,6 +72,6 @@ export function publicationIsAddingExtras(
 	renditions: { missing_extras?: MissingExtra[] | null }[] | null | undefined
 ): boolean {
 	return (renditions ?? []).some((rendition) =>
-		(rendition.missing_extras ?? []).some((item) => item.adding)
+		(rendition.missing_extras ?? []).some((item) => item.adding && !item.waits_until)
 	);
 }

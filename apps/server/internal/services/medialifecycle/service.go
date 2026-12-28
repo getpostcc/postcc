@@ -200,9 +200,7 @@ func (s *Service) Restore(ctx context.Context, mediaID, workspaceID string) (boo
 }
 
 // KeepForPublication moves the files people added to a published post into the
-// library: the post goes on showing them and they can be used again. How long
-// the file of a published video stays is the plan's rule (TrashPublishedVideos).
-// Copies that PostCC made for one destination stay temporary; they live as long
+// library: the post goes on showing them and they can be used again. Copies that PostCC made for one destination stay temporary; they live as long
 // as their post does.
 func (s *Service) KeepForPublication(ctx context.Context, publicationID string) error {
 	_, err := s.db.NewRaw(`

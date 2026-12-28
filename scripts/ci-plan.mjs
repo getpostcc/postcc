@@ -138,6 +138,7 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
         "apps/web/",
         "apps/mobile/",
         "tests/app/",
+        "tests/plans/",
         "docs/examples/",
         ...sharedAssets,
       ]) ||

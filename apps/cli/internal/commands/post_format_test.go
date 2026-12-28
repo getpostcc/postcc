@@ -274,6 +274,30 @@ func TestDirectPostActionsUseCurrentRevision(t *testing.T) {
 	}
 }
 
+// Without a plan the server refuses, and the terminal shows its sentence with
+// the address where a plan is chosen.
+func TestPublishingWithoutAPlanSaysSo(t *testing.T) {
+	const sentence = "Choose a plan to publish, schedule or reply. Nothing was sent. Plans: https://app.example.test/settings?tab=plan"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"pub_1","revision":19}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusPaymentRequired)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"title": "Payment Required", "status": http.StatusPaymentRequired, "code": "plan_required", "detail": sentence,
+		})
+	}))
+	defer srv.Close()
+
+	_, err := executeRootCaptureStdout(t, "--instance", srv.URL, "--token", "op_cli_test", "post", "publish-now", "pub_1")
+	if err == nil || !strings.Contains(err.Error(), sentence) {
+		t.Fatalf("post publish-now error = %v, want the server's sentence", err)
+	}
+}
+
 func TestPostStoryRenditionsOnlyWriteAcceptedSettings(t *testing.T) {
 	renditions := buildPublicationRenditions(
 		"story",

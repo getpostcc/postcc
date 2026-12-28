@@ -13,7 +13,9 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/billing"
+	"github.com/openpost/backend/internal/services/disabledaccounts"
 	"github.com/openpost/backend/internal/services/identity"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/telemetry"
 )
 
@@ -63,7 +65,8 @@ type OIDCStartInput struct {
 	BillingPeriod       string `query:"billing_period" doc:"Canonical hosted billing period selected for signup"`
 	PurchaseChoiceToken string `query:"purchase_choice_token" doc:"Integrity-protected hosted plan choice required for signup"`
 	TelemetryID         string `query:"telemetry_id" doc:"Anonymous browser telemetry ID used only to join the signup journey"`
-	Cookie              string `header:"Cookie"`
+	SignUpOrigin
+	Cookie string `header:"Cookie"`
 }
 
 type OIDCCallbackInput struct {
@@ -298,7 +301,11 @@ func (h *OIDCHandler) beginLogin(ctx context.Context, input *OIDCStartInput) (*h
 	intent := models.OIDCIntentLogin
 	returnPath := input.ReturnPath
 	if input.Signup {
-		if h.auth.waitlist != nil {
+		closed, err := h.auth.waitlistOpen(ctx, h.auth.db)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to start sign-up")
+		}
+		if closed {
 			if input.Native {
 				return nil, identity.ErrRegistrationsClosed
 			}
@@ -324,13 +331,14 @@ func (h *OIDCHandler) beginLogin(ctx context.Context, input *OIDCStartInput) (*h
 		ReturnPath:     returnPath,
 		BrowserBinding: oidcBindingCookieValue(input.Cookie),
 		Native:         input.Native,
+		Origin:         signUpOrigin(ctx, &input.SignUpOrigin, input.Native),
 		AppChallenge:   input.CodeChallenge,
 	})
 	if err != nil && input.Native {
 		return nil, err
 	}
 	if err != nil {
-		return h.loginErrorRedirect(err)
+		return h.loginErrorRedirect(err, input.SignUpOrigin)
 	}
 	return oidcRedirect(result.AuthorizationURL, oidcBindingCookie(result.BrowserBinding, result.ExpiresAt, middleware.IsSecureRequest(ctx))), nil
 }
@@ -627,15 +635,22 @@ func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*
 	if identity.IsNativeState(input.State) {
 		return h.nativeCallback(ctx, input)
 	}
+	failed := func(err error) (*huma.StreamResponse, error) {
+		origin := h.identity.RequestOrigin(ctx, input.ProviderID, input.State, oidcBindingCookieValue(input.Cookie))
+		return h.loginErrorRedirect(err, SignUpOrigin{
+			Source: origin.Source, Medium: origin.Medium, Campaign: origin.Campaign,
+			Referrer: origin.Referrer, LandingPage: origin.LandingPage,
+		})
+	}
 	if input.Error != "" {
 		message := "Identity provider sign-in was cancelled."
 		if !isOAuthCancellation(input.Error) {
 			message = "Identity provider sign-in failed."
 		}
-		return h.loginErrorRedirect(errors.New(message))
+		return failed(errors.New(message))
 	}
 	if strings.TrimSpace(input.Code) == "" || strings.TrimSpace(input.State) == "" {
-		return h.loginErrorRedirect(identity.ErrInvalidAuthRequest)
+		return failed(identity.ErrInvalidAuthRequest)
 	}
 	completion, err := h.identity.Complete(
 		ctx,
@@ -645,7 +660,7 @@ func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*
 		oidcBindingCookieValue(input.Cookie),
 	)
 	if err != nil {
-		return h.loginErrorRedirect(err)
+		return failed(err)
 	}
 	expiredBinding := expiredOIDCBindingCookie(middleware.IsSecureRequest(ctx))
 	switch completion.Request.Intent {
@@ -656,7 +671,7 @@ func (h *OIDCHandler) callback(ctx context.Context, input *OIDCCallbackInput) (*
 	case models.OIDCIntentLogin, models.OIDCIntentSignup:
 		return h.completeLoginCallback(ctx, completion, expiredBinding)
 	default:
-		return h.loginErrorRedirect(identity.ErrInvalidAuthRequest)
+		return failed(identity.ErrInvalidAuthRequest)
 	}
 }
 
@@ -695,7 +710,11 @@ func (h *OIDCHandler) completeLoginCallback(
 	expiredBinding *http.Cookie,
 ) (*huma.StreamResponse, error) {
 	h.captureCompletedSignup(ctx, completion)
+	h.noteSignup(ctx, completion.NewUser, completion.User.ID)
 	issued, err := h.auth.issueAuthSession(ctx, completion.User)
+	if isAccountDisabled(err) {
+		return h.loginErrorRedirect(err, SignUpOrigin{})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -722,6 +741,14 @@ func (h *OIDCHandler) captureCompletedSignup(ctx context.Context, completion *id
 	returnPath, telemetryID := takeSignupTelemetryID(completion.Request.ReturnPath)
 	completion.Request.ReturnPath = returnPath
 	h.auth.captureSignupCompleted(ctx, completion.User.ID, telemetryID)
+}
+
+// noteSignup notes a new account with the client that receives its session. For
+// a sign-up in the phone app that is the app, and not the phone's browser.
+func (h *OIDCHandler) noteSignup(ctx context.Context, newUser bool, userID string) {
+	if newUser {
+		milestones.Reach(ctx, h.auth.db, userID, milestones.SignedUp)
+	}
 }
 
 func (h *OIDCHandler) recordCompletionAssurance(
@@ -761,14 +788,18 @@ func (h *OIDCHandler) providerSummary(provider models.IdentityProvider, organiza
 	}
 }
 
-func (h *OIDCHandler) loginErrorRedirect(err error) (*huma.StreamResponse, error) {
-	message := oidcPublicError(err)
-	location := h.identity.PublicURL() + "/login?oidc_error=" + url.QueryEscape(message)
-	return oidcRedirect(location), nil
+// loginErrorRedirect also tells the sign-in page again how the visit began. The
+// page only sees the sign-in service it came back from.
+func (h *OIDCHandler) loginErrorRedirect(err error, origin SignUpOrigin) (*huma.StreamResponse, error) {
+	query := url.Values{"oidc_error": {oidcPublicError(err)}}
+	origin.addTo(query)
+	return oidcRedirect(h.identity.PublicURL() + "/login?" + query.Encode()), nil
 }
 
 func oidcPublicError(err error) string {
 	switch {
+	case isAccountDisabled(err):
+		return disabledaccounts.SignInMessage
 	case errors.Is(err, identity.ErrEmailConflict):
 		return "An account already uses this email. Sign in to that account, then link this provider."
 	case errors.Is(err, identity.ErrJITDisabled):

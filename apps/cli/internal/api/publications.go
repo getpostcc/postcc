@@ -45,6 +45,10 @@ type RenditionSegmentInput struct {
 	Settings             map[string]any            `json:"settings,omitempty"`
 	SourceOverrides      []RenditionSourceOverride `json:"source_overrides,omitempty"`
 	Media                []PublicationMediaInput   `json:"media,omitempty"`
+	// PartRemoved marks the account's own text of a part that is gone from the
+	// post. Send it back as read. Left out, the server puts the mark back and
+	// names the account; false makes the text stand for its part.
+	PartRemoved *bool `json:"part_removed,omitempty"`
 }
 
 type CreatePublicationInput struct {
@@ -84,13 +88,14 @@ type UpdatePublicationInput struct {
 }
 
 type PublicationSegmentInput struct {
-	Title       string                  `json:"title,omitempty"`
-	Description string                  `json:"description,omitempty"`
-	URL         string                  `json:"url,omitempty"`
-	Settings    map[string]any          `json:"settings,omitempty"`
-	ID          string                  `json:"id,omitempty"`
-	Body        string                  `json:"body,omitempty"`
-	Media       []PublicationMediaInput `json:"media,omitempty"`
+	Title       string         `json:"title,omitempty"`
+	Description string         `json:"description,omitempty"`
+	URL         string         `json:"url,omitempty"`
+	Settings    map[string]any `json:"settings,omitempty"`
+	ID          string         `json:"id,omitempty"`
+	Body        string         `json:"body,omitempty"`
+	// Media that is left out stays on the post; an empty list removes it.
+	Media []PublicationMediaInput `json:"media,omitzero"`
 }
 
 type PublicationCreationSource string
@@ -136,6 +141,7 @@ type Publication struct {
 	FailureDismissedAt   string                    `json:"failure_dismissed_at,omitempty"`
 	ScheduledAt          string                    `json:"scheduled_at,omitempty"`
 	ActualRunAt          string                    `json:"actual_run_at,omitempty"`
+	HeldAt               string                    `json:"held_at,omitempty"`
 	CreatedAt            string                    `json:"created_at"`
 	UpdatedAt            string                    `json:"updated_at"`
 	Segments             []PublicationSegment      `json:"segments"`
@@ -145,6 +151,22 @@ type Publication struct {
 	CollectionIDs []string `json:"collection_ids,omitempty"`
 	// InheritedCollectionIDs lists the collections reached only through media.
 	InheritedCollectionIDs []string `json:"inherited_collection_ids,omitempty"`
+	// AccountsNotUpdated lists, in the answer to an update, the accounts that
+	// something in it did not reach.
+	AccountsNotUpdated []AccountNotUpdated `json:"accounts_not_updated,omitempty"`
+}
+
+// AccountNotUpdated is an account that kept its own version, or had the post
+// out already. Reason is own_version, published, partly_published or unclear.
+type AccountNotUpdated struct {
+	SocialAccountID string   `json:"social_account_id"`
+	TargetKey       string   `json:"target_key,omitempty"`
+	Platform        string   `json:"platform"`
+	Username        string   `json:"username,omitempty"`
+	Reason          string   `json:"reason"`
+	Fields          []string `json:"fields"`
+	// Lost lists what went with a removed part: poll, link_card.
+	Lost []string `json:"lost,omitempty"`
 }
 
 // PublicationSegment is one authored content segment of a Publication
@@ -262,6 +284,8 @@ type RenditionSegment struct {
 	Media                []MediaSummary            `json:"media"`
 	OutputMedia          []MediaSummary            `json:"output_media,omitempty"`
 	SourceOverrides      []RenditionSourceOverride `json:"source_overrides,omitempty"`
+	// PartRemoved marks text the account kept of a part that is gone from the post.
+	PartRemoved bool `json:"part_removed,omitempty"`
 }
 
 type RenditionAccountIdentity struct {
@@ -312,9 +336,10 @@ type Rendition struct {
 // MissingExtra is a cover, caption file or playlist entry the platform did not
 // take from a published post. It mirrors MissingExtraResponse.
 type MissingExtra struct {
-	Extra  string `json:"extra"`
-	Reason string `json:"reason"`
-	Adding bool   `json:"adding"`
+	Extra      string `json:"extra"`
+	Reason     string `json:"reason"`
+	Adding     bool   `json:"adding"`
+	WaitsUntil string `json:"waits_until,omitempty"`
 }
 
 type ListPublicationsInput struct {

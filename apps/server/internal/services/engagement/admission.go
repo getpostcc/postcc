@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -119,6 +120,12 @@ func engagementOperationReceipt(ctx context.Context, tx bun.Tx, actor Actor, ite
 	return stored.JobID, true, nil
 }
 
+// sendsText reports whether an action writes something for others to read.
+// Hiding, deleting and liking put nothing new in front of anybody.
+func sendsText(action string) bool {
+	return action == "reply" || action == "private_reply"
+}
+
 func firstActionID(operationID string) string {
 	if operationID != "" {
 		return operationID
@@ -129,6 +136,11 @@ func firstActionID(operationID string) string {
 // enqueueEngagementActionJob records the provider action job in the caller's
 // transaction. automationID links a reply an automation drafted.
 func (s *Service) enqueueEngagementActionJob(ctx context.Context, db bun.IDB, actor Actor, item models.EngagementItem, action, message, operationID, automationID string) (*models.Job, error) {
+	if sendsText(action) {
+		if err := entitlements.MayPublish(ctx, db, item.WorkspaceID); err != nil {
+			return nil, err
+		}
+	}
 	id := uuid.NewString()
 	input := engagementActionJob{ItemID: item.ID, Action: action, Message: message, UserID: actor.UserID, ClientOperationID: firstActionID(operationID), AutomationID: automationID}
 	if item.Kind == "review" {

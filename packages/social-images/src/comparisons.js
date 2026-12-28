@@ -2,23 +2,26 @@ import planCatalog from "@openpost/plan-catalog/catalog.json" with { type: "json
 import { creativeComparisons } from "./creative-comparisons.js";
 
 const BYTES_PER_GIGABYTE = 1_000_000_000;
+const yearlyPrice = (plan) => plan.monthly_price_usd * planCatalog.purchase_terms.yearly_months;
+// A limit the catalogue leaves out is unlimited.
+const unlimitedOr = (count) => (count === undefined ? "unlimited" : String(count));
 
 const openPostPlans = {
   title: "OpenPost Hosted costs and limits",
-  text: "Prices are in USD before tax. Limits apply separately to each workspace. Hosted signups are currently on a waitlist while the remaining platform approvals are completed. Check admission and your exact account and format before choosing a plan.",
+  text: "Prices are in USD before tax. Hosted signups are currently on a waitlist while the remaining platform approvals are completed. Check admission and your exact account and format before choosing a plan.",
   table: {
     caption: "OpenPost Hosted plans",
-    columns: ["Plan", "Billing", "Workspaces", "Limits per workspace"],
+    columns: ["Plan", "Billing", "Workspaces", "Limits"],
     rows: planCatalog.plans.map((plan) => [
       plan.name,
-      `$${plan.monthly_price_usd}/month or $${plan.annual_price_usd}/year`,
-      String(plan.limits.workspaces),
-      `${plan.limits.social_accounts} social accounts, ${plan.limits.team_members} ${plan.limits.team_members === 1 ? "person" : "people"}, ${plan.limits.scheduled_posts_monthly === undefined ? "unlimited posts" : `${plan.limits.scheduled_posts_monthly} scheduled posts/month`}, ${plan.limits.media_bytes_stored / BYTES_PER_GIGABYTE} GB storage and ${plan.limits.media_bytes_uploaded_monthly / BYTES_PER_GIGABYTE} GB uploads/month`,
+      `$${plan.monthly_price_usd}/month or $${yearlyPrice(plan)}/year`,
+      unlimitedOr(plan.limits.workspaces),
+      `${plan.limits.social_accounts} social accounts, ${unlimitedOr(plan.limits.team_members)} ${plan.limits.team_members === 1 ? "person" : "people"}, unlimited posts and ${plan.limits.media_bytes_stored / BYTES_PER_GIGABYTE} GB storage`,
     ]),
   },
   items: [
     `All Hosted plans include the same tools. The ${planCatalog.purchase_terms.trial_days}-day trial ${planCatalog.purchase_terms.card_required ? "requires a card" : "does not require a card"}; $${planCatalog.purchase_terms.due_today_usd} is due at checkout when admission is open.`,
-    "A scheduled post counts once across its destinations and thread segments. Monthly allowances reset by calendar month in UTC. Provider quotas can impose further limits.",
+    "A scheduled post counts once across its destinations and thread segments. Provider quotas can impose further limits.",
     "Self-hosting has no software fee. Budget separately for infrastructure, backups, storage, provider API use, and maintenance.",
   ],
 };

@@ -250,7 +250,7 @@ func mcpPublishInstructions(scope string) string {
 		"For other-language titles and descriptions, set default_language and localizations as its format says. " +
 		"3) Find the file with list_media, or add it: create_media_upload for a file on this computer (any size; it returns a one-use upload command to run), upload_media_from_url for a public link. " +
 		"4) create_post with the media and one variant per account, then validate_post and fix what it reports. " +
-		"5) Schedule with schedule_post or publish with publish_post_now. For the time: when the user names a posting plan (list_posting_plans), pass posting_plan_id to update_post and schedule each post before placing the next; otherwise recommend_post_times proposes good hours for these accounts and suggest_next_slot gives the next free slot. Before scheduling several posts, get_allowance says how many posts the subscription has left this month. " +
+		"5) Schedule with schedule_post or publish with publish_post_now. For the time: when the user names a posting plan (list_posting_plans), pass posting_plan_id to update_post and schedule each post before placing the next; otherwise recommend_post_times proposes good hours for these accounts and suggest_next_slot gives the next free slot. Before scheduling several posts, get_allowance says whether a plan is running, so that posts can go out at all. " +
 		"A post stays a draft until one of those two succeeds. After publishing, list_post_events and get_post explain a failure, and retry_failed_variants retries it. " +
 		"Times are RFC 3339 with an offset. Every call is checked against the user's own access, plan limits and platform rules."
 	if mcpScopeIsReadOnly(scope) {

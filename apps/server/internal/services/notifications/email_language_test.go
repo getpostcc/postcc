@@ -43,11 +43,11 @@ func TestNotificationEmailCarriesTheRecipientsLanguage(t *testing.T) {
 func TestDailyDigestIsWrittenInTheRecipientsLanguage(t *testing.T) {
 	items := []models.UserNotificationDigestItem{
 		{Title: "Post published", Body: "Your post went out on every account you chose.", Href: "/publications/p1"},
-		{Title: "This month's posts are running low", Body: "2 of 10 posts are left this month."},
+		{Title: "Nothing is planned for this week yet", Body: "Reconnect this account before its next scheduled post."},
 	}
 	require.Equal(t,
 		"1. 作品发布完成 — 这条作品已经发到你选的所有账号。 https://app.example.test/publications/p1\n"+
-			"2. 本月的条数快用完了 — 本月还能发 2 条（共 10 条）。\n"+
+			"2. 这周还没有排作品 — 请在下一条排好的作品发出之前，重新连接这个账号。\n"+
 			"另有 3 条通知没有列出。",
 		renderDailyDigestBody(items, 5, "https://app.example.test", "zh"))
 	require.Equal(t, "PostCC 今日通知汇总", digestWordsFor("zh").title)

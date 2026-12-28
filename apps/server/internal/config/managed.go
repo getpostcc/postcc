@@ -80,15 +80,9 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 
 	{Key: "OPENPOST_PADDLE_API_KEY", Group: "billing", Label: "Paddle API key", Description: "Write-only server key used to reconcile customers and subscriptions and create portal sessions.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_API_KEY"}},
 	{Key: "OPENPOST_PADDLE_ENVIRONMENT", Group: "billing", Label: "Paddle environment", Description: "Explicitly set sandbox for testing or production for live billing.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_ENVIRONMENT"}},
-	{Key: "OPENPOST_PADDLE_CLIENT_TOKEN", Group: "billing", Label: "Paddle client token", Description: "Browser-safe token used to initialize Paddle.js checkout and localized price previews.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_CLIENT_TOKEN"}},
+	{Key: "OPENPOST_PADDLE_CLIENT_TOKEN", Group: "billing", Label: "Paddle client token", Description: "Browser-safe token used to open Paddle's checkout.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_CLIENT_TOKEN"}},
 	{Key: "OPENPOST_PADDLE_WEBHOOK_SECRET", Group: "billing", Label: "Paddle webhook secret", Description: "Write-only endpoint secret used to verify raw Paddle webhook requests.", Kind: ManagedSettingSecret, Secret: true, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_WEBHOOK_SECRET"}},
 	{Key: "OPENPOST_PADDLE_CHECKOUT_RETURN_URL", Group: "billing", Label: "Checkout return URL", Description: "OpenPost URL Paddle returns customers to after checkout completes.", Kind: ManagedSettingURL, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_CHECKOUT_RETURN_URL"}},
-	{Key: "OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID", Group: "billing", Label: "Starter monthly price ID", Description: "Paddle price used for monthly Starter subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID"}},
-	{Key: "OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID", Group: "billing", Label: "Starter annual price ID", Description: "Paddle price used for annual Starter subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID"}},
-	{Key: "OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID", Group: "billing", Label: "Pro monthly price ID", Description: "Paddle price used for monthly Pro subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID"}},
-	{Key: "OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID", Group: "billing", Label: "Pro annual price ID", Description: "Paddle price used for annual Pro subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID"}},
-	{Key: "OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID", Group: "billing", Label: "Team monthly price ID", Description: "Paddle price used for monthly Team subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID"}},
-	{Key: "OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID", Group: "billing", Label: "Team annual price ID", Description: "Paddle price used for annual Team subscriptions.", Kind: ManagedSettingString, Optional: true, EnvVars: []string{"OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID"}},
 
 	{Key: "OPENPOST_EMAIL_VERIFICATION_REQUIRED", Group: "email", Label: "Require email verification", Description: "Require a six-digit email code before a password account can sign in.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_EMAIL_VERIFICATION_REQUIRED"}},
 	{Key: "OPENPOST_EMAIL_PROVIDER", Group: "email", Label: "Email provider", Description: "Delivery service for authentication and user notification messages.", Kind: ManagedSettingEnum, Optional: true, EnvVars: []string{"OPENPOST_EMAIL_PROVIDER"}, Options: []ManagedSettingOption{{Value: "", Label: "Not configured"}, {Value: "smtp", Label: "SMTP"}, {Value: "resend", Label: "Resend"}, {Value: "cloudflare", Label: "Cloudflare Email"}}},
@@ -114,7 +108,6 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_OIDC_JIT_ENABLED", Group: "authentication", Label: "OIDC just-in-time users", Description: "Allow the OIDC provider to create a user on first sign-in.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_OIDC_JIT_ENABLED"}},
 	{Key: "OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST", Group: "authentication", Label: "OIDC bootstrap subjects", Description: "Subject identifiers allowed to bootstrap organization SSO administration.", Kind: ManagedSettingList, Optional: true, EnvVars: []string{"OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST"}},
 	{Key: "OPENPOST_SSO_BREAK_GLASS_EMAILS", Group: "authentication", Label: "SSO break-glass emails", Description: "Accounts that retain direct access if organization SSO is unavailable.", Kind: ManagedSettingList, Optional: true, EnvVars: []string{"OPENPOST_SSO_BREAK_GLASS_EMAILS"}},
-	{Key: "OPENPOST_OIDC_NATIVE_CALLBACK_URL", Group: "authentication", Label: "Native OIDC callback", Description: "Callback URI used by native OpenPost clients.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_OIDC_NATIVE_CALLBACK_URL"}},
 
 	{Key: "OPENPOST_IMAGE_EDITOR_ENABLED", Group: "features", Label: "OpenPost Image Editor", Description: "Enable the design workspace and its model assets.", Kind: ManagedSettingBoolean, EnvVars: []string{"OPENPOST_IMAGE_EDITOR_ENABLED"}},
 	{Key: "OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL", Group: "features", Label: "OpenPost Image Editor model path", Description: "URL or application path used to load OpenPost Image Editor models.", Kind: ManagedSettingString, EnvVars: []string{"OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL"}},
@@ -155,6 +148,7 @@ var managedSettingDefinitions = []ManagedSettingDefinition{
 	{Key: "OPENPOST_X_POST_CREATE_COST_MICROUSD", Group: "providers", Label: "X post API cost", Description: "Estimated cost of an X post request in millionths of a US dollar.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_X_POST_CREATE_COST_MICROUSD"}},
 	{Key: "OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD", Group: "providers", Label: "X post-with-URL API cost", Description: "Estimated cost of an X post request containing a URL.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD"}},
 	{Key: "OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET", Group: "providers", Label: "X engagement daily read budget", Description: "Maximum provider-reaching X engagement read attempts per account and UTC day.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET"}},
+	{Key: "OPENPOST_YOUTUBE_DAILY_QUOTA", Group: "providers", Label: "YouTube daily quota", Description: "Units a day Google gives your app for the YouTube Data API, as shown in Google Cloud. From four fifths of it, covers, captions and playlist entries of published videos wait for YouTube's next day. Use zero to never wait.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_YOUTUBE_DAILY_QUOTA"}},
 	{Key: "OPENPOST_PROVIDER_USAGE_RETENTION_DAYS", Group: "providers", Label: "Provider usage retention", Description: "Days to keep provider usage and reservation records. Use zero to keep them.", Kind: ManagedSettingInteger, EnvVars: []string{"OPENPOST_PROVIDER_USAGE_RETENTION_DAYS"}},
 }
 
@@ -310,12 +304,6 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_PADDLE_CLIENT_TOKEN":                  stringBinding(func(c *Config) *string { return &c.PaddleClientToken }),
 	"OPENPOST_PADDLE_WEBHOOK_SECRET":                stringBinding(func(c *Config) *string { return &c.PaddleWebhookSecret }),
 	"OPENPOST_PADDLE_CHECKOUT_RETURN_URL":           stringBinding(func(c *Config) *string { return &c.PaddleCheckoutReturnURL }),
-	"OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID":      stringBinding(func(c *Config) *string { return &c.PaddleFounderMonthlyPriceID }),
-	"OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID":       stringBinding(func(c *Config) *string { return &c.PaddleFounderAnnualPriceID }),
-	"OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID":         stringBinding(func(c *Config) *string { return &c.PaddleTeamMonthlyPriceID }),
-	"OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID":          stringBinding(func(c *Config) *string { return &c.PaddleTeamAnnualPriceID }),
-	"OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID":       stringBinding(func(c *Config) *string { return &c.PaddleAgencyMonthlyPriceID }),
-	"OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID":        stringBinding(func(c *Config) *string { return &c.PaddleAgencyAnnualPriceID }),
 	"OPENPOST_EMAIL_VERIFICATION_REQUIRED":          boolBinding(func(c *Config) *bool { return &c.EmailVerificationRequired }),
 	"OPENPOST_EMAIL_PROVIDER":                       stringBinding(func(c *Config) *string { return &c.EmailProvider }),
 	"OPENPOST_EMAIL_FROM":                           stringBinding(func(c *Config) *string { return &c.EmailFrom }),
@@ -339,7 +327,6 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_OIDC_JIT_ENABLED":                     boolBinding(func(c *Config) *bool { return &c.OIDCJITEnabled }),
 	"OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST":             listBinding(func(c *Config) *[]string { return &c.OIDCBootstrapAllowlist }),
 	"OPENPOST_SSO_BREAK_GLASS_EMAILS":               listBinding(func(c *Config) *[]string { return &c.OIDCBreakGlassEmails }),
-	"OPENPOST_OIDC_NATIVE_CALLBACK_URL":             stringBinding(func(c *Config) *string { return &c.OIDCNativeCallbackURL }),
 	"FAL_KEY":                                       stringBinding(func(c *Config) *string { return &c.FalAPIKey }),
 	"OPENPOST_IMAGE_EDITOR_ENABLED":                 boolBinding(func(c *Config) *bool { return &c.ImageEditorEnabled }),
 	"OPENPOST_IMAGE_EDITOR_MODEL_BASE_URL":          trimmedStringBinding(func(c *Config) *string { return &c.ImageEditorModelBaseURL }),
@@ -379,6 +366,7 @@ var managedSettingBindings = map[string]managedSettingBinding{
 	"OPENPOST_X_POST_CREATE_COST_MICROUSD":          int64Binding(func(c *Config) *int64 { return &c.XPostCreateCostMicrousd }),
 	"OPENPOST_X_POST_CREATE_WITH_URL_COST_MICROUSD": int64Binding(func(c *Config) *int64 { return &c.XPostCreateWithURLCostMicrousd }),
 	"OPENPOST_X_ENGAGEMENT_DAILY_READ_BUDGET":       intBinding(func(c *Config) *int { return &c.XEngagementDailyReadBudget }),
+	"OPENPOST_YOUTUBE_DAILY_QUOTA":                  intBinding(func(c *Config) *int { return &c.YouTubeDailyQuota }),
 	"OPENPOST_PROVIDER_USAGE_RETENTION_DAYS":        intBinding(func(c *Config) *int { return &c.ProviderUsageRetentionDays }),
 }
 

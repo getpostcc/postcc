@@ -73,11 +73,11 @@ test("the short navigation opens Analytics and the Inbox of an account that coll
   await expect(page_).toBeVisible();
   await expect(page.getByTestId("results-total-visibility")).toContainText("1.8K");
   await expect(page.getByTestId("results-total-published")).toContainText("1");
-  // The Bluesky destination has the most views, so it comes first.
+  // The same post is listed once for each account; this is the Bluesky one.
   const row = page
     .getByTestId("results-posts")
     .getByRole("row", { name: new RegExp(title) })
-    .first();
+    .filter({ hasText: "1.8K" });
   // Views and likes were reported; comments were not, so they read as a dash.
   await expect(row.getByRole("cell")).toHaveText([new RegExp(title), /\S/, "1.8K", "42", "—"]);
   await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
@@ -87,6 +87,41 @@ test("the short navigation opens Analytics and the Inbox of an account that coll
   await page.getByRole("option", { name: "Last 7 days" }).click();
   await expect.poll(() => periods).toContain("7");
   await expect(row).toBeVisible();
+});
+
+// YouTube's rules do not allow ranking its numbers, so the list goes by date:
+// here the newest post has the fewest views and the oldest one the most.
+test("Analytics lists posts by date, not by views, with a YouTube video among them", async ({
+  page,
+  request,
+}) => {
+  const { token } = await registerUser(request, `newest-${randomUUID()}@example.com`);
+  const workspace = await createWorkspace(request, token, "Newest first studio");
+  const posts = [
+    { title: "Newest Bluesky post", platform: "bluesky", hours: 1, views: 12 },
+    { title: "YouTube video", platform: "youtube", hours: 2, views: 9000 },
+    { title: "Oldest Bluesky post", platform: "bluesky", hours: 3, views: 95000 },
+  ];
+  const accounts = { bluesky: randomUUID(), youtube: randomUUID() } as Record<string, string>;
+  for (const [platform, account] of Object.entries(accounts))
+    execute(`INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active)
+      VALUES ('${account}','${workspace.id}','${platform}','${platform}','${account}','${platform} studio','\\x00',true);`);
+  for (const post of posts) {
+    const publication = await createPublication(request, token, workspace.id, post.title);
+    const rendition = randomUUID();
+    execute(`UPDATE publications SET status='published',actual_run_at=now()-interval '${post.hours} hours' WHERE id='${publication.id}';
+      INSERT INTO renditions (id,publication_id,social_account_id,target_key,platform,profile,status,body)
+      VALUES ('${rendition}','${publication.id}','${accounts[post.platform]}','post','${post.platform}','short_text','published','${post.title}');
+      INSERT INTO analytics_sync_states (id,workspace_id,subject_type,subject_id,social_account_id,platform,status,metrics_json,last_success_at)
+      VALUES ('rendition:${rendition}','${workspace.id}','rendition','${rendition}','${accounts[post.platform]}','${post.platform}','ok','{"views":${post.views}}',now());`);
+  }
+  await authenticatePage(page, token, { interfaceMode: "simple" });
+  await featuresOn(page, workspace.id, accounts.bluesky, ["analytics"]);
+  await page.goto(`/analytics?workspace=${workspace.id}`);
+
+  const table = page.getByTestId("results-posts");
+  await expect(table.getByRole("link")).toHaveText(posts.map((post) => post.title));
+  await expect(table.getByRole("row", { name: /YouTube video/ })).toContainText("9K");
 });
 
 test.describe("phone", () => {

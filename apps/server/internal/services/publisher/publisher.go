@@ -248,6 +248,9 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 	if err := json.Unmarshal([]byte(jobPayload), &payload); err != nil {
 		return err
 	}
+	if held, err := s.holdWithoutPlan(ctx, payload); err != nil || held {
+		return err
+	}
 	receipts, err := s.preflightPublicationAuthorization(ctx, payload)
 	if err != nil {
 		return s.handlePreflightError(ctx, payload.PublicationID, payload.RenditionID, err)
@@ -285,17 +288,7 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 				"platform": rendition.Platform,
 			})
 		}
-		// Before anything about it changes, or a repeated run would send it.
-		err := heldBack(rendition)
-		if err == nil {
-			err = s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID)
-		}
-		if err == nil {
-			err = s.publishRendition(ctx, publication, rendition, receiptByRendition[rendition.ID], readinessIntent)
-		}
-		if err != nil {
-			err = s.keepForReconnect(ctx, publication, rendition, receiptByRendition[rendition.ID], payload.WaitingSince, err)
-		}
+		err := s.sendRendition(ctx, publication, rendition, receiptByRendition[rendition.ID], payload.WaitingSince, readinessIntent)
 		if err != nil {
 			s.recordRenditionFailure(ctx, publication, rendition, wasRetry, err, &outcome)
 		}
@@ -304,6 +297,30 @@ func (s *Service) HandlePublishPublicationJob(ctx context.Context, jobPayload st
 		return outcome.finalizationErr(err)
 	}
 	return outcome.err()
+}
+
+// sendRendition sends one destination. One whose account needs reconnecting
+// waits instead of failing.
+func (s *Service) sendRendition(
+	ctx context.Context,
+	publication *models.Publication,
+	rendition *models.Rendition,
+	receipt *models.PublicationAuthorization,
+	waitingSince string,
+	intent providerreadiness.ExecutionIntent,
+) error {
+	// Before anything about it changes, or a repeated run would send it.
+	err := heldBack(rendition)
+	if err == nil {
+		err = s.markDeliveryPublishing(ctx, (*models.Rendition)(nil), rendition.ID)
+	}
+	if err == nil {
+		err = s.publishRendition(ctx, publication, rendition, receipt, intent)
+	}
+	if err == nil {
+		return nil
+	}
+	return s.keepForReconnect(ctx, publication, rendition, receipt, waitingSince, err)
 }
 
 // loadAuthorizedRenditions returns the publication's deliverable renditions

@@ -17,7 +17,7 @@ const (
 	processRoleMaintenance processRole = "maintenance"
 )
 
-const processUsage = "usage: openpost [all|web|worker|migrate|check-config|grant-admin --email <address>|create-account --email <address> --password-file <path> [--plan founder|team|agency] [--workspace <name>] [--timezone <tz>] [--name <display name>]|delete-account --email <address> [--yes]|rotate-encryption-key|db import-sqlite --from <file> --to <url> [--dry-run]]"
+const processUsage = "usage: openpost [all|web|worker|migrate|check-config|grant-admin --email <address>|create-account --email <address> --password-file <path> [--plan founder|team|agency] [--workspace <name>] [--timezone <tz>] [--name <display name>]|delete-account --email <address> [--yes]|gift-plan --email <address> [--plan founder|team|agency] [--remove]|gift-plan --list|refund-payment --payment <id> [--reason <text>] [--yes]|rotate-encryption-key|db import-sqlite --from <file> --to <url> [--dry-run]]"
 
 type processCommand struct {
 	role                processRole
@@ -26,33 +26,49 @@ type processCommand struct {
 	grantAdminEmail     string
 	createAccount       *createAccountCommand
 	deleteAccount       *deleteAccountCommand
+	giftPlan            *giftPlanCommand
+	refundPayment       *refundPaymentCommand
 	showHelp            bool
 	importSQLite        *importSQLiteCommand
+}
+
+// accountCommands are the short commands about one account or payment.
+var accountCommands = map[string]func(*processCommand, []string) error{
+	"grant-admin": func(command *processCommand, args []string) error {
+		if len(args) != 2 || args[0] != "--email" || strings.TrimSpace(args[1]) == "" {
+			return fmt.Errorf("grant-admin requires --email <address>")
+		}
+		command.grantAdminEmail = strings.TrimSpace(args[1])
+		return nil
+	},
+	"create-account": func(command *processCommand, args []string) (err error) {
+		command.createAccount, err = parseCreateAccountCommand(args)
+		return err
+	},
+	"delete-account": func(command *processCommand, args []string) (err error) {
+		command.deleteAccount, err = parseDeleteAccountCommand(args)
+		return err
+	},
+	"gift-plan": func(command *processCommand, args []string) (err error) {
+		command.giftPlan, err = parseGiftPlanCommand(args)
+		return err
+	},
+	"refund-payment": func(command *processCommand, args []string) (err error) {
+		command.refundPayment, err = parseRefundPaymentCommand(args)
+		return err
+	},
 }
 
 func parseProcessCommand(args []string) (processCommand, error) {
 	if len(args) == 0 {
 		return processCommand{role: processRoleAll}, nil
 	}
-	if args[0] == "grant-admin" {
-		if len(args) != 3 || args[1] != "--email" || strings.TrimSpace(args[2]) == "" {
-			return processCommand{}, fmt.Errorf("grant-admin requires --email <address>\n%s", processUsage)
-		}
-		return processCommand{role: processRoleMaintenance, grantAdminEmail: strings.TrimSpace(args[2])}, nil
-	}
-	if args[0] == "create-account" {
-		command, err := parseCreateAccountCommand(args[1:])
-		if err != nil {
+	if parse, known := accountCommands[args[0]]; known {
+		command := processCommand{role: processRoleMaintenance}
+		if err := parse(&command, args[1:]); err != nil {
 			return processCommand{}, fmt.Errorf("%w\n%s", err, processUsage)
 		}
-		return processCommand{role: processRoleMaintenance, createAccount: command}, nil
-	}
-	if args[0] == "delete-account" {
-		command, err := parseDeleteAccountCommand(args[1:])
-		if err != nil {
-			return processCommand{}, fmt.Errorf("%w\n%s", err, processUsage)
-		}
-		return processCommand{role: processRoleMaintenance, deleteAccount: command}, nil
+		return command, nil
 	}
 	if args[0] == "db" {
 		command, err := parseImportSQLiteCommand(args[1:])
@@ -106,5 +122,6 @@ func (r processRole) autoMigrates() bool {
 // `docker compose exec` does. Only short account commands qualify; commands
 // such as rotate-encryption-key still need the instance stopped.
 func (c processCommand) attachesToRunningServer() bool {
-	return c.grantAdminEmail != "" || c.createAccount != nil || c.deleteAccount != nil
+	return c.grantAdminEmail != "" || c.createAccount != nil || c.deleteAccount != nil ||
+		c.giftPlan != nil || c.refundPayment != nil
 }

@@ -79,6 +79,23 @@ func (s *Service) CurrentMonthly(ctx context.Context, workspaceID string, metric
 	return counter.Value, nil
 }
 
+// MonthlyInOtherWorkspaces is how much of a metric the other Workspaces of the
+// same organization used in the month of at, for a limit that the whole
+// organization shares.
+func MonthlyInOtherWorkspaces(ctx context.Context, db bun.IDB, workspaceID string, metric entitlements.LimitKey, at time.Time) (int64, error) {
+	workspaces, err := entitlements.PlanWorkspaces(ctx, db, workspaceID)
+	if err != nil {
+		return 0, err
+	}
+	var used int64
+	err = db.NewSelect().Model((*models.UsageCounter)(nil)).
+		ColumnExpr("COALESCE(SUM(value), 0)").
+		Where("workspace_id IN (?) AND workspace_id <> ?", bun.List(workspaces), workspaceID).
+		Where("metric = ? AND period_start = ?", string(metric), MonthStart(at)).
+		Scan(ctx, &used)
+	return used, err
+}
+
 func (s *Service) SnapshotMonthly(ctx context.Context, workspaceID string, at time.Time) (map[entitlements.LimitKey]int64, error) {
 	var counters []models.UsageCounter
 	err := s.db.NewSelect().

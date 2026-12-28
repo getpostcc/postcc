@@ -19,6 +19,13 @@ export function publicationStatusLabel(status: string): string {
 	}
 }
 
+/** The status of a stored post, and whether it was held because no plan was running. */
+export function publicationLabel(publication: { status: string; held_at?: string }): string {
+	return publication.held_at && publication.status === 'scheduled'
+		? m.activity_status_held()
+		: publicationStatusLabel(publication.status);
+}
+
 export function publicationStatusTone(status: string): PublicationStatusTone {
 	switch (status) {
 		case 'published':

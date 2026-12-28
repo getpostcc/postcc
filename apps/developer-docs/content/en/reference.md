@@ -48,7 +48,7 @@ Have your code branch on `code`, not on the wording of `detail`.
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`, `422` | Fix the request. `detail` says what is wrong                                                                                          |
 | `401`        | The token is missing, wrong, expired or removed. Use a valid one                                                                      |
-| `402`        | A limit of your plan is reached, such as posts this month, or an account is paused. `detail` says which                               |
+| `402`        | No plan is running (`code` is `plan_required`), a limit of your plan is reached, or an account is paused. `detail` says which         |
 | `403`        | The token may not do this. Check its access level, its Workspace and your role                                                        |
 | `404`        | Check the address and the id. A token limited to one Workspace cannot see another's posts                                             |
 | `409`        | The post changed, or an `Idempotency-Key` was reused with a different body. Read the post again                                       |
@@ -59,7 +59,7 @@ Every answer has an `X-Request-Id` header. Include it when you write to [{{EMAIL
 
 ## Limits {#limits}
 
-Your plan's limits apply to the API as they do to the app: connected accounts, posts per month and media storage. Scheduling or publishing a post over a limit answers `402` and says which limit. A post that was scheduled earlier and reaches a limit at its time fails with the error kind `billing_required`.
+Publishing, scheduling and replying need a plan, over the API as in the app. Without one the answer is `402` with the code `plan_required`, and nothing is sent. Send the same request again once a plan is running; the `Idempotency-Key` of a refused request is still free. The plan's limits, such as connected accounts and media storage, apply as well, and `detail` says which one is reached. A post that was scheduled earlier waits when its time comes and no plan is running: it is neither sent nor lost, and you give it a new time.
 
 ## Endpoints {#endpoints}
 

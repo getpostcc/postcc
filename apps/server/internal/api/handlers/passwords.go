@@ -136,7 +136,9 @@ func (h *AuthHandler) Configuration(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to load authentication configuration")
 		}
 		out.Body.WaitlistEnabled = waitlistOpen
-		out.Body.RegistrationFull = waitlistOpen && !h.admission.Always
+		if out.Body.RegistrationFull, err = h.registrationFull(ctx, waitlistOpen); err != nil {
+			return nil, huma.Error500InternalServerError("failed to load authentication configuration")
+		}
 		out.Body.Preview = h.preview
 		out.Body.OutreachEnabled = !h.outreachOff
 		registrationOpen := !h.registrationsDisabled

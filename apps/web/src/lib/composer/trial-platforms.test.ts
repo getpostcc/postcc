@@ -14,23 +14,45 @@ const everywhere = trialPlatformList(undefined, false);
 const read = (workspace: string, kind = '', list = everywhere) =>
 	readTrialPlatforms(workspace, kind, list);
 
+const unknown = 'unknown';
+
+function readiness(open: boolean): ProviderInfo['readiness'] {
+	return {
+		state: open ? 'healthy' : 'needs_configuration',
+		connectable: open,
+		publishable: open,
+		discoverable: true,
+		executable: open,
+		observable: false,
+		advertisable: open,
+		analytics_ready: false,
+		blockers: [],
+		facts: {
+			approval: unknown,
+			authorization: unknown,
+			configuration: unknown,
+			control: unknown,
+			live_certification: unknown,
+			local_test: unknown,
+			policy: unknown
+		}
+	};
+}
+
 /** The hosted service's answer, with these networks open. */
 function hosted(...open: string[]) {
 	const platforms = ['youtube', 'tiktok', 'instagram', 'facebook', 'x', 'threads', 'linkedin'];
 	return trialPlatformList(
 		[...platforms, 'pinterest', 'telegram', 'discord', 'bluesky', 'mastodon', 'tumblr'].map(
-			(platform) => ({
+			(platform): ProviderInfo => ({
 				platform,
 				display_name: platform,
-				description: '',
 				auth_mode: 'oauth',
 				status: 'available',
 				configured: open.includes(platform),
-				readiness: open.includes(platform)
-					? { state: 'healthy', connectable: true, publishable: true, blockers: [] }
-					: { state: 'needs_configuration', connectable: false, publishable: false, blockers: [] }
+				readiness: readiness(open.includes(platform))
 			})
-		) as unknown as ProviderInfo[],
+		),
 		true
 	);
 }

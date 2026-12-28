@@ -256,13 +256,6 @@ func (s *Service) blockers(ctx context.Context, db deletionDB, workspace *models
 	if count <= 1 {
 		blockers = append(blockers, Blocker{Code: "final_workspace", Message: "Create another Workspace before deleting the Organization's final Workspace"})
 	}
-	active, err := db.NewSelect().Model((*models.BillingSubscription)(nil)).Where("workspace_id = ? AND LOWER(status) IN (?)", workspace.ID, bun.List([]string{"active", "trialing", "past_due"})).Exists(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if active {
-		blockers = append(blockers, Blocker{Code: "active_billing", Message: "Move or cancel the active billing subscription before deleting this Workspace"})
-	}
 	writes, err := db.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).Where("workspace_id = ? AND status IN (?)", workspace.ID, bun.List([]string{"prepared", "sending", "ambiguous"})).Exists(ctx)
 	if err != nil {
 		return nil, err
@@ -448,7 +441,8 @@ func OrganizationBillingReferences(ctx context.Context, db deletionDB, organizat
 }
 
 // workspaceReferencesQuery lists every identifier of a Workspace's records
-// that a job payload can carry.
+// that a job payload can carry. The plan belongs to the Organization and goes
+// on without the Workspace it was bought in.
 const workspaceReferencesQuery = `WITH publication AS (SELECT id FROM publications WHERE workspace_id = ANY(?0)),
 	rendition AS (SELECT id FROM renditions WHERE publication_id IN (SELECT id FROM publication)),
 	invitation AS (SELECT id, email_delivery_job_id FROM workspace_invitations WHERE workspace_id = ANY(?0))
@@ -463,10 +457,7 @@ UNION ALL SELECT id FROM direct_messages WHERE workspace_id = ANY(?0)
 UNION ALL SELECT id FROM invitation
 UNION ALL SELECT email_delivery_job_id FROM invitation WHERE email_delivery_job_id <> ''
 UNION ALL SELECT delivery_id FROM workspace_invitation_delivery_events WHERE invitation_id IN (SELECT id FROM invitation)
-UNION ALL SELECT id FROM publication_builds WHERE workspace_id = ANY(?0)
-UNION ALL SELECT provider_subscription_id FROM billing_subscriptions WHERE workspace_id = ANY(?0) AND provider_subscription_id <> ''
-UNION ALL SELECT checkout_attempt_id FROM billing_checkout_attempts WHERE workspace_id = ANY(?0)
-UNION ALL SELECT provider_subscription_id FROM billing_checkout_attempts WHERE workspace_id = ANY(?0) AND provider_subscription_id <> ''`
+UNION ALL SELECT id FROM publication_builds WHERE workspace_id = ANY(?0)`
 
 func loadDeletionReferences(ctx context.Context, db deletionDB, workspaceIDs, objectKeys []string, decryptor AcceptURLDecryptor) ([]string, error) {
 	refs := append(append([]string{}, workspaceIDs...), objectKeys...)

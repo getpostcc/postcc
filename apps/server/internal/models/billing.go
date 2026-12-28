@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -76,31 +77,137 @@ type ProviderUsagePeriodCounter struct {
 const (
 	// BillingProviderPaddle identifies subscriptions managed by Paddle checkout.
 	BillingProviderPaddle = "paddle"
-	// BillingProviderAdmin identifies administrator-managed plan overrides that
-	// grant entitlements without a checkout or payment.
+	// BillingProviderAdmin identifies plans we give to an organization: nobody
+	// is charged and nobody is asked to pay.
 	BillingProviderAdmin = "admin"
+	// BillingProviderAppStore and BillingProviderGooglePlay are for plans the
+	// phone apps sell through their stores.
+	BillingProviderAppStore   = "app_store"
+	BillingProviderGooglePlay = "google_play"
 )
 
+// PhoneStores are the providers that are phone stores. Their customers pay,
+// cancel and change the plan there, and nowhere else.
+var PhoneStores = []string{BillingProviderAppStore, BillingProviderGooglePlay}
+
+// SoldInPhoneStore reports whether a provider is a phone store.
+func SoldInPhoneStore(provider string) bool { return slices.Contains(PhoneStores, provider) }
+
+// InPhoneStore reports whether the plan was bought in a phone store.
+func (s BillingSubscription) InPhoneStore() bool { return SoldInPhoneStore(s.Provider) }
+
+// BillingSubscription is an organization's plan. What it allows follows from
+// Status and EntitlementSnapshot alone; Provider only says who collects the
+// payment, and so where it is changed or cancelled.
 type BillingSubscription struct {
 	bun.BaseModel `bun:"table:billing_subscriptions"`
 
-	OrganizationID         string    `bun:",pk" json:"organization_id"`
-	WorkspaceID            string    `bun:",nullzero" json:"workspace_id,omitempty"`
-	Provider               string    `bun:",notnull,default:'paddle'" json:"provider"`
-	ProviderCustomerID     string    `bun:",notnull" json:"provider_customer_id"`
-	ProviderSubscriptionID string    `bun:",notnull,unique" json:"provider_subscription_id"`
-	ProviderProductID      string    `json:"provider_product_id"`
-	ProviderPriceID        string    `json:"provider_price_id"`
-	Status                 string    `bun:",notnull" json:"status"`
-	PlanID                 string    `bun:",notnull,default:''" json:"plan_id"`
-	EntitlementSnapshot    string    `bun:",notnull,default:'{}'" json:"entitlement_snapshot"`
-	CurrentPeriodEnd       time.Time `bun:",nullzero" json:"current_period_end"`
-	CancelAtPeriodEnd      bool      `bun:",notnull,default:false" json:"cancel_at_period_end"`
-	ProviderUpdatedAt      time.Time `bun:",nullzero" json:"provider_updated_at"`
-	PastDueSince           time.Time `bun:",nullzero" json:"past_due_since"`
-	RawPayload             string    `bun:",notnull,default:'{}'" json:"raw_payload"`
-	CreatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	OrganizationID         string `bun:",pk" json:"organization_id"`
+	WorkspaceID            string `bun:",nullzero" json:"workspace_id,omitempty"`
+	Provider               string `bun:",notnull,default:'paddle'" json:"provider"`
+	ProviderCustomerID     string `bun:",notnull" json:"provider_customer_id"`
+	ProviderSubscriptionID string `bun:",notnull,unique" json:"provider_subscription_id"`
+	ProviderProductID      string `json:"provider_product_id"`
+	ProviderPriceID        string `json:"provider_price_id"`
+	Status                 string `bun:",notnull" json:"status"`
+	PlanID                 string `bun:",notnull,default:''" json:"plan_id"`
+	// BillingPeriod is "monthly" or "annual", and empty for a plan nobody is
+	// billed for.
+	BillingPeriod       string    `bun:",notnull,default:''" json:"billing_period"`
+	EntitlementSnapshot string    `bun:",notnull,default:'{}'" json:"entitlement_snapshot"`
+	CurrentPeriodEnd    time.Time `bun:",nullzero" json:"current_period_end"`
+	CancelAtPeriodEnd   bool      `bun:",notnull,default:false" json:"cancel_at_period_end"`
+	ProviderUpdatedAt   time.Time `bun:",nullzero" json:"provider_updated_at"`
+	PastDueSince        time.Time `bun:",nullzero" json:"past_due_since"`
+	// EndedAt is when the plan stopped for good.
+	EndedAt time.Time `bun:"ended_at,nullzero" json:"ended_at"`
+	// Sandbox marks a test purchase in a phone store: the plan runs, but nobody
+	// paid for it.
+	Sandbox    bool      `bun:"sandbox,notnull,default:false" json:"sandbox"`
+	RawPayload string    `bun:",notnull,default:'{}'" json:"raw_payload"`
+	CreatedAt  time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt  time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+}
+
+// StorePurchase is a plan somebody buys inside a phone app. It is recorded
+// before the store takes the payment, and the store carries its ID, so every
+// payment names the organization it is for.
+type StorePurchase struct {
+	bun.BaseModel `bun:"table:store_purchases"`
+
+	ID             string `bun:"id,pk"`
+	OrganizationID string `bun:"organization_id,notnull"`
+	UserID         string `bun:"user_id,notnull"`
+	// Store is BillingProviderAppStore or BillingProviderGooglePlay.
+	Store     string `bun:"store,notnull"`
+	ProductID string `bun:"product_id,notnull"`
+	// SubscriptionID is what the store calls the subscription. It is empty
+	// until the purchase was made.
+	SubscriptionID string `bun:"subscription_id,notnull"`
+	// StoreCustomer is what the store calls who paid. Only Apple says so.
+	StoreCustomer string    `bun:"store_customer,notnull"`
+	CreatedAt     time.Time `bun:"created_at,notnull"`
+}
+
+// BillingPayment is money that came in for a plan, or went back. Amounts are in
+// the currency's smallest unit, without tax and after credit; a refund is
+// negative.
+type BillingPayment struct {
+	bun.BaseModel `bun:"table:billing_payments"`
+
+	// ID is the provider's: the payment's own, or the refund's.
+	ID                     string `bun:"id,pk"`
+	Provider               string `bun:"provider,notnull"`
+	Kind                   string `bun:"kind,notnull"`
+	OrganizationID         string `bun:"organization_id,notnull"`
+	ProviderSubscriptionID string `bun:"provider_subscription_id,notnull"`
+	// ProviderPaymentID is the payment a refund gives back.
+	ProviderPaymentID string    `bun:"provider_payment_id,notnull"`
+	PlanID            string    `bun:"plan_id,notnull"`
+	BillingPeriod     string    `bun:"billing_period,notnull"`
+	Currency          string    `bun:"currency,notnull"`
+	AmountMinor       int64     `bun:"amount_minor,notnull"`
+	TaxMinor          int64     `bun:"tax_minor,notnull"`
+	FeeMinor          int64     `bun:"fee_minor,notnull"`
+	PaidAt            time.Time `bun:"paid_at,notnull"`
+}
+
+const (
+	BillingPaymentReceived = "payment"
+	BillingPaymentRefunded = "refund"
+)
+
+// TrialExtension is a longer trial the back office asked for. The server
+// carries it out at the payment provider.
+type TrialExtension struct {
+	bun.BaseModel `bun:"table:trial_extensions"`
+
+	ID                     string    `bun:"id,pk"`
+	OrganizationID         string    `bun:"organization_id,notnull"`
+	ProviderSubscriptionID string    `bun:"provider_subscription_id,notnull"`
+	TrialEndsAt            time.Time `bun:"trial_ends_at,notnull"`
+	RequestedAt            time.Time `bun:"requested_at,notnull"`
+	AppliedAt              time.Time `bun:"applied_at,nullzero"`
+	Refusal                string    `bun:"refusal,notnull"`
+}
+
+// DisabledAccountPlan is a plan the server stopped from renewing because every
+// owner of its organization is disabled.
+type DisabledAccountPlan struct {
+	bun.BaseModel `bun:"table:disabled_account_plans"`
+
+	OrganizationID         string    `bun:"organization_id,pk"`
+	ProviderSubscriptionID string    `bun:"provider_subscription_id,notnull"`
+	CreatedAt              time.Time `bun:"created_at,notnull"`
+	// AskedAt is when the payment provider was first asked to stop it. While it
+	// is not set, whatever ended the plan was not the server.
+	AskedAt time.Time `bun:"asked_at,nullzero"`
+	// StoppedAt is when the payment provider agreed.
+	StoppedAt time.Time `bun:"stopped_at,nullzero"`
+	// Attempts, LastError and RetryAt are about what the provider still has to do.
+	Attempts  int       `bun:"attempts,notnull"`
+	LastError string    `bun:"last_error,notnull"`
+	RetryAt   time.Time `bun:"retry_at,nullzero"`
 }
 
 type BillingWebhookEvent struct {
@@ -121,19 +228,23 @@ type BillingCheckoutAttempt struct {
 	OrganizationID    string `bun:",notnull" json:"organization_id"`
 	// PostCC: a checkout started for the organization names no Workspace. The
 	// column references workspaces, so an empty value has to be stored as NULL.
-	WorkspaceID            string    `bun:"workspace_id,nullzero" json:"workspace_id,omitempty"`
-	UserID                 string    `json:"user_id,omitempty"`
-	Provider               string    `bun:",notnull,default:'paddle'" json:"provider"`
-	ProviderPriceID        string    `bun:",notnull" json:"provider_price_id"`
-	ProviderSubscriptionID string    `json:"provider_subscription_id,omitempty"`
-	PlanID                 string    `bun:",notnull" json:"plan_id"`
-	BillingPeriod          string    `bun:",notnull" json:"billing_period"`
-	ConfirmationKey        string    `bun:"confirmation_key,notnull,default:''" json:"-"`
-	ReturnPath             string    `bun:"return_path,notnull,default:''" json:"-"`
-	Status                 string    `bun:",notnull,default:'created'" json:"status"`
-	ReturnConsumedAt       time.Time `bun:"return_consumed_at,nullzero" json:"-"`
-	CreatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
-	UpdatedAt              time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
+	WorkspaceID            string `bun:"workspace_id,nullzero" json:"workspace_id,omitempty"`
+	UserID                 string `json:"user_id,omitempty"`
+	Provider               string `bun:",notnull,default:'paddle'" json:"provider"`
+	ProviderPriceID        string `bun:",notnull" json:"provider_price_id"`
+	ProviderSubscriptionID string `json:"provider_subscription_id,omitempty"`
+	// ProviderTransactionID is the Paddle transaction the checkout pays.
+	ProviderTransactionID string `bun:"provider_transaction_id,notnull,default:''" json:"provider_transaction_id,omitempty"`
+	PlanID                string `bun:",notnull" json:"plan_id"`
+	BillingPeriod         string `bun:",notnull" json:"billing_period"`
+	// TrialDays is the trial the checkout starts with; zero charges at once.
+	TrialDays        int       `bun:"trial_days,notnull,default:0" json:"trial_days"`
+	ConfirmationKey  string    `bun:"confirmation_key,notnull,default:''" json:"-"`
+	ReturnPath       string    `bun:"return_path,notnull,default:''" json:"-"`
+	Status           string    `bun:",notnull,default:'created'" json:"status"`
+	ReturnConsumedAt time.Time `bun:"return_consumed_at,nullzero" json:"-"`
+	CreatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+	UpdatedAt        time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"updated_at"`
 }
 
 // BillingCheckoutCancellation is the content-free provider reconciliation
@@ -178,4 +289,53 @@ type MCPToolCall struct {
 	ErrorMessage      string    `json:"error_message"`
 	DurationMs        int64     `bun:",notnull,default:0" json:"duration_ms"`
 	CreatedAt         time.Time `bun:",nullzero,notnull,default:current_timestamp" json:"created_at"`
+}
+
+// BillingReturn is a subscription that was paid for and did not become a plan.
+// It is ended and everything it charged goes back; SettledAt is set once both
+// have happened.
+type BillingReturn struct {
+	bun.BaseModel `bun:"table:billing_returns"`
+
+	ProviderSubscriptionID string `bun:"provider_subscription_id,pk"`
+	Provider               string `bun:"provider,notnull"`
+	OrganizationID         string `bun:"organization_id,notnull"`
+	CheckoutAttemptID      string `bun:"checkout_attempt_id,notnull"`
+	Reason                 string `bun:"reason,notnull"`
+	// Charged says money was taken: a trial takes none.
+	Charged         bool      `bun:"charged,notnull"`
+	CreatedAt       time.Time `bun:"created_at,notnull"`
+	Attempts        int       `bun:"attempts,notnull"`
+	NextAttemptAt   time.Time `bun:"next_attempt_at,notnull"`
+	LastError       string    `bun:"last_error,notnull"`
+	OperatorsToldAt time.Time `bun:"operators_told_at,nullzero"`
+	SettledAt       time.Time `bun:"settled_at,nullzero"`
+}
+
+// PlanTrial remembers that an organization, and the mailbox of a person who
+// paid for it, had a trial. MailboxKey is a keyed one-way hash.
+type PlanTrial struct {
+	bun.BaseModel `bun:"table:plan_trials"`
+
+	OrganizationID string    `bun:"organization_id,pk"`
+	MailboxKey     string    `bun:"mailbox_key,pk"`
+	StartedAt      time.Time `bun:"started_at,notnull"`
+}
+
+// PlanNotice records a notice about a plan that was sent for a period.
+type PlanNotice struct {
+	bun.BaseModel `bun:"table:plan_notices"`
+
+	OrganizationID string    `bun:"organization_id,pk"`
+	Kind           string    `bun:"kind,pk"`
+	Period         string    `bun:"period,pk"`
+	CreatedAt      time.Time `bun:"created_at,notnull"`
+}
+
+// PlanGiftDue is an organization that was here before sending needed a plan
+// and is given one before the hosted service first asks for one.
+type PlanGiftDue struct {
+	bun.BaseModel `bun:"table:plan_gifts_due"`
+
+	OrganizationID string `bun:"organization_id,pk"`
 }

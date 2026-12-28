@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/contentfreshness"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/testdb"
 	"github.com/stretchr/testify/require"
 	"github.com/uptrace/bun"
@@ -289,4 +290,19 @@ func TestFreshnessBeforeUnrepost(t *testing.T) {
 			require.True(t, runs[0].History[1].UnrepostedAt.IsZero())
 		})
 	}
+}
+
+// An automatic repost that is due while no plan runs is skipped and says why.
+// The rule is the process's, so this test does not run in parallel.
+func TestARepostDueWithoutAPlanIsSkippedWithTheReason(t *testing.T) {
+	db, service, adapter, execution := preparedRepostExecution(t, []Stage{{DelaySeconds: 0}}, time.Now().UTC().Add(-10*time.Minute), 3600)
+	plans := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).WithoutPlan(map[entitlements.LimitKey]int64{})
+	entitlements.RequirePlanToPublish(&entitlements.Publishing{Plans: plans})
+	t.Cleanup(func() { entitlements.RequirePlanToPublish(nil) })
+
+	require.NoError(t, service.evaluate(t.Context(), execution.ID))
+	require.NoError(t, db.NewSelect().Model(&execution).Where("id = ?", execution.ID).Scan(t.Context()))
+	require.Equal(t, StatusSkipped, execution.Status)
+	require.Equal(t, "No plan was running when this repost was due.", execution.ErrorMessage)
+	require.Empty(t, adapter.requests)
 }

@@ -113,11 +113,7 @@
           "typography": {
             "display": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -125,11 +121,7 @@
             },
             "title": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -137,11 +129,7 @@
             },
             "body": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -149,11 +137,7 @@
             },
             "label": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -161,11 +145,7 @@
             },
             "metadata": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -173,12 +153,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -395,11 +370,7 @@
           "typography": {
             "display": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -407,11 +378,7 @@
             },
             "title": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -419,11 +386,7 @@
             },
             "body": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -431,11 +394,7 @@
             },
             "label": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -443,11 +402,7 @@
             },
             "metadata": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -455,12 +410,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -861,12 +811,7 @@
           "typography": {
             "display": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -874,12 +819,7 @@
             },
             "title": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -887,12 +827,7 @@
             },
             "body": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -900,12 +835,7 @@
             },
             "label": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -913,12 +843,7 @@
             },
             "metadata": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -926,12 +851,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -1148,12 +1068,7 @@
           "typography": {
             "display": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -1161,12 +1076,7 @@
             },
             "title": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -1174,12 +1084,7 @@
             },
             "body": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -1187,12 +1092,7 @@
             },
             "label": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -1200,12 +1100,7 @@
             },
             "metadata": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -1213,12 +1108,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -1619,12 +1509,7 @@
           "typography": {
             "display": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -1632,12 +1517,7 @@
             },
             "title": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -1645,12 +1525,7 @@
             },
             "body": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -1658,12 +1533,7 @@
             },
             "label": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -1671,12 +1541,7 @@
             },
             "metadata": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -1684,12 +1549,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -1906,12 +1766,7 @@
           "typography": {
             "display": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -1919,12 +1774,7 @@
             },
             "title": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -1932,12 +1782,7 @@
             },
             "body": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -1945,12 +1790,7 @@
             },
             "label": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -1958,12 +1798,7 @@
             },
             "metadata": {
               "family": "Geist Variable",
-              "fallbacks": [
-                "Geist",
-                "system-ui",
-                "-apple-system",
-                "sans-serif"
-              ],
+              "fallbacks": ["Geist", "system-ui", "-apple-system", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -1971,12 +1806,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -2377,11 +2207,7 @@
           "typography": {
             "display": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -2389,11 +2215,7 @@
             },
             "title": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -2401,11 +2223,7 @@
             },
             "body": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -2413,11 +2231,7 @@
             },
             "label": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -2425,11 +2239,7 @@
             },
             "metadata": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -2437,12 +2247,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -2659,11 +2464,7 @@
           "typography": {
             "display": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -2671,11 +2472,7 @@
             },
             "title": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -2683,11 +2480,7 @@
             },
             "body": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -2695,11 +2488,7 @@
             },
             "label": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -2707,11 +2496,7 @@
             },
             "metadata": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -2719,12 +2504,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -3125,11 +2905,7 @@
           "typography": {
             "display": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -3137,11 +2913,7 @@
             },
             "title": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -3149,11 +2921,7 @@
             },
             "body": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -3161,11 +2929,7 @@
             },
             "label": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -3173,11 +2937,7 @@
             },
             "metadata": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -3185,12 +2945,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -3407,11 +3162,7 @@
           "typography": {
             "display": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -3419,11 +3170,7 @@
             },
             "title": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 700,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -3431,11 +3178,7 @@
             },
             "body": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -3443,11 +3186,7 @@
             },
             "label": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -3455,11 +3194,7 @@
             },
             "metadata": {
               "family": "Manrope Variable",
-              "fallbacks": [
-                "Manrope",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Manrope", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -3467,12 +3202,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -3872,11 +3602,7 @@
           "typography": {
             "display": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -3884,11 +3610,7 @@
             },
             "title": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -3896,11 +3618,7 @@
             },
             "body": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -3908,11 +3626,7 @@
             },
             "label": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -3920,12 +3634,7 @@
             },
             "metadata": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 500,
               "size": "0.6875rem",
               "lineHeight": "1.35",
@@ -3933,12 +3642,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -4155,11 +3859,7 @@
           "typography": {
             "display": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -4167,11 +3867,7 @@
             },
             "title": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -4179,11 +3875,7 @@
             },
             "body": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -4191,11 +3883,7 @@
             },
             "label": {
               "family": "Inter Tight Variable",
-              "fallbacks": [
-                "Inter Tight",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter Tight", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -4203,12 +3891,7 @@
             },
             "metadata": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 500,
               "size": "0.6875rem",
               "lineHeight": "1.35",
@@ -4216,12 +3899,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -4447,11 +4125,7 @@
           "typography": {
             "display": {
               "family": "Source Serif 4 Variable",
-              "fallbacks": [
-                "Source Serif 4",
-                "Georgia",
-                "serif"
-              ],
+              "fallbacks": ["Source Serif 4", "Georgia", "serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -4459,11 +4133,7 @@
             },
             "title": {
               "family": "Source Serif 4 Variable",
-              "fallbacks": [
-                "Source Serif 4",
-                "Georgia",
-                "serif"
-              ],
+              "fallbacks": ["Source Serif 4", "Georgia", "serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -4471,11 +4141,7 @@
             },
             "body": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -4483,11 +4149,7 @@
             },
             "label": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -4495,11 +4157,7 @@
             },
             "metadata": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -4507,12 +4165,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",
@@ -4729,11 +4382,7 @@
           "typography": {
             "display": {
               "family": "Source Serif 4 Variable",
-              "fallbacks": [
-                "Source Serif 4",
-                "Georgia",
-                "serif"
-              ],
+              "fallbacks": ["Source Serif 4", "Georgia", "serif"],
               "weight": 600,
               "size": "clamp(2rem, 4vw, 3.5rem)",
               "lineHeight": "1.05",
@@ -4741,11 +4390,7 @@
             },
             "title": {
               "family": "Source Serif 4 Variable",
-              "fallbacks": [
-                "Source Serif 4",
-                "Georgia",
-                "serif"
-              ],
+              "fallbacks": ["Source Serif 4", "Georgia", "serif"],
               "weight": 600,
               "size": "clamp(1.5rem, 2.5vw, 2rem)",
               "lineHeight": "1.15",
@@ -4753,11 +4398,7 @@
             },
             "body": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 400,
               "size": "0.875rem",
               "lineHeight": "1.5",
@@ -4765,11 +4406,7 @@
             },
             "label": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 600,
               "size": "0.8125rem",
               "lineHeight": "1.25",
@@ -4777,11 +4414,7 @@
             },
             "metadata": {
               "family": "Inter Variable",
-              "fallbacks": [
-                "Inter",
-                "system-ui",
-                "sans-serif"
-              ],
+              "fallbacks": ["Inter", "system-ui", "sans-serif"],
               "weight": 500,
               "size": "0.75rem",
               "lineHeight": "1.35",
@@ -4789,12 +4422,7 @@
             },
             "code": {
               "family": "Geist Mono Variable",
-              "fallbacks": [
-                "Geist Mono",
-                "ui-monospace",
-                "SFMono-Regular",
-                "monospace"
-              ],
+              "fallbacks": ["Geist Mono", "ui-monospace", "SFMono-Regular", "monospace"],
               "weight": 400,
               "size": "0.8125rem",
               "lineHeight": "1.45",

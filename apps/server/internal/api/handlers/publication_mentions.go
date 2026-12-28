@@ -143,8 +143,9 @@ func normalizeMentionProjectionEcho(input RenditionSegmentInput, old models.Rend
 }
 
 func projectRenditionMentionText(output RenditionResponse, rendition models.Rendition, account models.SocialAccount, canonical []models.PublicationSegment) RenditionResponse {
+	sources := responseSources(output.Segments, canonical)
 	for i, segment := range output.Segments {
-		output.Segments[i] = projectSegmentMentionText(segment, rendition, account, canonical, len(output.Segments))
+		output.Segments[i] = projectSegmentMentionText(segment, rendition, account, sources[i], len(output.Segments))
 		if i == 0 && (output.Description == segment.Description || segment.Settings[publicationsource.CaptionMentionsKey] != nil) {
 			output.Description = output.Segments[i].Description
 		}

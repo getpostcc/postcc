@@ -123,7 +123,7 @@ func TestClientConnectionPersistsGrantAndRejectsRevokedMembership(t *testing.T) 
 func TestConnectingCountsTheOrganizationsAccounts(t *testing.T) {
 	db := createTestDB(t)
 	plan := entitlements.NewSubscriptionService(db, entitlements.NewCloudBootstrapService()).
-		WithFreePlan(entitlements.PlanSnapshot{PlanID: "free", Limits: map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 1}})
+		WithoutPlan(map[entitlements.LimitKey]int64{entitlements.LimitSocialAccounts: 1})
 	saver := NewAccountSaver(db, crypto.NewTokenEncryptor("test-secret-key-for-testing-only"), plan)
 	seedWorkspaceMember(t, db, "workspace-a", "owner")
 	_, err := db.NewInsert().Model(&models.Workspace{ID: "workspace-b", OrganizationID: "organization-workspace-a", Name: "B"}).Exec(t.Context())

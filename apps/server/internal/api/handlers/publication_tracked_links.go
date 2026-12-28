@@ -129,7 +129,7 @@ func remapSharedTrackedLinks(ctx context.Context, db bun.IDB, segment models.Pub
 	if err := db.NewSelect().TableExpr("rendition_segments AS output").
 		ColumnExpr("rendition.social_account_id, output.body_override, output.publication_segment_id, output.source_overrides_json").
 		Join("JOIN renditions AS rendition ON rendition.id = output.rendition_id").
-		Where("rendition.publication_id = ?", segment.PublicationID).Scan(ctx, &rows); err != nil {
+		Where("rendition.publication_id = ? AND NOT output.part_removed", segment.PublicationID).Scan(ctx, &rows); err != nil {
 		return nil, err
 	}
 	own := map[string]bool{}

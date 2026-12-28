@@ -623,12 +623,6 @@ in
             OPENPOST_PADDLE_CLIENT_TOKEN=${config.sops.placeholder.openpost_paddle_client_token}
             OPENPOST_PADDLE_WEBHOOK_SECRET=${config.sops.placeholder.openpost_paddle_webhook_secret}
             OPENPOST_PADDLE_CHECKOUT_RETURN_URL=https://${cfg.domain}/checkout?status=success
-            OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID=pri_01m21bzkts6zxgzz8g5zd4x0zf
-            OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID=pri_01m21bzm6y19q2a85jf7pzg3mm
-            OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID=pri_01m21bzmrv1gnd4v169db6xmhw
-            OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID=pri_01m21bzn4qbkteczj2zq3bsj6y
-            OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID=pri_01m21bznnqq8bwqg0a5vfrpm3b
-            OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID=pri_01m21bzp1ajvekhqk2hn4xmj2h
           '';
           mode = "0400";
           restartUnits = openpostApplicationUnits;

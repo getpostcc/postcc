@@ -13,7 +13,7 @@ func TestLimitReasonSpeaksToPeople(t *testing.T) {
 	require.Contains(t, LimitReason(LimitMediaBytesUploadedMonthly, 500_000_000), "500 MB of uploads")
 	require.Equal(t, "Your plan does not include this.", LimitReason(LimitFeatureAnalytics, 0))
 	for _, key := range []LimitKey{
-		LimitWorkspaces, LimitSocialAccounts, LimitScheduledPostsMonthly, LimitPublishedPostsMonthly, LimitPublicationsMonthly,
+		LimitWorkspaces, LimitSocialAccounts, LimitScheduledPostsMonthly, LimitPublishedPostsMonthly, LimitXPostsMonthly,
 		LimitAIActionsMonthly, LimitMediaBytesStored, LimitMediaBytesUploadedMonthly, LimitProviderWriteCallsMonthly,
 		LimitTeamMembers, LimitPlatformX, LimitFeatureMessaging, LimitFeatureEngagement, LimitTrackedLinksMonthly,
 	} {
@@ -22,5 +22,9 @@ func TestLimitReasonSpeaksToPeople(t *testing.T) {
 		require.False(t, decision.Allowed)
 		require.NotContains(t, decision.Reason, "_")
 		require.NotContains(t, decision.Reason, "current")
+		require.NotContains(t, LimitReasonWithoutPlan(key, 3), "_")
+		require.NotContains(t, LimitReasonWithoutPlan(key, 3), "Your plan")
 	}
+	require.Equal(t, "Without a plan you can connect 5 accounts. Choose a plan with more accounts to connect another.", LimitReasonWithoutPlan(LimitSocialAccounts, 5))
+	require.Equal(t, "This comes with a plan. Choose one to use it.", LimitReasonWithoutPlan(LimitPlatformX, 0))
 }

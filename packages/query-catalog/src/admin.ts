@@ -3,12 +3,12 @@ import type { QueryFunctionContext } from "@tanstack/query-core";
 import { openPostQueryPolicy, queryStaleTime, stableQueryStaleTime } from "./policies";
 
 export type InstanceOverview = components["schemas"]["InstanceOverviewResponse"];
+export type InstanceMilestones = components["schemas"]["InstanceMilestonesResponse"];
 export type InstanceUserPage = components["schemas"]["InstanceUserPage"];
 export type AIPrompts = components["schemas"]["AIPromptsResponse"];
 export type InstanceSettings = components["schemas"]["InstanceSettingsResponse"];
 export type ProviderApp = components["schemas"]["ProviderAppResponse"];
 export type UpdateStatus = components["schemas"]["UpdateStatusResponse"];
-export type UserAllowanceGrants = components["schemas"]["ListUserAllowanceGrantsOutputBody"];
 export type InstanceUserSummary = components["schemas"]["InstanceUserSummaryResponse"];
 export type AdminUsersQuery = NonNullable<paths["/admin/users"]["get"]["parameters"]["query"]>;
 
@@ -23,6 +23,7 @@ export interface InstanceUsersFilters {
 
 export interface AdminQueryAPI {
   getInstanceOverview(signal: AbortSignal): Promise<InstanceOverview>;
+  getInstanceMilestones(signal: AbortSignal): Promise<InstanceMilestones>;
   listInstanceUsers(
     filters: NormalizedInstanceUsersFilters,
     signal: AbortSignal,
@@ -31,7 +32,6 @@ export interface AdminQueryAPI {
   getInstanceSettings(signal: AbortSignal): Promise<InstanceSettings>;
   listProviderApps(signal: AbortSignal): Promise<ProviderApp[]>;
   getUpdateStatus(signal: AbortSignal): Promise<UpdateStatus>;
-  listUserAllowanceGrants(userID: string, signal: AbortSignal): Promise<UserAllowanceGrants>;
   getInstanceUserSummary(userID: string, signal: AbortSignal): Promise<InstanceUserSummary>;
 }
 
@@ -40,6 +40,7 @@ const adminRoot = ["openpost", "v1", "admin"] as const;
 export const adminQueryKeys = {
   all: adminRoot,
   overview: () => [...adminRoot, "overview"] as const,
+  milestones: () => [...adminRoot, "milestones"] as const,
   usersRoot: () => [...adminRoot, "users"] as const,
   users: (filters: InstanceUsersFilters) =>
     [...adminRoot, "users", normalizeInstanceUsersFilters(filters)] as const,
@@ -47,8 +48,6 @@ export const adminQueryKeys = {
   instanceSettings: () => [...adminRoot, "instance-settings"] as const,
   providerApps: () => [...adminRoot, "provider-apps"] as const,
   updateStatus: () => [...adminRoot, "update-status"] as const,
-  userAllowanceGrants: (userID: string) =>
-    [...adminRoot, "users", "allowance-grants", userID] as const,
   userSummary: (userID: string) => [...adminRoot, "users", "summary", userID] as const,
 };
 
@@ -58,6 +57,16 @@ export function instanceOverviewQueryOptions(api: Pick<AdminQueryAPI, "getInstan
     ...openPostQueryPolicy(queryStaleTime),
     queryKey,
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) => api.getInstanceOverview(signal),
+  };
+}
+
+export function instanceMilestonesQueryOptions(api: Pick<AdminQueryAPI, "getInstanceMilestones">) {
+  const queryKey = adminQueryKeys.milestones();
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getInstanceMilestones(signal),
   };
 }
 
@@ -112,8 +121,6 @@ export function updateStatusQueryOptions(api: Pick<AdminQueryAPI, "getUpdateStat
   };
 }
 
-// What raises one user's free plan limits: starter task rewards and an
-// administrator's adjustments. An administrator edits it, so every open reads it again.
 // Usage moves as the person posts, so a summary is read again each time it is opened.
 export function instanceUserSummaryQueryOptions(
   api: Pick<AdminQueryAPI, "getInstanceUserSummary">,
@@ -126,19 +133,6 @@ export function instanceUserSummaryQueryOptions(
     enabled: Boolean(userID),
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
       api.getInstanceUserSummary(userID, signal),
-  };
-}
-
-export function userAllowanceGrantsQueryOptions(
-  api: Pick<AdminQueryAPI, "listUserAllowanceGrants">,
-  userID: string,
-) {
-  const queryKey = adminQueryKeys.userAllowanceGrants(userID);
-  return {
-    ...openPostQueryPolicy(0),
-    queryKey,
-    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
-      api.listUserAllowanceGrants(userID, signal),
   };
 }
 

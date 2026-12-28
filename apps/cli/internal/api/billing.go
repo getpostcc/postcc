@@ -19,13 +19,13 @@ type BillingStatus struct {
 }
 
 type BillingURL struct {
-	URL             string `json:"url"`
-	ID              string `json:"id,omitempty"`
-	PlanID          string `json:"plan_id,omitempty"`
-	BillingPeriod   string `json:"billing_period,omitempty"`
-	ProviderPriceID string `json:"provider_price_id,omitempty"`
-	TrialEndsAt     string `json:"trial_ends_at,omitempty"`
-	ReturnURL       string `json:"return_url,omitempty"`
+	URL           string `json:"url"`
+	ID            string `json:"id,omitempty"`
+	PlanID        string `json:"plan_id,omitempty"`
+	BillingPeriod string `json:"billing_period,omitempty"`
+	TrialDays     int    `json:"trial_days,omitempty"`
+	FirstChargeAt string `json:"first_charge_at,omitempty"`
+	ReturnURL     string `json:"return_url,omitempty"`
 }
 
 func (c *Client) BillingStatus(ctx context.Context, workspaceID string) (*BillingStatus, error) {

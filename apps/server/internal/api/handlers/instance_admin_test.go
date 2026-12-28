@@ -348,6 +348,14 @@ func TestInstanceAdminUserPlanOverride(t *testing.T) {
 	t.Parallel()
 
 	srv := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	// The organization pays for its plan: a gift would hide that here while
+	// the payments go on.
+	refused := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"})
+	require.Equal(t, http.StatusConflict, refused.Code, refused.Body.String())
+	_, err := srv.db.NewUpdate().Model((*models.BillingSubscription)(nil)).Set("status = ?", "canceled").
+		Where("organization_id = ?", "organization-1").Exec(t.Context())
+	require.NoError(t, err)
+
 	assignResp := srv.put(t, "/api/v1/admin/users/user-2/plan", map[string]any{"plan_id": "team"})
 	require.Equal(t, http.StatusOK, assignResp.Code, assignResp.Body.String())
 
@@ -449,6 +457,11 @@ func TestInstanceAdminOverviewNamesWhatNeedsAttention(t *testing.T) {
 
 func TestInstanceAdminUserSummaryReadsTheirWorkspacesAndOwnUsage(t *testing.T) {
 	server := newInstanceAdminTestServer(t, true, browserSessionTestAuthenticator())
+	source := "newsletter"
+	_, err := server.db.NewInsert().Model(&models.UserSignUp{
+		UserID: "user-2", Surface: "web", Method: "google", Source: &source, LandingPage: "/pricing/", Country: "BR", CreatedAt: time.Now(),
+	}).Exec(t.Context())
+	require.NoError(t, err)
 
 	resp := server.get(t, "/api/v1/admin/users/user-2/summary", "web-token")
 	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
@@ -458,6 +471,7 @@ func TestInstanceAdminUserSummaryReadsTheirWorkspacesAndOwnUsage(t *testing.T) {
 		{ID: "workspace-1", Name: "First workspace", Role: models.WorkspaceRoleAdmin},
 		{ID: "workspace-2", Name: "Second workspace", Role: models.WorkspaceRoleEditor},
 	}, owner.Workspaces)
+	require.Equal(t, &InstanceUserSignUp{Surface: "web", Method: "google", Source: &source, LandingPage: "/pricing/", Country: "BR"}, owner.SignUp)
 	require.Equal(t, "workspace-1", owner.UsageWorkspaceID)
 	require.NotNil(t, owner.Usage)
 	accounts := -1
@@ -477,6 +491,7 @@ func TestInstanceAdminUserSummaryReadsTheirWorkspacesAndOwnUsage(t *testing.T) {
 		{ID: "workspace-1", Name: "First workspace", Role: models.WorkspaceRoleViewer},
 	}, member.Workspaces)
 	require.Nil(t, member.Usage)
+	require.Nil(t, member.SignUp, "nothing was recorded for older accounts")
 
 	require.Equal(t, http.StatusNotFound, server.get(t, "/api/v1/admin/users/nobody/summary", "web-token").Code)
 }

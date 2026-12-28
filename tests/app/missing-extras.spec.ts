@@ -7,7 +7,7 @@ import { authenticatePage, createPublication, createWorkspace, registerUser } fr
 // This server has no YouTube app, so nothing here can reach the platform.
 async function videoWithoutItsCover(
   request: Parameters<typeof registerUser>[0],
-  extras: { extra: string; reason: string }[],
+  extras: { extra: string; reason: string; adding_since?: string; waits_until?: string }[],
 ) {
   const { token } = await registerUser(request, `extras-${randomUUID()}@example.com`);
   const workspace = await createWorkspace(request, token, "Extras studio");
@@ -71,7 +71,37 @@ test("a published video names what it is missing, and adding it never publishes 
 });
 
 test.describe("phone", () => {
-  test.use({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  test.use({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+    timezoneId: "Asia/Shanghai",
+  });
+
+  test("what waits for YouTube's next day says when it goes on and asks for nothing", async ({
+    page,
+    request,
+  }) => {
+    const { token, workspace, publication } = await videoWithoutItsCover(request, [
+      {
+        extra: "caption",
+        reason: "busy",
+        adding_since: new Date().toISOString(),
+        waits_until: "2099-01-05T08:20:00Z",
+      },
+    ]);
+    execute(
+      `UPDATE publications SET actual_run_at='2026-12-01T10:05:00Z' WHERE id='${publication.id}';`,
+    );
+    await authenticatePage(page, token, { interfaceMode: "simple" });
+    await page.goto(`/publications/${publication.id}?workspace_id=${workspace.id}`);
+    const notice = page.getByTestId("missing-extras");
+    await expect(notice).toContainText("PostCC has used most of what YouTube allows it in a day");
+    // Both times are the workspace's, wherever the browser is.
+    await expect(notice).toContainText(/adds this by itself after Jan 5, 2099, 8:20\sAM/);
+    await expect(page.getByText(/^Dec 1, 2026, 10:05\sAM$/).first()).toBeVisible();
+    await expect(notice.getByRole("button")).toHaveCount(0);
+    await expect(notice).toBeInViewport();
+  });
 
   test("the notice and its buttons fit the screen", async ({ page, request }) => {
     const { token, workspace, publication } = await videoWithoutItsCover(request, [

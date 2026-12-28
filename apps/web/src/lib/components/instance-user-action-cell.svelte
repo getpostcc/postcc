@@ -12,18 +12,9 @@
 		disabled?: boolean;
 		onImpersonate: (user: InstanceUser) => void;
 		onChangePlan: (user: InstanceUser) => void;
-		/** Present where the instance has a free plan whose limits can be raised. */
-		onAdjustAllowance?: (user: InstanceUser) => void;
 	}
 
-	let {
-		user,
-		busy,
-		disabled = false,
-		onImpersonate,
-		onChangePlan,
-		onAdjustAllowance
-	}: Props = $props();
+	let { user, busy, disabled = false, onImpersonate, onChangePlan }: Props = $props();
 </script>
 
 <div class="flex flex-wrap items-center gap-1.5">
@@ -43,20 +34,6 @@
 		{/if}
 		{m.settings_instance_change_plan()}
 	</Button>
-	{#if onAdjustAllowance}
-		<Button
-			variant="outline"
-			size="sm"
-			onclick={() => onAdjustAllowance(user)}
-			disabled={busy || disabled}
-			aria-label={m.settings_instance_adjust_allowance_user({
-				user: user.display_name.trim() || user.email
-			})}
-		>
-			<ThemeIcon role="add" class="size-3.5" />
-			{m.settings_instance_adjust_allowance()}
-		</Button>
-	{/if}
 	{#if user.is_admin}
 		<span class="text-xs text-muted-foreground">{m.common_not_available()}</span>
 	{:else}

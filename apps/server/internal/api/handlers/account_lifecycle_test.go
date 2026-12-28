@@ -104,12 +104,24 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	// A payment page is still open somewhere.
+	_, err = db.NewInsert().Model(&models.BillingCheckoutAttempt{
+		CheckoutAttemptID: "chkat_open", OrganizationID: "org-1", UserID: "user-1", Provider: "paddle",
+		PlanID: "founder", BillingPeriod: "monthly", Status: "created", CreatedAt: now, UpdatedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+
 	deleted := jsonRequest(t, e, http.MethodDelete, "/api/v1/auth/account", map[string]string{
 		"current_password": "current-password-123",
 		"confirm_email":    "person@example.com",
 	}, token)
 	require.Equal(t, http.StatusOK, deleted.Code, deleted.Body.String())
 	require.Contains(t, deleted.Header().Get("Set-Cookie"), "Max-Age=0")
+	// Paying it now is ended and paid back: billing goes by this row.
+	var givenUp models.BillingCheckoutCancellation
+	require.NoError(t, db.NewSelect().Model(&givenUp).Scan(t.Context()))
+	require.Equal(t, "chkat_open", givenUp.CheckoutAttemptID)
+	require.Equal(t, "org-1", givenUp.OrganizationID)
 	require.ElementsMatch(t, []string{"avatars/user-1.png", "media-file.png", "thumb-sm.png"}, storage.deleted)
 
 	for table := range map[string]struct{}{
@@ -125,7 +137,7 @@ func TestAccountExportOmitsSecretsAndDeletionRemovesPersonalData(t *testing.T) {
 	requireNoReferences(t, db, []string{
 		"user-1", "org-1", "workspace-1", "account-1", "media-1", "publication-1", "segment-1",
 		"rendition-1", "rendition-segment-1", "token-1", "job-1", session.ID,
-	})
+	}, "billing_checkout_cancellations")
 	var events []models.OrganizationLifecycleAuditEvent
 	require.NoError(t, db.NewSelect().Model(&events).Order("id").Scan(t.Context()))
 	require.Len(t, events, 2)
@@ -178,6 +190,21 @@ func TestAccountDeletionPreviewsOwnershipTransferAndBlocksActiveBilling(t *testi
 	require.Contains(t, codes, "active_billing")
 	require.Len(t, impact.OwnershipTransfers, 1)
 	require.Equal(t, "member@example.com", impact.OwnershipTransfers[0].SuccessorEmail)
+
+	// A member leaves while the organization keeps its plan, unless they are
+	// the one who pays for it.
+	impact, err = handler.loadDeletionImpact(principalCtx, "user-2")
+	require.NoError(t, err)
+	require.Empty(t, impact.Blockers)
+	_, err = db.NewInsert().Model(&models.BillingCheckoutAttempt{
+		CheckoutAttemptID: "checkout-1", OrganizationID: "org-1", WorkspaceID: "workspace-1", UserID: "user-2",
+		Provider: "paddle", ProviderSubscriptionID: "subscription-1", Status: "completed", CreatedAt: now, UpdatedAt: now,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	impact, err = handler.loadDeletionImpact(principalCtx, "user-2")
+	require.NoError(t, err)
+	require.Len(t, impact.Blockers, 1)
+	require.Equal(t, "active_billing", impact.Blockers[0].Code)
 }
 
 func TestOperatorDeletesAnAccountOnWrittenRequest(t *testing.T) {

@@ -5,14 +5,17 @@ import { openPostQueryPolicy, queryStaleTime, stableQueryStaleTime } from "./pol
 
 export type BillingStatus = components["schemas"]["BillingStatusResponse"];
 export type BillingCheckoutConfig = components["schemas"]["BillingCheckoutConfigResponse"];
+export type PlanOffer = components["schemas"]["PlanOfferResponse"];
 
 export interface BillingQueryAPI {
   getBillingStatus(workspaceId: string, signal: AbortSignal): Promise<BillingStatus>;
   getCheckoutConfig(signal: AbortSignal): Promise<BillingCheckoutConfig>;
+  getPlanOffer(workspaceId: string, signal: AbortSignal): Promise<PlanOffer>;
 }
 
 export const billingQueryKeys = {
   status: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "billing", "status"),
+  offer: (workspaceId: string) => openPostWorkspaceKey(workspaceId, "billing", "offer"),
   checkoutConfig: () => ["openpost", "v1", "billing", "checkout-config"] as const,
 };
 
@@ -48,5 +51,19 @@ export function billingCheckoutConfigQueryOptions(api: Pick<BillingQueryAPI, "ge
     ...openPostQueryPolicy(stableQueryStaleTime),
     queryKey,
     queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) => api.getCheckoutConfig(signal),
+  };
+}
+
+export function planOfferQueryOptions(
+  api: Pick<BillingQueryAPI, "getPlanOffer">,
+  workspaceId: string,
+) {
+  const queryKey = billingQueryKeys.offer(workspaceId);
+  return {
+    ...openPostQueryPolicy(queryStaleTime),
+    queryKey,
+    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }: QueryFunctionContext<typeof queryKey>) =>
+      api.getPlanOffer(workspaceId, signal),
   };
 }

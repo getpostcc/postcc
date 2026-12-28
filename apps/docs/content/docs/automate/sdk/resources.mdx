@@ -71,6 +71,8 @@ const [workspace] = await openpost.workspaces.list();
 | `events(id, limit?)`                                         | Ordered lifecycle history                                                            | `PostEvent[]`    |
 | `wait(id, options)`                                          | Poll until the post is `published` or `failed`                                       | `Post`           |
 
+After an `update` without `renditions`, `accounts_not_updated` names the accounts that kept their own version. `lost` lists a poll or link card that went with a part you removed. After an `update` with `renditions`, it names the accounts whose text of a removed part came back without `part_removed`; the server marked that text again.
+
 All of these return a promise. `PostAction` carries `message`, and `job_id` and `revision` when present. `wait` options are `timeoutMs` (default 120 000) and `intervalMs` (default 3 000); it throws a `timeout` error when the time runs out.
 
 ```ts

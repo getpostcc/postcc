@@ -88,6 +88,8 @@ export class ComposerClientError extends Error {
 	/** HTTP status and problem detail of the API response, read by `toUserMessage`. */
 	status?: number;
 	detail?: string;
+	/** The problem's machine-readable reason, such as `plan_required`. */
+	code?: string;
 
 	constructor(
 		readonly category: ComposerClientErrorCategory,

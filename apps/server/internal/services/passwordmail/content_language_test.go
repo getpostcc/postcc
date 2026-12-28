@@ -50,16 +50,16 @@ func TestIdentityEmailIsWrittenInTheRecipientsLanguage(t *testing.T) {
 
 func TestNotificationEmailTranslatesWhatTheServerWroteAndNamesTheProduct(t *testing.T) {
 	message := notificationMessage{
-		Title:          "This month's posts are running low",
-		Body:           "2 of 10 posts are left this month.",
+		Title:          "Nothing is planned for this week yet",
+		Body:           "2 posts ready for your review",
 		ActionURL:      "https://app.example.test/home",
 		PreferencesURL: "https://app.example.test/settings?tab=notifications",
 		Language:       "zh",
 	}
 	content, err := notificationContent(message)
 	require.NoError(t, err)
-	require.Equal(t, "PostCC：本月的条数快用完了", content.Subject)
-	require.Equal(t, "本月的条数快用完了\n\n本月还能发 2 条（共 10 条）。\n\n"+
+	require.Equal(t, "PostCC：这周还没有排作品", content.Subject)
+	require.Equal(t, "这周还没有排作品\n\n有 2 条作品等你审核\n\n"+
 		"到 PostCC 查看：\nhttps://app.example.test/home\n\n"+
 		"管理通知设置：\nhttps://app.example.test/settings?tab=notifications\n", content.Text)
 	require.Contains(t, content.HTML, `<a href="https://app.example.test/home">到 PostCC 查看</a>`)
@@ -73,6 +73,13 @@ func TestNotificationEmailTranslatesWhatTheServerWroteAndNamesTheProduct(t *test
 	require.Contains(t, english.Text, "PostCC could not send a direct message.")
 	require.Contains(t, english.Text, "Review in PostCC:\nhttps://app.example.test/home")
 	require.NotContains(t, english.Text+english.HTML+english.Subject, "OpenPost")
+}
+
+func TestALongerEmailKeepsItsParagraphs(t *testing.T) {
+	content, err := notificationContent(notificationMessage{Title: "Hello", Body: "One & two.\n\nThree."})
+	require.NoError(t, err)
+	require.Contains(t, content.Text, "One & two.\n\nThree.")
+	require.Contains(t, content.HTML, "<p>One &amp; two.</p><p>Three.</p>")
 }
 
 func TestInvitationEmailIsWrittenInTheChosenLanguage(t *testing.T) {

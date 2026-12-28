@@ -104,6 +104,7 @@ export type { OpenPostClientOptions } from "./client.js";
 export { OpenPostError, dispositionFor } from "./errors.js";
 export type { OpenPostErrorCode, OpenPostRetryDisposition } from "./errors.js";
 export type {
+  AccountNotUpdated,
   CreatePostInput,
   ListPostsQuery,
   Post,

@@ -725,7 +725,8 @@ function writeBrowserTelemetryPreference(preference: TelemetryPreference): void 
   document.cookie = attributes.join("; ");
 }
 
-function browserPrivacySignalEnabled(): boolean {
+/** Whether the browser asks not to be tracked. */
+export function browserPrivacySignalEnabled(): boolean {
   if (typeof navigator === "undefined") return false;
   const privacyNavigator = navigator as Navigator & {
     globalPrivacyControl?: boolean;

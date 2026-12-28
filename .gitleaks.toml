@@ -59,3 +59,19 @@ paths = [
 regexes = [
   '''^(?:3daf47b368ac4e64b2791a807b32fc05|b8d7b76210b84570bfa504515e240f66|Zq3\+HHO6\+8hYt4mFhvO7TYgq1UIaGASgqoj0pouz268=|v7-fixture-encryption-key-0123456789abcd)$''',
 ]
+
+[[allowlists]]
+description = "Error-report test: the public sample token of jwt.io, which the server must refuse to pass on"
+targetRules = ["jwt", "generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)apps/server/internal/api/handlers/diagnostics_test\.go$''']
+regexes = [
+  '''^eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U$''',
+]
+
+[[allowlists]]
+description = "App Store client test: a made-up appAccountToken, a UUID that says whose purchase it is and opens nothing"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''(?:^|/)apps/server/internal/services/appstore/client_test\.go$''']
+regexes = ['''^7e3fb204-2de4-4ff5-9b54-fc4ba1ab9e6a$''']

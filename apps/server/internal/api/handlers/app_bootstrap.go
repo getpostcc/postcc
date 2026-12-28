@@ -54,6 +54,7 @@ type AppBootstrapVersions struct {
 type AppBootstrapOutput struct {
 	Body struct {
 		AppVersions               AppBootstrapVersions           `json:"app_versions" required:"false" doc:"Versions of the phone app. Requests from an older one that change something answer 426 with the code app_outdated"`
+		Platforms                 []string                       `json:"platforms,omitempty" required:"false" nullable:"false" example:"[\"youtube\",\"bluesky\"]" doc:"Platforms everybody can connect now, in the order to show them. The hosted service sends it with or without a credential. Missing when the server has nothing to say"`
 		Authenticated             bool                           `json:"authenticated" doc:"Whether the request has a credential authorized for application bootstrap"`
 		User                      *AppBootstrapUserProfile       `json:"user"`
 		Workspaces                []WorkspaceResponse            `json:"workspaces" nullable:"false"`
@@ -69,6 +70,7 @@ type AppBootstrapHandler struct {
 	identity      *identity.Service
 	features      DeploymentFeatures
 	versions      *appversions.Service
+	openPlatforms func(ctx context.Context) []string
 }
 
 func NewAppBootstrapHandler(
@@ -92,6 +94,12 @@ func (h *AppBootstrapHandler) SetDeploymentFeatures(features DeploymentFeatures)
 // SetAppVersions tells the phone app which of its versions still work.
 func (h *AppBootstrapHandler) SetAppVersions(versions *appversions.Service) {
 	h.versions = versions
+}
+
+// SetOpenPlatforms tells the phone app which platforms to show before anybody
+// has signed in.
+func (h *AppBootstrapHandler) SetOpenPlatforms(openPlatforms func(ctx context.Context) []string) {
+	h.openPlatforms = openPlatforms
 }
 
 func (h *AppBootstrapHandler) appVersions(ctx context.Context, platform string) AppVersionNumbers {
@@ -120,6 +128,9 @@ func (h *AppBootstrapHandler) handleBootstrap(
 	out.Body.Workspaces = []WorkspaceResponse{}
 	out.Body.AppVersions = AppBootstrapVersions{
 		IOS: h.appVersions(ctx, appclient.IOS), Android: h.appVersions(ctx, appclient.Android),
+	}
+	if h.openPlatforms != nil {
+		out.Body.Platforms = h.openPlatforms(ctx)
 	}
 	userID := middleware.GetUserID(ctx)
 	if userID == "" {

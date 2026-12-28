@@ -199,24 +199,21 @@ func (s *Service) applyBillingNotificationUser(ctx context.Context, notification
 }
 
 func (s *Service) resolveBillingNotificationPlan(notification *paddleBillingNotification) {
-	planID := notification.checkout.PlanID
-	if planID == "" && notification.subscription != nil {
-		priceID, _ := subscriptionCatalogIDs(notification.subscription)
-		planID = s.planIDForProviderPrice(priceID)
+	planID := ""
+	if notification.subscription != nil {
+		offer, _ := offerFromKey(customDataString(paddlePlanPrice(notification.subscription.Items).CustomData, paddlePriceField))
+		planID = offer.PlanID
 	}
 	if planID == "" && notification.transaction != nil {
-		for _, item := range notification.transaction.Details.LineItems {
-			planID = s.planIDForProviderPrice(item.PriceID)
-			if planID != "" {
+		for _, item := range notification.transaction.Items {
+			if offer, known := offerFromKey(customDataString(item.Price.CustomData, paddlePriceField)); known {
+				planID = offer.PlanID
 				break
 			}
 		}
 	}
-	if plan, ok := s.paddle.Plans[planID]; ok {
-		notification.planName = textutil.FirstNonEmpty(plan.Name, planID)
-	} else {
-		notification.planName = textutil.FirstNonEmpty(planID, "Unavailable")
-	}
+	planID = textutil.FirstNonEmpty(planID, notification.checkout.PlanID)
+	notification.planName = textutil.FirstNonEmpty(canonicalPlanCatalog[planID].Name, planID, "Unavailable")
 }
 
 func (n paddleBillingNotification) discordPayload() discordWebhookPayload {
@@ -270,11 +267,14 @@ func (s *Service) billingNotificationCheckout(ctx context.Context, notification 
 	if len(customData) == 0 && notification.subscription != nil {
 		customData = notification.subscription.CustomData
 	}
-	attempt, err := s.checkoutAttempt(ctx, customDataString(customData, "checkout_id"))
-	if err != nil || attempt.OrganizationID != "" || notification.subscriptionID == "" {
-		return attempt, err
+	attempt, err := s.findCheckout(ctx, customDataString(customData, paddleCheckoutField), notification.subscriptionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return models.BillingCheckoutAttempt{}, nil
 	}
-	return s.checkoutAttemptForSubscription(ctx, notification.subscriptionID)
+	if err != nil {
+		return attempt, fmt.Errorf("loading the checkout for Discord notification: %w", err)
+	}
+	return attempt, nil
 }
 
 func (s *Service) billingNotificationOrganizationID(ctx context.Context, organizationID, subscriptionID string) (string, error) {
@@ -451,11 +451,4 @@ func userID(user *models.User) string {
 		return ""
 	}
 	return user.ID
-}
-
-func pointerString(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return strings.TrimSpace(*value)
 }

@@ -116,37 +116,6 @@ export function failureReason(publication: FailedPost): string {
 	);
 }
 
-/**
- * How many more posts fit this month. Posts that went out and posts already
- * waiting both take a place; an unlimited plan has no count to show.
- */
-export function postsLeft(item: {
-	unlimited: boolean;
-	limit: number;
-	used: number;
-	queued: number;
-}): number | undefined {
-	if (item.unlimited) return undefined;
-	return Math.max(0, item.limit - item.used - item.queued);
-}
-
-/**
- * How close a month's posts are to running out, by the server's rule
- * (notifications.AllowanceLevelFor): low is the last fifth of the limit, and at
- * least the last post.
- */
-export function allowanceLevel(item: {
-	unlimited: boolean;
-	limit: number;
-	used: number;
-	queued: number;
-}): 'fine' | 'low' | 'used_up' {
-	const left = postsLeft(item);
-	if (left === undefined) return 'fine';
-	if (left <= 0) return 'used_up';
-	return left <= Math.max(1, Math.floor(item.limit / 5)) ? 'low' : 'fine';
-}
-
 /** Weekly goals offered as one tap; anything else is typed in. */
 export const GOAL_PRESETS = [1, 3, 5] as const;
 /** The largest weekly goal the server accepts. */

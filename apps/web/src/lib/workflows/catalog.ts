@@ -490,7 +490,7 @@ export function commentTemplates(outreach = true) {
 							},
 							{
 								id: 'support',
-								label: m.preview_support(),
+								label: m.engagement_triage_support(),
 								description: m.workflows_route_support_help(),
 								steps: [handoff]
 							},

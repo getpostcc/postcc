@@ -71,7 +71,7 @@ func (h *IngestHandler) RegisterRoutes(api huma.API) {
 		Description:  "Public receiver for privacy-limited diagnostic reports sent by OpenPost instances. Strictly validated and quota-limited; accepted reports are forwarded to the maintainer channel.",
 		Tags:         []string{"Diagnostics"},
 		MaxBodyBytes: maxIngestRequestBytes,
-		Errors:       []int{400, 422, 429, 503},
+		Errors:       []int{400, 404, 422, 429},
 	}, func(_ context.Context, input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
 		return h.ingest(input)
 	})
@@ -79,7 +79,8 @@ func (h *IngestHandler) RegisterRoutes(api huma.API) {
 
 func (h *IngestHandler) ingest(input *IngestDiagnosticsInput) (*IngestDiagnosticsOutput, error) {
 	if h == nil || h.ingester == nil || !h.ingester.IngestEnabled() {
-		return nil, huma.Error503ServiceUnavailable("diagnostics ingest is not enabled")
+		// Not a 5xx: a stranger who tries a closed receiver is no failure to report.
+		return nil, huma.Error404NotFound("diagnostics ingest is not enabled")
 	}
 	report := diagnostics.Report{
 		InstallationID:  input.Body.InstallationID,

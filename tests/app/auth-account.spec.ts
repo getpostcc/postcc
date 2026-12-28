@@ -124,10 +124,8 @@ test.describe("auth onboarding", () => {
 
     await page.goto("/login");
     const policies = page.getByRole("navigation", { name: "PostCC policies", exact: true });
-    await expect(policies.getByRole("link")).toHaveCount(3);
-    await expect(
-      policies.getByRole("link", { name: "View full pricing", exact: true }),
-    ).toHaveAttribute("href", "https://getpostcc.com/pricing");
+    // Prices are asked for where a plan is chosen, not where somebody signs in.
+    await expect(policies.getByRole("link")).toHaveCount(2);
     await expect(
       policies.getByRole("link", { name: "Terms of service", exact: true }),
     ).toHaveAttribute("href", "https://getpostcc.com/terms");

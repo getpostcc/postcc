@@ -96,7 +96,10 @@ var configTestEnvKeys = []string{
 	"OPENPOST_OIDC_JIT_ENABLED",
 	"OPENPOST_OIDC_BOOTSTRAP_ALLOWLIST",
 	"OPENPOST_SSO_BREAK_GLASS_EMAILS",
-	"OPENPOST_OIDC_NATIVE_CALLBACK_URL",
+	"OPENPOST_APP_LINK_URL",
+	"OPENPOST_APP_IOS_ID",
+	"OPENPOST_APP_ANDROID_PACKAGE",
+	"OPENPOST_APP_ANDROID_FINGERPRINTS",
 	"OPENPOST_AUTH_GOOGLE_CLIENT_ID",
 	"OPENPOST_AUTH_GOOGLE_CLIENT_SECRET",
 	"OPENPOST_AUTH_APPLE_TEAM_ID",
@@ -178,16 +181,6 @@ var configTestEnvKeys = []string{
 	"OPENPOST_PADDLE_WEBHOOK_SECRET",
 	"OPENPOST_BILLING_DISCORD_WEBHOOK_URL",
 	"OPENPOST_PADDLE_CHECKOUT_RETURN_URL",
-	"OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID",
-	"OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID",
-	"OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID",
-	"OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID",
-	"OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID",
-	"OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID",
-	"OPENPOST_PADDLE_ADDON_ACCOUNT_MONTHLY_PRICE_ID",
-	"OPENPOST_PADDLE_ADDON_ACCOUNT_ANNUAL_PRICE_ID",
-	"OPENPOST_PADDLE_ADDON_MEMBER_MONTHLY_PRICE_ID",
-	"OPENPOST_PADDLE_ADDON_MEMBER_ANNUAL_PRICE_ID",
 }
 
 func TestLoadAndValidateAllowedPrivateNetworks(t *testing.T) {
@@ -405,94 +398,54 @@ func TestHostedRegistrationLimitAppliesToHostedOnly(t *testing.T) {
 	require.Zero(t, Load().HostedRegistrationLimit, "a negative number sets no limit")
 }
 
-func TestHostedTrialBelongsToTheHostedFreePlanAndCanBeChangedOrTurnedOff(t *testing.T) {
-	t.Setenv("OPENPOST_DATABASE_URL", "postgres://openpost@localhost/openpost")
-	t.Setenv("OPENPOST_EDITION", "cloud")
-	unset := Load()
-	require.Equal(t, 14, unset.HostedTrialDays, "a new sign-up gets 14 days of Pro unless the instance says otherwise")
-	require.Equal(t, "team", unset.HostedTrialPlan)
-
-	t.Setenv("OPENPOST_HOSTED_TRIAL_DAYS", "7")
-	t.Setenv("OPENPOST_HOSTED_TRIAL_PLAN", " Agency ")
-	hosted := Load()
-	require.Equal(t, 7, hosted.HostedTrialDays)
-	require.Equal(t, "agency", hosted.HostedTrialPlan)
-
-	t.Setenv("OPENPOST_HOSTED_TRIAL_DAYS", "0")
-	require.Zero(t, Load().HostedTrialDays, "zero turns the trial off")
-	t.Setenv("OPENPOST_HOSTED_TRIAL_DAYS", "7")
-
-	t.Setenv("OPENPOST_HOSTED_FREE_PLAN_ENABLED", "false")
-	require.Zero(t, Load().HostedTrialDays, "without the free plan there is nothing for a trial to lift")
-
-	t.Setenv("OPENPOST_HOSTED_FREE_PLAN_ENABLED", "true")
-	t.Setenv("OPENPOST_EDITION", "selfhost")
-	require.Zero(t, Load().HostedTrialDays)
-}
-
-func TestCloudWithTheFreePlanStartsBeforePaymentIsSetUp(t *testing.T) {
+func TestCloudStartsBeforePaymentIsSetUp(t *testing.T) {
 	withoutPayment := func() *Config {
 		cfg := validCloudRuntimeConfig()
 		cfg.PaddleAPIKey, cfg.PaddleEnvironment, cfg.PaddleClientToken, cfg.PaddleWebhookSecret = "", "", "", ""
-		cfg.PaddleFounderMonthlyPriceID, cfg.PaddleFounderAnnualPriceID = "", ""
-		cfg.PaddleTeamMonthlyPriceID, cfg.PaddleTeamAnnualPriceID = "", ""
-		cfg.PaddleAgencyMonthlyPriceID, cfg.PaddleAgencyAnnualPriceID = "", ""
 		return cfg
 	}
+	require.NoError(t, withoutPayment().ValidateRuntime())
 
-	subscriptionOnly := withoutPayment()
-	require.ErrorContains(t, subscriptionOnly.ValidateRuntime(), "OPENPOST_PADDLE_API_KEY")
-
-	free := withoutPayment()
-	free.HostedFreePlanEnabled = true
-	require.NoError(t, free.ValidateRuntime())
-
-	// Half a payment setup is a mistake with or without the free plan.
+	// Half a payment setup is a mistake.
 	partial := withoutPayment()
-	partial.HostedFreePlanEnabled = true
 	partial.PaddleEnvironment = "sandbox"
 	require.ErrorContains(t, partial.ValidateRuntime(), "OPENPOST_PADDLE_API_KEY")
+	require.ErrorContains(t, partial.ValidateRuntime(), "OPENPOST_PADDLE_WEBHOOK_SECRET")
 }
 
 func validCloudRuntimeConfig() *Config {
 	return &Config{
-		Edition:                     EditionCloud,
-		DatabaseURL:                 "postgres://openpost:secret@db.internal:5432/openpost?sslmode=require",
-		StorageDriver:               StorageDriverS3,
-		S3Region:                    "auto",
-		S3Bucket:                    "openpost-media",
-		S3AccessKeyID:               "access-key",
-		S3SecretAccessKey:           "secret-key",
-		S3PublicBaseURL:             "https://media.openpo.st",
-		S3ForcePathStyle:            true,
-		PaddleAPIKey:                "pdl_sdbx_token",
-		PaddleEnvironment:           "sandbox",
-		PaddleClientToken:           "test_client_token",
-		PaddleWebhookSecret:         "pdl_webhook_secret",
-		PaddleFounderMonthlyPriceID: "pri_founder_monthly",
-		PaddleFounderAnnualPriceID:  "pri_founder_annual",
-		PaddleTeamMonthlyPriceID:    "pri_team_monthly",
-		PaddleTeamAnnualPriceID:     "pri_team_annual",
-		PaddleAgencyMonthlyPriceID:  "pri_agency_monthly",
-		PaddleAgencyAnnualPriceID:   "pri_agency_annual",
-		LegalAcceptanceRequired:     true,
-		TermsURL:                    productbrand.TermsURL,
-		PrivacyURL:                  productbrand.PrivacyURL,
-		TermsVersion:                productbrand.TermsVersion,
-		PrivacyVersion:              productbrand.PrivacyVersion,
-		SupportEmail:                "openpost@rgo.pt",
-		EmailVerificationRequired:   true,
-		EmailProvider:               "smtp",
-		EmailFrom:                   "OpenPost <openpost@example.com>",
-		SMTPHost:                    "smtp.example.com",
-		SMTPPort:                    587,
-		SMTPFrom:                    "OpenPost <openpost@example.com>",
-		TelemetryEnabled:            true,
-		PostHogProjectToken:         "phc_test",
-		PostHogAPIHost:              "https://eu.i.posthog.com",
-		PostHogBrowserHost:          "https://e.example.com",
-		PostHogUIHost:               "https://eu.posthog.com",
-		TelemetryEnvironment:        "test",
+		Edition:                   EditionCloud,
+		DatabaseURL:               "postgres://openpost:secret@db.internal:5432/openpost?sslmode=require",
+		StorageDriver:             StorageDriverS3,
+		S3Region:                  "auto",
+		S3Bucket:                  "openpost-media",
+		S3AccessKeyID:             "access-key",
+		S3SecretAccessKey:         "secret-key",
+		S3PublicBaseURL:           "https://media.openpo.st",
+		S3ForcePathStyle:          true,
+		PaddleAPIKey:              "pdl_sdbx_token",
+		PaddleEnvironment:         "sandbox",
+		PaddleClientToken:         "test_client_token",
+		PaddleWebhookSecret:       "pdl_webhook_secret",
+		LegalAcceptanceRequired:   true,
+		TermsURL:                  productbrand.TermsURL,
+		PrivacyURL:                productbrand.PrivacyURL,
+		TermsVersion:              productbrand.TermsVersion,
+		PrivacyVersion:            productbrand.PrivacyVersion,
+		SupportEmail:              "openpost@rgo.pt",
+		EmailVerificationRequired: true,
+		EmailProvider:             "smtp",
+		EmailFrom:                 "OpenPost <openpost@example.com>",
+		SMTPHost:                  "smtp.example.com",
+		SMTPPort:                  587,
+		SMTPFrom:                  "OpenPost <openpost@example.com>",
+		TelemetryEnabled:          true,
+		PostHogProjectToken:       "phc_test",
+		PostHogAPIHost:            "https://eu.i.posthog.com",
+		PostHogBrowserHost:        "https://e.example.com",
+		PostHogUIHost:             "https://eu.posthog.com",
+		TelemetryEnvironment:      "test",
 	}
 }
 

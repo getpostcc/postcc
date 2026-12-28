@@ -16,16 +16,18 @@ const (
 	// asks every hosted user to accept again at their next sign-in, so change
 	// one only when that document's meaning changed, and to the date the new
 	// text took effect.
-	TermsVersion   = "2026-12-22"
-	PrivacyVersion = "2026-12-22"
+	TermsVersion   = "2026-12-28"
+	PrivacyVersion = "2026-12-28"
 	// HelpURL is the help center; its AI assistant guide explains MCP.
 	HelpURL            = SiteURL + "/help/"
 	AIAssistantHelpURL = HelpURL + "ai-assistant/"
 	// IconURL is the app icon, served by the website.
 	IconURL = SiteURL + "/app-icon.svg"
-	// AppAccountsCallbackURL opens the phone app after a person connected an
-	// account in the phone's browser. It is fixed: no request can choose it.
-	AppAccountsCallbackURL = "postcc://accounts/callback"
+	// AppOpenURL opens the phone app and carries nothing: any other app can
+	// register the same scheme. Results travel by applinks alone.
+	AppOpenURL = "postcc://open"
+	// AppAndroidPackage names the phone app on Android.
+	AppAndroidPackage = "com.getpostcc.app"
 	// SupportEmail receives questions from hosted users.
 	SupportEmail = "support@getpostcc.com"
 )

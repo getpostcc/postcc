@@ -16,7 +16,7 @@ function stored(overrides: Partial<Notification>): Notification {
 		id: 'notification-1',
 		user_id: 'user-1',
 		workspace_id: 'workspace-1',
-		type: 'allowance_low',
+		type: 'week_unplanned',
 		title: '',
 		body: '',
 		href: '/home',
@@ -105,26 +105,16 @@ describe('presentNotification', () => {
 		setLocale('zh', { reload: false });
 		await loadServerText();
 
-		const low = presentNotification(
-			stored({
-				title: "This month's posts are running low",
-				body: '2 of 10 posts are left this month.',
-				actions: [{ label: 'See this month', href: '/home', kind: 'primary' }]
-			})
-		);
-		expect(low.title).toBe('本月的条数快用完了');
-		expect(low.body).toBe('本月还能发 2 条（共 10 条）。');
-		expect(low.actions.map((action) => action.label)).toEqual(['看看本月用量']);
-
 		const week = presentNotification(
 			stored({
-				type: 'week_unplanned',
 				title: 'Nothing is planned for this week yet',
-				body: 'Schedule a post to keep your 4-week streak going.'
+				body: 'Schedule a post to keep your 4-week streak going.',
+				actions: [{ label: 'Plan this week', href: '/home', kind: 'primary' }]
 			})
 		);
 		expect(week.title).toBe('这周还没有排作品');
 		expect(week.body).toBe('排上一条，把连续 4 周的记录接下去。');
+		expect(week.actions.map((action) => action.label)).toEqual(['去排这周的作品']);
 
 		const failed = presentNotification(
 			stored({

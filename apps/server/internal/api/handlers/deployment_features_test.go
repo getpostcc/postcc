@@ -81,7 +81,6 @@ func TestCheckoutIsAvailableOnlyWhenThePaymentProviderIsSetUp(t *testing.T) {
 	t.Parallel()
 	complete := billing.PaddleConfig{
 		APIKey: "key", ClientToken: "token", Environment: "sandbox",
-		Plans: billing.DefaultPlanCatalog(billing.PaddlePriceIDs{Monthly: "pri_1"}, billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}),
 	}
 	available := func(change func(*billing.PaddleConfig)) bool {
 		config := complete
@@ -92,8 +91,5 @@ func TestCheckoutIsAvailableOnlyWhenThePaymentProviderIsSetUp(t *testing.T) {
 	require.False(t, available(func(c *billing.PaddleConfig) { c.APIKey = "" }))
 	require.False(t, available(func(c *billing.PaddleConfig) { c.ClientToken = "" }))
 	require.False(t, available(func(c *billing.PaddleConfig) { c.Environment = "" }))
-	require.False(t, available(func(c *billing.PaddleConfig) {
-		c.Plans = billing.DefaultPlanCatalog(billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{}, billing.PaddlePriceIDs{})
-	}))
 	require.False(t, (*billing.Service)(nil).CheckoutAvailable())
 }

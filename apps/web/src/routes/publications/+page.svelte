@@ -76,7 +76,7 @@
 	import { publicationDeleteKind, publicationMenuEntries } from '#lib/publications/post-menu.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverText } from '#lib/server-text.svelte.ts';
-	import { publicationStatusLabel, publicationStatusTextClass } from '#lib/publication-status.ts';
+	import { publicationLabel, publicationStatusTextClass } from '#lib/publication-status.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { dismissToast, showToast } from '#lib/toast.ts';
@@ -709,7 +709,7 @@
 	}
 
 	function statusBadgeLabel(post: ActivityItem): string {
-		const label = publicationStatusLabel(post.status);
+		const label = publicationLabel(post.publication);
 		const tabLabels = {
 			all: '',
 			scheduled: m.activity_tab_scheduled(),

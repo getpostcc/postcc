@@ -1,6 +1,5 @@
 <!--
-	PostCC: every limit of the current plan with what is used, as one list of
-	bars. The paid plan's page shows it; the free plan's page draws its own.
+	PostCC: every limit of the current plan with what is used, as one list of bars.
 -->
 <script lang="ts">
 	import type { WorkspaceAllowance } from '#lib/query/allowance.ts';
@@ -23,7 +22,7 @@
 				<span id={`plan-usage-bar-${row.item.key}`}>{row.label}</span>
 				<span class="text-muted-foreground tabular-nums">{row.text}</span>
 			</div>
-			{#if !row.item.unlimited}
+			{#if !row.item.unlimited && !row.alone}
 				<div
 					class="h-2 overflow-hidden rounded-full bg-muted"
 					role="progressbar"

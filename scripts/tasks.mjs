@@ -24,7 +24,7 @@ const options = new Set(rawScope?.startsWith("--") ? [rawScope, ...flags] : flag
 
 const surfaceScopes = ["frontend", "backend", "cli", "marketing", "docs"];
 const webScopes = ["frontend", "marketing", "docs"];
-const browserScopes = ["e2e", "e2e-app"];
+const browserScopes = ["e2e", "e2e-app", "e2e-plans"];
 
 const installWorkspace = bun("install", "--frozen-lockfile");
 const prepareDocsWorkspace = bunRun("--filter", "@openpost/docs", "prepare");
@@ -765,6 +765,11 @@ function testPlan(requestedScope, args = []) {
     "e2e-app": postgresTestStage(
       "application browser tests",
       bunX("playwright", "test", "--config", "tests/app/playwright.config.ts", ...args),
+    ),
+    // Buying a plan, against stand-ins for the payment provider and a platform.
+    "e2e-plans": postgresTestStage(
+      "plan and payment browser tests",
+      bunX("playwright", "test", "--config", "tests/plans/playwright.config.ts", ...args),
     ),
   };
 

@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -44,44 +45,49 @@ func renditionUpsertPositionsTx(ctx context.Context, tx bun.Tx, publicationID st
 	return positions, nil
 }
 
-// unpublishedRenditionInputsTx leaves out the destinations a post is already
-// published on. An edit changes what still has to go out. It must not turn a
-// published destination into a new one, which would be sent again. The
-// positions keep the order the author gave all of them.
-func unpublishedRenditionInputsTx(
+// replaceableRenditionInputsTx leaves out the destinations a post is already
+// published on, and the others that keep their rows. An edit changes what
+// still has to go out. It must not turn a published destination into a new
+// one, which would be sent again. The positions keep the order the author gave
+// all of them, and the IDs name the rows that stay.
+func replaceableRenditionInputsTx(
 	ctx context.Context,
 	tx bun.Tx,
 	publicationID string,
 	inputs []RenditionInput,
 	accounts map[string]models.SocialAccount,
-) ([]RenditionInput, map[renditionservice.TargetIdentity]int, error) {
-	var published []models.Rendition
-	if err := tx.NewSelect().Model(&published).
-		Where("publication_id = ? AND status = ?", publicationID, models.RenditionStatusPublished).
-		Scan(ctx); err != nil {
-		return nil, nil, err
+	stays stayingDestinations,
+) ([]RenditionInput, map[renditionservice.TargetIdentity]int, []string, error) {
+	var kept []models.Rendition
+	if err := tx.NewSelect().Model(&kept).Where("publication_id = ?", publicationID).Scan(ctx); err != nil {
+		return nil, nil, nil, err
 	}
-	if len(published) == 0 {
-		return inputs, nil, nil
+	kept = slices.DeleteFunc(kept, func(rendition models.Rendition) bool {
+		return rendition.Status != models.RenditionStatusPublished && !stays.keeps(rendition)
+	})
+	if len(kept) == 0 {
+		return inputs, nil, nil, nil
 	}
-	out := make(map[renditionservice.TargetIdentity]struct{}, len(published))
-	for _, rendition := range published {
+	out := make(map[renditionservice.TargetIdentity]string, len(kept))
+	for _, rendition := range kept {
 		target := publicationauth.RenditionTargetKey(rendition, accounts[rendition.SocialAccountID])
-		out[renditionservice.NewTargetIdentity(rendition.SocialAccountID, target)] = struct{}{}
+		out[renditionservice.NewTargetIdentity(rendition.SocialAccountID, target)] = rendition.ID
 	}
+	var keptIDs []string
 	left := make([]RenditionInput, 0, len(inputs))
 	positions := make(map[renditionservice.TargetIdentity]int, len(inputs))
 	for index, input := range inputs {
 		target, err := normalizeRenditionTargetKey(accounts[input.SocialAccountID], input.TargetKey, input.Settings)
 		if err != nil {
-			return nil, nil, huma.Error400BadRequest(err.Error())
+			return nil, nil, nil, huma.Error400BadRequest(err.Error())
 		}
 		identity := renditionservice.NewTargetIdentity(input.SocialAccountID, target)
-		if _, sent := out[identity]; sent {
+		if id, done := out[identity]; done {
+			keptIDs = append(keptIDs, id)
 			continue
 		}
 		positions[identity] = index
 		left = append(left, input)
 	}
-	return left, positions, nil
+	return left, positions, keptIDs, nil
 }

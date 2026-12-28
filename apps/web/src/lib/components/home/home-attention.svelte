@@ -1,8 +1,7 @@
 <!--
 	What needs the person before anything else: posts that failed, each with the
-	one step that fits its failure, posts whose account came back too late,
-	accounts whose authorization ran out, and a month's posts that are about to
-	run out.
+	one step that fits its failure, posts whose account came back too late, and
+	accounts whose authorization ran out.
 	The Posts page keeps the full per-account recovery controls.
 -->
 <script lang="ts">
@@ -31,7 +30,6 @@
 		late = [],
 		reconnect,
 		waits,
-		allowance,
 		workspaceId,
 		canEdit
 	}: {
@@ -41,10 +39,6 @@
 		reconnect: SocialAccount[];
 		/** Until when planned posts wait for an account, by account. */
 		waits?: Map<string, string>;
-		/** The month's posts when they are low or used up. */
-		allowance:
-			| { left: number; limit: number; renews: string; planHref: string | undefined }
-			| undefined;
 		workspaceId: string;
 		canEdit: boolean;
 	} = $props();
@@ -248,37 +242,6 @@
 					</li>
 				{/each}
 			</ul>
-		</div>
-	{/if}
-
-	{#if allowance}
-		<div
-			class={[
-				'mt-3 flex flex-wrap items-center gap-x-3 gap-y-2',
-				failed.length + late.length + reconnect.length > 0 && 'border-t pt-3'
-			]}
-			data-testid="home-attention-allowance"
-		>
-			<div class="min-w-0 flex-1 basis-40">
-				<h3 class="font-medium">
-					{allowance.left > 0
-						? m.home_attention_allowance_low({ left: allowance.left, limit: allowance.limit })
-						: m.home_allowance_none()}
-				</h3>
-				<p class="text-sm text-muted-foreground">
-					{m.home_allowance_renews({ date: allowance.renews })}
-				</p>
-			</div>
-			{#if allowance.planHref}
-				<Button
-					variant="outline"
-					size="sm"
-					class="min-h-11 md:min-h-9"
-					href={resolveAppPath(allowance.planHref)}
-				>
-					{m.settings_plan()}
-				</Button>
-			{/if}
 		</div>
 	{/if}
 </section>

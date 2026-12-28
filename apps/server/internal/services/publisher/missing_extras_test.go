@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/crypto"
+	"github.com/openpost/backend/internal/services/disabledaccounts/disabledtest"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/tokenmanager"
 	"github.com/stretchr/testify/require"
@@ -367,6 +368,26 @@ func TestARemovedAccountKeepsTheVideoAndAsksToReconnect(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, srv.runExtras(t, 0))
 	require.Equal(t, map[string]string{"thumbnail": deliveryfailure.ExtraReconnect}, reasons(srv.stored(t)))
+}
+
+// A cover that is still to come is left out while the owner is disabled.
+func TestADisabledOwnerGetsNothingAddedToTheVideo(t *testing.T) {
+	t.Parallel()
+	adapter := &videoPlatform{refuse: map[string]error{platform.ExtraThumbnail: &platform.HTTPError{StatusCode: http.StatusBadGateway}}}
+	srv := newExtrasFixture(t, adapter)
+	srv.publishVideo(t, adapter)
+	delete(adapter.refuse, platform.ExtraThumbnail)
+	_, err := srv.db.NewInsert().Model(&models.OrganizationMember{OrganizationID: "org-1", UserID: "user-1", Role: models.OrganizationRoleOwner}).Exec(t.Context())
+	require.NoError(t, err)
+
+	disabledtest.Set(t, srv.db, "user-1", true)
+	require.Error(t, srv.runExtras(t, 0))
+	require.Zero(t, adapter.addCalls)
+	require.Equal(t, map[string]string{"thumbnail": deliveryfailure.ExtraBusy}, reasons(srv.stored(t)))
+
+	disabledtest.Set(t, srv.db, "user-1", false)
+	require.NoError(t, srv.runExtras(t, 1))
+	require.Empty(t, srv.stored(t).MissingExtras)
 }
 
 // A replaced video starts with a list of its own.

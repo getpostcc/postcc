@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform/zernio"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -200,6 +201,7 @@ func (s Service) Complete(ctx context.Context, actor workspaceaccess.ActorFacts,
 	if err != nil {
 		return nil, err
 	}
+	milestones.Reach(ctx, s.DB, actor.UserID, milestones.ConnectedAccount)
 	return accounts, nil
 }
 

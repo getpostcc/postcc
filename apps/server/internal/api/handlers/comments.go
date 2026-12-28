@@ -203,6 +203,9 @@ func (h *CommentHandler) replyToComment(api huma.API) {
 			Message: input.Body.Body,
 		})
 		if err != nil {
+			if refusal := planRequired(err); refusal != nil {
+				return nil, refusal
+			}
 			return nil, huma.Error500InternalServerError("failed to queue comment reply")
 		}
 		return commentActionMessage("comment reply queued", jobID), nil

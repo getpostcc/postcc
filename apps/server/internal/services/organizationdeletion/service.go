@@ -10,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/models"
-	"github.com/openpost/backend/internal/services/allowancecarry"
 	"github.com/openpost/backend/internal/services/appbranding"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
@@ -100,29 +99,40 @@ func (s *Service) CancelPendingCheckouts(ctx context.Context, organizationID str
 		if _, err := loadCurrentOwner(txCtx, tx, organizationID, actor.UserID); err != nil {
 			return err
 		}
-		var attempts []models.BillingCheckoutAttempt
-		if err := tx.NewSelect().Model(&attempts).
-			Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").
-			Scan(txCtx); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		for _, attempt := range attempts {
-			boundary := &models.BillingCheckoutCancellation{
-				CheckoutAttemptID: attempt.CheckoutAttemptID, OrganizationID: organizationID,
-				Provider: attempt.Provider, CanceledAt: s.now().UTC(),
-			}
-			if _, err := tx.NewInsert().Model(boundary).On("CONFLICT DO NOTHING").Exec(txCtx); err != nil {
-				return err
-			}
-		}
-		result, err := tx.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).Set("status = ?", "canceled").Set("updated_at = ?", s.now()).Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").Exec(txCtx)
-		if err != nil {
-			return err
-		}
-		canceled, _ = result.RowsAffected()
-		return nil
+		var err error
+		canceled, err = cancelOpenCheckouts(txCtx, tx, organizationID, s.now())
+		return err
 	})
 	return canceled, err
+}
+
+// cancelOpenCheckouts gives up every checkout nobody paid yet. Its order may be
+// paid all the same, even after the organization is gone; what is written here
+// is how billing then knows to end that subscription and pay it back. The
+// caller holds the organization's lock.
+func cancelOpenCheckouts(ctx context.Context, tx bun.Tx, organizationID string, now time.Time) (int64, error) {
+	var attempts []models.BillingCheckoutAttempt
+	if err := tx.NewSelect().Model(&attempts).
+		Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").
+		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	for _, attempt := range attempts {
+		boundary := &models.BillingCheckoutCancellation{
+			CheckoutAttemptID: attempt.CheckoutAttemptID, OrganizationID: organizationID,
+			Provider: attempt.Provider, CanceledAt: now.UTC(),
+		}
+		if _, err := tx.NewInsert().Model(boundary).On("CONFLICT DO NOTHING").Exec(ctx); err != nil {
+			return 0, err
+		}
+	}
+	result, err := tx.NewUpdate().Model((*models.BillingCheckoutAttempt)(nil)).
+		Set("status = ?", "canceled").Set("updated_at = ?", now).
+		Where("organization_id = ? AND status = ? AND provider_subscription_id = ''", organizationID, "created").Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 func (s *Service) Delete(ctx context.Context, organizationID string, actor Actor, confirmation Confirmation) error {
@@ -175,11 +185,6 @@ func (s *Service) deleteInTx(ctx context.Context, tx bun.Tx, organizationID, act
 	if _, err := tx.NewInsert().Model(event).Exec(ctx); err != nil {
 		return err
 	}
-	// The free plan's rewards and this month's usage follow the people, so a
-	// new organization does not start them over.
-	if err := allowancecarry.Keep(ctx, tx, current.ID, s.now()); err != nil {
-		return err
-	}
 	if err := workspacedeletion.DeleteWorkspaceData(ctx, tx, workspaceIDs, s.decryptor); err != nil {
 		return err
 	}
@@ -208,7 +213,7 @@ func workspaceIDs(workspaces []Workspace) []string {
 // Workspaces under the lock, and removes the Organization and its Workspaces
 // inside an existing transaction. It returns the collected object keys and
 // enqueued storage-cleanup job IDs so callers can attempt immediate blob
-// deletion after commit.
+// deletion after commit. A checkout nobody paid yet is given up with it.
 func DeleteOrganizationInTx(
 	ctx context.Context,
 	tx bun.Tx,
@@ -216,6 +221,9 @@ func DeleteOrganizationInTx(
 	decryptors ...workspacedeletion.AcceptURLDecryptor,
 ) ([]string, []string, error) {
 	if err := organizationguard.LockOrganization(ctx, tx, organizationID); err != nil {
+		return nil, nil, err
+	}
+	if _, err := cancelOpenCheckouts(ctx, tx, organizationID, time.Now()); err != nil {
 		return nil, nil, err
 	}
 	var workspaces []models.Workspace
@@ -372,9 +380,27 @@ func loadOrganizationWorkspaces(ctx context.Context, db organizationDB, organiza
 	return workspaces, ids, nil
 }
 
+// inPhoneStore is the billing state of a plan that a phone store goes on
+// charging for.
+const inPhoneStore = "in_phone_store"
+
 func loadBillingState(ctx context.Context, db organizationDB, organizationID string) (string, error) {
 	var subscription models.BillingSubscription
 	err := db.NewSelect().Model(&subscription).Where("organization_id = ?", organizationID).Scan(ctx)
+	if err == nil && subscription.Provider == models.BillingProviderAdmin {
+		// Nobody is charged for a gifted plan, so it stops nothing.
+		return "none", nil
+	}
+	if err == nil && subscription.InPhoneStore() {
+		// Only its customer can cancel there. Once that is done nothing more is
+		// charged, and what is left of the period may go with the Organization.
+		if subscription.CancelAtPeriodEnd {
+			return "canceled", nil
+		}
+		if status := strings.ToLower(subscription.Status); status != "canceled" {
+			return inPhoneStore, nil
+		}
+	}
 	if err == nil {
 		billingState := strings.ToLower(strings.TrimSpace(subscription.Status))
 		if billingState == "" {
@@ -390,7 +416,11 @@ func loadBillingState(ctx context.Context, db organizationDB, organizationID str
 
 func (s *Service) deletionBlockers(ctx context.Context, db organizationDB, organizationID, billingState string, pending workspacedeletion.PendingWork) ([]Blocker, error) {
 	blockers := []Blocker{}
-	if billingState != "none" && billingState != "canceled" {
+	switch billingState {
+	case "none", "canceled":
+	case inPhoneStore:
+		blockers = append(blockers, Blocker{Code: "active_store_billing", Message: "Cancel the subscription in the App Store or on Google Play, where it was bought, before deleting this Organization"})
+	default:
 		blockers = append(blockers, Blocker{Code: "active_billing", Message: "Resolve the Paddle subscription and wait for Paddle to confirm a canceled state before deleting this Organization"})
 	}
 	pendingCheckout, err := db.NewSelect().Model((*models.BillingCheckoutAttempt)(nil)).Where("organization_id = ? AND LOWER(status) != ?", organizationID, "canceled").Exists(ctx)

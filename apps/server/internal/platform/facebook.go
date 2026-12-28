@@ -512,7 +512,8 @@ func isMetaRobotsBlockedMediaError(body []byte) bool {
 
 func (f *FacebookAdapter) finishHostedVideo(ctx context.Context, accessToken, pageID, edge, label, videoID string, finishValues map[string]string, req *PublishRequest) (string, error) {
 	if err := req.Checkpoint(pendingFacebookVideo("publishing", videoID)); err != nil {
-		return "", err
+		// Facebook was not asked, so the video still waits to be published.
+		return "", &facebookVideoFailure{result: pendingFacebookVideo("processing", videoID), err: err}
 	}
 	finishValues["upload_phase"] = "finish"
 	finishValues["video_id"] = videoID

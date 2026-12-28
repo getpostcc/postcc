@@ -22,6 +22,9 @@ func (commands publicationApplication) sendLate(ctx context.Context, publication
 		if err := lockOrganizationForPublicationMutationTx(ctx, tx, publication.ID); err != nil {
 			return err
 		}
+		if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
+			return err
+		}
 		if err := lockPublicationMutationTx(ctx, tx, publication.ID); err != nil {
 			return err
 		}
@@ -29,6 +32,9 @@ func (commands publicationApplication) sendLate(ctx context.Context, publication
 			return err
 		}
 		if err := commands.handler.rejectProcessingPrimaryPublicationJobTx(ctx, tx, publication.ID); err != nil {
+			return err
+		}
+		if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
 			return err
 		}
 		runAt, err := reconnectwait.FreeTime(ctx, tx, rendition.SocialAccountID, now)
@@ -51,8 +57,9 @@ func (commands publicationApplication) sendLate(ctx context.Context, publication
 // alone although that time has passed: the post waits for an account or for its
 // author, or it is in line after a reconnection. It cannot be planned again for
 // a time in the past, and every edit needs new jobs, because a job sends only
-// the exact post it was confirmed for. It reports false when the post is planned
-// as usual.
+// the exact post it was confirmed for. A destination that failed stays as it is,
+// for its author to send again. It reports false when the post is planned as
+// usual.
 func (h *PublicationHandler) keepPlannedJobsTx(
 	ctx context.Context,
 	tx bun.Tx,
@@ -60,7 +67,7 @@ func (h *PublicationHandler) keepPlannedJobsTx(
 	planned []reconnectwait.Planned,
 	now time.Time,
 ) (bool, error) {
-	if len(planned) == 0 || publication.ScheduledAt.IsZero() || publication.ScheduledAt.After(now) {
+	if !keepsPlannedJobs(publication, planned, now) {
 		return false, nil
 	}
 	if err := h.deletePendingPrimaryPublicationJobsTx(ctx, tx, publication.ID); err != nil {
@@ -72,7 +79,7 @@ func (h *PublicationHandler) keepPlannedJobsTx(
 	}
 	var renditions []models.Rendition
 	if err := tx.NewSelect().Model(&renditions).
-		Where("publication_id = ? AND status <> ?", publication.ID, models.RenditionStatusPublished).
+		Where("publication_id = ? AND status NOT IN (?)", publication.ID, bun.List([]string{models.RenditionStatusPublished, models.RenditionStatusFailed})).
 		Order("position ASC", "id ASC").Scan(ctx); err != nil {
 		return false, err
 	}
@@ -105,4 +112,44 @@ func (h *PublicationHandler) keepPlannedJobsTx(
 		}
 	}
 	return true, nil
+}
+
+// replacePlanTx plans an edited post again. A job is only good for the revision
+// it was made for: left alone, it would fail the post when its time comes.
+func (h *PublicationHandler) replacePlanTx(
+	ctx context.Context,
+	tx bun.Tx,
+	publication *models.Publication,
+	planned []reconnectwait.Planned,
+	newTime bool,
+	now time.Time,
+) error {
+	kept, err := h.keepPlannedJobsTx(ctx, tx, publication, planned, now)
+	if err != nil || kept {
+		return err
+	}
+	if newTime {
+		if err := planFailedDestinationsTx(ctx, tx, publication.ID, now); err != nil {
+			return err
+		}
+	}
+	runAt, effectiveDelay, err := h.resolveScheduledPublicationRunAtTx(ctx, tx, publication, now)
+	if err != nil {
+		return err
+	}
+	publication.ActualRunAt, publication.RandomDelayMinutes = runAt, effectiveDelay
+	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
+		Set("actual_run_at = ?", runAt).
+		Set("random_delay_minutes = ?", effectiveDelay).
+		Where("id = ?", publication.ID).Exec(ctx); err != nil {
+		return err
+	}
+	_, err = h.replacePublicationJobTx(ctx, tx, publication.ID, runAt)
+	return err
+}
+
+// keepsPlannedJobs reports whether a post is past its time and still has
+// destinations to send.
+func keepsPlannedJobs(publication *models.Publication, planned []reconnectwait.Planned, now time.Time) bool {
+	return len(planned) > 0 && !publication.ScheduledAt.IsZero() && !publication.ScheduledAt.After(now)
 }

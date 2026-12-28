@@ -11,6 +11,7 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/connectors"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 )
 
@@ -94,6 +95,7 @@ func (h *OAuthHandler) ConnectConnector(api huma.API) {
 			_ = h.connectorStore.FailConnection(ctx, session.ID, "persistence_failed")
 			return nil, huma.Error500InternalServerError("failed to save connector destinations")
 		}
+		milestones.Reach(ctx, h.db, userID, milestones.ConnectedAccount)
 		openFreshComposer := len(accounts) > 0 && accounts[0].ClaimedFirst
 		return &ConnectConnectorOutput{Body: h.normalizedAccountConnectionResponse(
 			workspaceID, accounts, openFreshComposer,

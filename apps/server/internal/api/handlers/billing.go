@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/openpost/backend/internal/telemetry"
@@ -76,9 +77,13 @@ type PaddleWebhookOutput struct {
 
 func (h *BillingHandler) RegisterRoutes(e *echo.Echo) {
 	e.POST("/api/v1/billing/paddle/webhook", h.handlePaddleWebhook)
+	h.registerStoreNews(e)
 }
 
 func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
+	h.registerPlanRoutes(api)
+	h.registerStoreRoutes(api)
+
 	huma.Register(api, huma.Operation{
 		OperationID: "create-purchase-choice",
 		Method:      http.MethodPost,
@@ -117,7 +122,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create billing checkout",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 501},
+		Errors:      []int{400, 403, 409, 501, 502},
 	}, h.createCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -160,17 +165,18 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Description: "Returns the browser-safe checkout configuration only when the attempt belongs to the signed-in user.",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 501},
+		Errors:      []int{404, 409, 501, 502},
 	}, h.resumeCheckout)
 
 	huma.Register(api, huma.Operation{
 		OperationID: "consume-billing-checkout-return",
 		Method:      http.MethodGet,
 		Path:        "/billing/checkout/{attempt_id}/return",
-		Summary:     "Confirm and consume a billing checkout return",
+		Summary:     "Ask whether a checkout's plan has started",
+		Description: "Ask again every second or two after the payment form was completed, until status is success or failed. The server asks the payment provider itself, so the answer does not wait for a webhook. return_path is given once.",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{404, 500},
+		Errors:      []int{404, 500, 501},
 	}, h.consumeCheckoutReturn)
 
 	huma.Register(api, huma.Operation{
@@ -200,7 +206,7 @@ func (h *BillingHandler) RegisterAPIRoutes(api huma.API) {
 		Summary:     "Create organization billing checkout",
 		Tags:        []string{"Billing"},
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
-		Errors:      []int{400, 403, 501},
+		Errors:      []int{400, 403, 409, 501, 502},
 	}, h.createOrganizationCheckout)
 
 	huma.Register(api, huma.Operation{
@@ -412,23 +418,14 @@ type BillingStatusResponse struct {
 	AccessRestricted    bool                        `json:"access_restricted" doc:"Whether failed payment currently restricts paid-plan access"`
 	PastDueSince        string                      `json:"past_due_since,omitempty" doc:"Canonical Paddle time when the current past-due state began"`
 	PlanID              string                      `json:"plan_id,omitempty" doc:"Plan ID"`
-	BillingPeriod       string                      `json:"billing_period,omitempty" enum:"monthly,annual" doc:"How often the subscription is billed. Absent when its price is not one of the plans'."`
+	BillingPeriod       string                      `json:"billing_period,omitempty" enum:"monthly,annual" doc:"How often the subscription is billed. Absent for a plan nobody is billed for."`
 	CurrentPeriodEnd    string                      `json:"current_period_end,omitempty" doc:"Current billing period end"`
 	CancelAtPeriodEnd   bool                        `json:"cancel_at_period_end" doc:"Whether the subscription cancels at period end"`
 	Limits              map[string]int64            `json:"limits,omitempty" doc:"Entitlement limits from the local subscription snapshot"`
 	Usage               map[string]int64            `json:"usage,omitempty" doc:"Current-month product usage counters for a mirrored subscription"`
 	PeriodStart         string                      `json:"period_start,omitempty" doc:"UTC month start for the usage counters"`
 	ProviderCosts       []usage.ProviderCostSummary `json:"provider_costs" doc:"Confirmed hosted provider-cost estimates and unresolved reservations, separate from the product subscription"`
-	AddOn               *BillingAddOnStatus         `json:"add_on,omitempty" doc:"The add-on the plan of a provider subscription offers. Absent when the plan offers none."`
 	BillingContactEmail string                      `json:"billing_contact_email,omitempty" doc:"Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing"`
-}
-
-// BillingAddOnStatus is the add-on the subscribed plan offers.
-type BillingAddOnStatus struct {
-	Key         string `json:"key" enum:"account,member" doc:"account: one more connected account. member: one more member, with five more accounts."`
-	Quantity    int    `json:"quantity" doc:"Units held now"`
-	MaxQuantity int    `json:"max_quantity" doc:"The most units this plan can hold"`
-	Available   bool   `json:"available" doc:"Whether units can be bought or given up now. False when the instance has no price for the add-on in this billing period."`
 }
 
 type BillingStatusOutput struct {
@@ -467,19 +464,15 @@ func (h *BillingHandler) getOrganizationStatus(ctx context.Context, input *GetOr
 	return h.billingStatusForOrganization(ctx, input.PathID, "", userID)
 }
 
-// addOnStatus is the add-on a provider subscription's plan offers. A plan an
-// administrator granted has no subscription to bill units on.
-func (h *BillingHandler) addOnStatus(sub *models.BillingSubscription) *BillingAddOnStatus {
-	if sub.Provider != billing.ProviderPaddle {
-		return nil
+// subscriptionOf reads the subscription of an organization, or else of a
+// workspace. It returns sql.ErrNoRows when there is none.
+func (h *BillingHandler) subscriptionOf(ctx context.Context, organizationID, workspaceID string) (models.BillingSubscription, error) {
+	var sub models.BillingSubscription
+	err := h.db.NewSelect().Model(&sub).Where("organization_id = ?", organizationID).Scan(ctx)
+	if err == sql.ErrNoRows && workspaceID != "" {
+		err = h.db.NewSelect().Model(&sub).Where("workspace_id = ?", workspaceID).Scan(ctx)
 	}
-	offer, offered := h.billing.AddOnOffer(sub.PlanID, sub.ProviderPriceID, sub.EntitlementSnapshot)
-	if !offered {
-		return nil
-	}
-	return &BillingAddOnStatus{
-		Key: offer.Key, Quantity: offer.Quantity, MaxQuantity: offer.MaxQuantity, Available: offer.Available,
-	}
+	return sub, err
 }
 
 func (h *BillingHandler) billingStatusForOrganization(
@@ -504,19 +497,7 @@ func (h *BillingHandler) billingStatusForOrganization(
 		ProviderCosts:    providerCosts,
 	}
 
-	var sub models.BillingSubscription
-	err = h.db.NewSelect().
-		Model(&sub).
-		Where("organization_id = ?", organizationID).
-		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-		Scan(ctx)
-	if err == sql.ErrNoRows && workspaceID != "" {
-		err = h.db.NewSelect().
-			Model(&sub).
-			Where("workspace_id = ?", workspaceID).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Scan(ctx)
-	}
+	sub, err := h.subscriptionOf(ctx, organizationID, workspaceID)
 	if err == sql.ErrNoRows {
 		return &BillingStatusOutput{Body: response}, nil
 	}
@@ -528,10 +509,13 @@ func (h *BillingHandler) billingStatusForOrganization(
 	response.Status = sub.Status
 	response.Usage = usageSnapshotToStrings(usageSnapshot)
 	response.PeriodStart = usage.MonthStart(now).Format(time.RFC3339)
-	response.AccessRestricted = strings.EqualFold(sub.Status, "past_due")
+	standing, err := billing.StandingOf(ctx, h.db, sub.OrganizationID, now)
+	if err != nil {
+		return nil, huma.Error500InternalServerError("failed to load billing subscription")
+	}
+	response.AccessRestricted = standing.State == billing.PlanStatePastDue && !standing.CanPublish
 	response.PlanID = sub.PlanID
-	response.BillingPeriod = h.billing.BillingPeriodForPrice(sub.ProviderPriceID)
-	response.AddOn = h.addOnStatus(&sub)
+	response.BillingPeriod = sub.BillingPeriod
 	response.CancelAtPeriodEnd = sub.CancelAtPeriodEnd
 	if !sub.PastDueSince.IsZero() {
 		response.PastDueSince = sub.PastDueSince.UTC().Format(time.RFC3339)
@@ -652,20 +636,22 @@ type CreateBillingCheckoutInput struct {
 }
 
 type BillingURLResponse struct {
-	URL                 string            `json:"url,omitempty" doc:"OpenPost checkout URL or short-lived Paddle customer portal URL"`
-	ID                  string            `json:"id,omitempty" doc:"OpenPost checkout attempt or Paddle portal session ID"`
-	ProviderPriceID     string            `json:"provider_price_id,omitempty" doc:"Paddle price ID for the selected plan and period"`
-	PriceIDs            map[string]string `json:"price_ids,omitempty" doc:"Paddle price IDs for localized previews in the selected billing period"`
-	PlanID              string            `json:"plan_id,omitempty" doc:"OpenPost plan ID"`
-	BillingPeriod       string            `json:"billing_period,omitempty" doc:"Selected billing period"`
-	TrialEndsAt         string            `json:"trial_ends_at,omitempty" doc:"Expected end of the 14-day trial"`
-	ReturnURL           string            `json:"return_url,omitempty" doc:"OpenPost URL used after Paddle checkout completes"`
-	ClientToken         string            `json:"client_token,omitempty" doc:"Browser-safe Paddle.js client token"`
-	Environment         string            `json:"environment,omitempty" doc:"Explicit Paddle.js environment: sandbox or production"`
-	CustomerEmail       string            `json:"customer_email,omitempty" doc:"Authenticated customer's checkout email"`
-	WorkspaceID         string            `json:"workspace_id,omitempty" doc:"Workspace bound to this checkout attempt"`
-	Purpose             string            `json:"purpose,omitempty" doc:"Requested Paddle portal destination"`
-	UsedGenericFallback *bool             `json:"used_generic_fallback,omitempty" doc:"Whether Paddle omitted the purpose-specific link and OpenPost returned the generic portal"`
+	URL                 string `json:"url,omitempty" doc:"OpenPost checkout URL or short-lived Paddle customer portal URL"`
+	ID                  string `json:"id,omitempty" doc:"OpenPost checkout attempt or Paddle portal session ID"`
+	TransactionID       string `json:"transaction_id,omitempty" doc:"Paddle transaction the browser opens. It fixes the plan, the price and the trial."`
+	PlanID              string `json:"plan_id,omitempty" doc:"OpenPost plan ID"`
+	BillingPeriod       string `json:"billing_period,omitempty" doc:"Selected billing period"`
+	TrialDays           int    `json:"trial_days,omitempty" doc:"Days of free trial. Absent when the trial was used before."`
+	FirstChargeAt       string `json:"first_charge_at,omitempty" doc:"When the first payment is due if the checkout is completed now (UTC)"`
+	ListPriceUSD        int    `json:"list_price_usd,omitempty" doc:"Price of the billing period in US dollars, before tax"`
+	DueTodayUSD         *int   `json:"due_today_usd,omitempty" doc:"US dollars due today, before tax: zero with a trial"`
+	ReturnURL           string `json:"return_url,omitempty" doc:"OpenPost URL used after Paddle checkout completes"`
+	ClientToken         string `json:"client_token,omitempty" doc:"Browser-safe Paddle.js client token"`
+	Environment         string `json:"environment,omitempty" doc:"Explicit Paddle.js environment: sandbox or production"`
+	CustomerEmail       string `json:"customer_email,omitempty" doc:"Authenticated customer's checkout email"`
+	WorkspaceID         string `json:"workspace_id,omitempty" doc:"Workspace bound to this checkout attempt"`
+	Purpose             string `json:"purpose,omitempty" doc:"Requested Paddle portal destination"`
+	UsedGenericFallback *bool  `json:"used_generic_fallback,omitempty" doc:"Whether Paddle omitted the purpose-specific link and OpenPost returned the generic portal"`
 }
 
 type BillingCheckoutConfigResponse struct {
@@ -701,7 +687,7 @@ func (h *BillingHandler) resumeCheckout(ctx context.Context, input *ResumeBillin
 	if err != nil {
 		return nil, err
 	}
-	result, _, err := h.billing.ResumeCheckout(ctx, h.db, input.AttemptID, userID, email)
+	result, err := h.billing.ResumeCheckout(ctx, input.AttemptID, userID, email)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error404NotFound("checkout attempt not found")
 	}
@@ -717,23 +703,8 @@ type BillingURLOutput struct {
 
 func (h *BillingHandler) createCheckout(ctx context.Context, input *CreateBillingCheckoutInput) (*BillingURLOutput, error) {
 	userID := middleware.GetUserID(ctx)
-	if err := h.ensureReady(); err != nil {
-		return nil, err
-	}
-	organizationID, workspaceID, err := h.resolveBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
+	organizationID, workspaceID, err := h.managedBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID)
 	if err != nil {
-		return nil, err
-	}
-	if workspaceID != "" {
-		allowed, accessErr := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-		if accessErr != nil {
-			return nil, huma.Error500InternalServerError("failed to check workspace admin access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace admin role required")
-		}
-	}
-	if err := h.checkOrganizationAccess(ctx, organizationID, userID, true); err != nil {
 		return nil, err
 	}
 	email, err := h.userEmail(ctx, userID)
@@ -766,6 +737,8 @@ type ConsumeBillingCheckoutReturnOutput struct {
 		Status     string `json:"status" enum:"pending,success,failed"`
 		ReturnPath string `json:"return_path,omitempty"`
 		Consumed   bool   `json:"consumed"`
+		Refused    string `json:"refused,omitempty" enum:"second_plan,trial_used,second_payment,checkout_canceled" doc:"Why a payment did not start a plan. second_plan: the organization already has one; trial_used: its free trial was used before; checkout_canceled: the checkout was given up"`
+		PaidBack   bool   `json:"paid_back,omitempty" doc:"Money was taken for the refused payment, and all of it goes back without anybody asking for it"`
 	}
 }
 
@@ -773,12 +746,12 @@ func (h *BillingHandler) consumeCheckoutReturn(ctx context.Context, input *Consu
 	if err := h.ensureReady(); err != nil {
 		return nil, err
 	}
-	result, err := h.billing.ConsumeCheckoutReturn(ctx, input.AttemptID, middleware.GetUserID(ctx))
+	result, err := h.billing.ConfirmCheckout(ctx, input.AttemptID, middleware.GetUserID(ctx))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, huma.Error404NotFound("checkout attempt not found")
 	}
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to confirm checkout")
+		return nil, billingAPIError(err)
 	}
 	if result.NewlyConsumed && h.telemetry != nil {
 		if err := h.telemetry.Capture(ctx, telemetry.Event{
@@ -792,6 +765,7 @@ func (h *BillingHandler) consumeCheckoutReturn(ctx context.Context, input *Consu
 	output.Body.Status = result.Status
 	output.Body.ReturnPath = result.ReturnPath
 	output.Body.Consumed = result.Consumed
+	output.Body.Refused, output.Body.PaidBack = result.Refused, result.PaidBack
 	return output, nil
 }
 
@@ -804,24 +778,8 @@ type CreateBillingPortalInput struct {
 }
 
 func (h *BillingHandler) createPortalSession(ctx context.Context, input *CreateBillingPortalInput) (*BillingURLOutput, error) {
-	userID := middleware.GetUserID(ctx)
-	if err := h.ensureReady(); err != nil {
-		return nil, err
-	}
-	organizationID, workspaceID, err := h.resolveBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID, userID)
+	organizationID, _, err := h.managedBillingScope(ctx, input.Body.OrganizationID, input.Body.WorkspaceID)
 	if err != nil {
-		return nil, err
-	}
-	if workspaceID != "" {
-		allowed, accessErr := workspaceAdminAllowed(ctx, h.db, workspaceID, userID)
-		if accessErr != nil {
-			return nil, huma.Error500InternalServerError("failed to check workspace admin access")
-		}
-		if !allowed {
-			return nil, huma.Error403Forbidden("workspace admin role required")
-		}
-	}
-	if err := h.checkOrganizationAccess(ctx, organizationID, userID, true); err != nil {
 		return nil, err
 	}
 
@@ -878,6 +836,7 @@ func (h *BillingHandler) captureCheckoutCreated(
 	workspaceID string,
 	result billing.CheckoutResult,
 ) {
+	milestones.Expect(ctx, h.db, userID, milestones.StartedTrial)
 	if h.telemetry == nil {
 		return
 	}
@@ -898,23 +857,22 @@ func (h *BillingHandler) captureCheckoutCreated(
 }
 
 func checkoutResponse(result billing.CheckoutResult) BillingURLResponse {
-	response := BillingURLResponse{
-		URL:             result.URL,
-		ID:              result.ID,
-		ProviderPriceID: result.ProviderPriceID,
-		PriceIDs:        result.PriceIDs,
-		PlanID:          result.PlanID,
-		BillingPeriod:   result.BillingPeriod,
-		ReturnURL:       result.ReturnURL,
-		ClientToken:     result.ClientToken,
-		Environment:     result.Environment,
-		CustomerEmail:   result.CustomerEmail,
-		WorkspaceID:     result.WorkspaceID,
+	return BillingURLResponse{
+		URL:           result.URL,
+		ID:            result.ID,
+		TransactionID: result.TransactionID,
+		PlanID:        result.PlanID,
+		BillingPeriod: result.BillingPeriod,
+		TrialDays:     result.TrialDays,
+		FirstChargeAt: result.FirstChargeAt.UTC().Format(time.RFC3339),
+		ListPriceUSD:  result.ListPriceUSD,
+		DueTodayUSD:   &result.DueTodayUSD,
+		ReturnURL:     result.ReturnURL,
+		ClientToken:   result.ClientToken,
+		Environment:   result.Environment,
+		CustomerEmail: result.CustomerEmail,
+		WorkspaceID:   result.WorkspaceID,
 	}
-	if !result.TrialEndsAt.IsZero() {
-		response.TrialEndsAt = result.TrialEndsAt.UTC().Format(time.RFC3339)
-	}
-	return response
 }
 
 type CreateOrganizationBillingPortalInput struct {
@@ -953,6 +911,9 @@ func portalResponse(result billing.CustomerPortalResult) BillingURLResponse {
 const billingNotConfiguredDetail = "Billing isn't configured on this server."
 
 func billingAPIError(err error) error {
+	if refusal := billingRefusal(err); refusal != nil {
+		return refusal
+	}
 	if billing.IsConfigurationError(err) {
 		// The missing setting names operator configuration; it stays in the log.
 		log.Printf("billing: %v", err)
@@ -1024,7 +985,6 @@ func (h *BillingHandler) resolveWorkspaceBillingScope(
 	hasSubscription, err := h.db.NewSelect().
 		Model((*models.BillingSubscription)(nil)).
 		Where("organization_id = ?", resolvedOrganizationID).
-		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
 		Exists(ctx)
 	if err != nil {
 		return "", "", huma.Error500InternalServerError("failed to resolve billing organization")
@@ -1049,7 +1009,6 @@ func (h *BillingHandler) resolveWorkspaceBillingScope(
 		ColumnExpr("bs.organization_id").
 		Join("JOIN organization_members AS om ON om.organization_id = bs.organization_id").
 		Where("om.user_id = ?", userID).
-		Where("bs.provider IN (?)", bun.List(models.BillingGrantingProviders)).
 		Join("JOIN organizations AS o ON o.id = bs.organization_id").
 		Where("o.created_by = ?", userID).
 		Where("LOWER(bs.status) IN (?)", bun.List([]string{"active", "trialing", "past_due"})).

@@ -14,6 +14,8 @@ import (
 	"github.com/openpost/backend/internal/diagnostics"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/posttext"
+	"github.com/openpost/backend/internal/services/disabledaccounts"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/providerwrite"
 )
 
@@ -30,6 +32,10 @@ const (
 	KindProviderProcessing = "provider_processing"
 	KindUnknown            = "unknown"
 )
+
+// CodePlanRequired marks something that was not sent because no plan is
+// running. The API gives the same code to a request it refuses for that.
+const CodePlanRequired = "plan_required"
 
 const (
 	ActionEdit      = "edit"
@@ -159,6 +165,16 @@ func classifyLocalFailure(err error) (Failure, bool) {
 	}
 	if errors.Is(err, posttext.ErrInvalid) || errors.Is(err, posttext.ErrMetadataRequired) {
 		return failureForKind(KindValidation, "mention_choice_invalid", 0, 0), true
+	}
+	var required *entitlements.PlanRequiredError
+	if errors.As(err, &required) {
+		failure := failureForKind(KindBillingRequired, CodePlanRequired, http.StatusPaymentRequired, 0)
+		if required.AccountDisabled {
+			failure = failureForKind(KindPermission, disabledaccounts.Code, http.StatusForbidden, 0)
+			failure.Action = ActionRetry
+		}
+		failure.Message = required.Error()
+		return failure, true
 	}
 	var credential CredentialCauseError
 	if errors.As(err, &credential) {
@@ -397,6 +413,16 @@ func classifyMetaFailure(err error, providerErr *platform.HTTPError) (Failure, b
 // monthly post limit and what changes it.
 const MonthlyPostLimitMessage = "This month's posts are used up. The count starts again next month; to publish sooner, upgrade the plan."
 
+// X charges for every post, so a plan includes a number of them, and none with
+// a link. The reasons are the error texts of a write stopped for that; the
+// messages tell the person why and what they can do.
+const (
+	XPostsUsedUpReason  = "monthly posts to x are used up"
+	XPostsUsedUpMessage = "This month's posts to X are used up. X charges for every post, so each plan includes a number of them. The count starts again next month; to post to X sooner, choose a larger plan."
+	XLinkReason         = "a post to x carries a link"
+	XLinkMessage        = "X charges far more for a post with a link, and plans do not include them. Remove the link, then publish again."
+)
+
 // AccountPausedReason is the error text of a write stopped because the plan
 // does not cover the account. AccountPausedMessage tells the person why and
 // what changes it.
@@ -412,20 +438,29 @@ const (
 	PlatformPausedMessage = "This account is paused: its platform is not part of this plan. Upgrade the plan to post to it again."
 )
 
+// planRefusals are the reasons the plan itself gives for not sending, with the
+// sentence each one is shown as.
+var planRefusals = []struct {
+	reason, kind string
+	status       int
+	message      string
+}{
+	{AccountPausedReason, KindBillingRequired, http.StatusPaymentRequired, AccountPausedMessage},
+	{PlatformPausedReason, KindBillingRequired, http.StatusPaymentRequired, PlatformPausedMessage},
+	{XPostsUsedUpReason, KindBillingRequired, http.StatusPaymentRequired, XPostsUsedUpMessage},
+	{XLinkReason, KindValidation, 0, XLinkMessage},
+	{"monthly usage limit exceeded", KindBillingRequired, http.StatusPaymentRequired, MonthlyPostLimitMessage},
+}
+
 func classifyFailureMessage(lower string) Failure {
+	for _, refusal := range planRefusals {
+		if strings.Contains(lower, refusal.reason) {
+			failure := failureForKind(refusal.kind, "", refusal.status, 0)
+			failure.Message = refusal.message
+			return failure
+		}
+	}
 	switch {
-	case strings.Contains(lower, AccountPausedReason):
-		failure := failureForKind(KindBillingRequired, "", http.StatusPaymentRequired, 0)
-		failure.Message = AccountPausedMessage
-		return failure
-	case strings.Contains(lower, PlatformPausedReason):
-		failure := failureForKind(KindBillingRequired, "", http.StatusPaymentRequired, 0)
-		failure.Message = PlatformPausedMessage
-		return failure
-	case strings.Contains(lower, "monthly usage limit exceeded"):
-		failure := failureForKind(KindBillingRequired, "", http.StatusPaymentRequired, 0)
-		failure.Message = MonthlyPostLimitMessage
-		return failure
 	case strings.Contains(lower, "quota exceeded"):
 		return failureForKind(KindBillingRequired, "", http.StatusPaymentRequired, 0)
 	case strings.Contains(lower, "refresh") || strings.Contains(lower, "auth error") ||

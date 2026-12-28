@@ -46,8 +46,6 @@
 	const teamLabel = $derived(
 		teamChoices.find((choice) => choice.value === (profile?.team_use ?? ''))?.label ?? ''
 	);
-	// A team's seat is paid once, on the free plan, when the answer first says team.
-	const seatNote = $derived(Boolean(tasksQuery.data?.rewards) && profile?.team_use !== 'team');
 
 	async function save(answers: Pick<Profile, 'content_kind' | 'team_use'>) {
 		if (saving) return;
@@ -102,11 +100,7 @@
 							void save({ content_kind: profile.content_kind, team_use: choice.value });
 					}}
 				>
-					<Select.Trigger
-						id="starter-team-use"
-						class="w-full"
-						aria-describedby={seatNote ? 'starter-team-seat-note' : undefined}
-					>
+					<Select.Trigger id="starter-team-use" class="w-full">
 						{teamLabel}
 					</Select.Trigger>
 					<Select.Content>
@@ -115,11 +109,6 @@
 						{/each}
 					</Select.Content>
 				</Select.Root>
-				{#if seatNote}
-					<p id="starter-team-seat-note" class="text-sm text-muted-foreground">
-						{m.home_team_seat_note()}
-					</p>
-				{/if}
 			</div>
 		</div>
 	{:else if tasksQuery.isError}

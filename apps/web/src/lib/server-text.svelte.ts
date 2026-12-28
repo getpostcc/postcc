@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { PRODUCT_NAME } from '@openpost/query-catalog';
+import { productSite } from '#lib/product-site.ts';
 import { getPlatformName } from '#lib/utils.ts';
 
 const UPSTREAM_NAME = 'OpenPost';
@@ -57,12 +58,33 @@ export async function loadServerText(locale: string = getLocale()): Promise<void
 	};
 }
 
+// Sentences of the server that have words of their own in every language.
+const ownWords = new Map<string, () => string>([
+	// deliveryfailure.NotReconnected
+	[
+		'This account was not reconnected within seven days, so the post did not go out. Reconnect the account, then publish the post again.',
+		m.reconnect_wait_expired
+	],
+	// deliveryfailure.NotAnswered
+	[
+		'The account was reconnected more than 24 hours after the planned time, and nobody decided whether to still send this post. It did not go out. You can still send it now.',
+		m.late_post_unanswered
+	],
+	// disabledaccounts.SignInMessage and SendMessage
+	[
+		'This account is disabled. Contact support to use it again.',
+		() => m.auth_account_disabled({ email: productSite.support.replace('mailto:', '') })
+	],
+	[
+		"The owner's account is disabled, so nothing can be sent. Your drafts are kept.",
+		m.workspace_owner_disabled
+	]
+]);
+
 export function serverText(text: string): string {
 	if (!text) return text;
-	// The texts the server stores with such posts; see NotReconnected and NotAnswered in
-	// deliveryfailure.
-	if (text === m.reconnect_wait_expired({}, { locale: 'en' })) return m.reconnect_wait_expired();
-	if (text === m.late_post_unanswered({}, { locale: 'en' })) return m.late_post_unanswered();
+	const own = ownWords.get(text);
+	if (own) return own();
 	const account = accountTrouble(text);
 	if (account) return account;
 	const catalog = loaded?.locale === getLocale() ? loaded.catalog : null;

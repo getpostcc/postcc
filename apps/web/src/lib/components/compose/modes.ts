@@ -165,13 +165,15 @@ export interface ComposerPublicationPayload {
 			title_override?: string;
 			description_override?: string;
 			url_override?: string;
+			part_removed?: boolean;
 			media_inherited: boolean;
 			settings: NonNullable<components['schemas']['RenditionSegmentInput']['settings']>;
 			media: Array<{
 				media_id: string;
 				role: string;
 				alt_text?: string;
-				settings?: ComposerSettings;
+				thumbnail_timestamp_ms?: number;
+				settings?: components['schemas']['PublicationMediaInput']['settings'];
 			}>;
 		}>;
 	}>;
@@ -195,6 +197,10 @@ export function buildPublicationPayload(
 		firstSegment?.title,
 		firstLine(firstSegment?.content),
 		firstLine(input.fields.postText),
+		// A video may have a title on its platform and no text of its own.
+		...input.accounts.map((account) =>
+			parseComposerSettingString(input.settingsByAccount?.[account.id]?.title)
+		),
 		m.common_post()
 	);
 	const contentProfile = compatibilityProfile(input.mode, canonicalSegments, input.fields.linkUrl);

@@ -1804,8 +1804,54 @@ test.describe("simple publish page on a phone", () => {
     expect((await actions.boundingBox())!.height).toBe(height);
   });
 
+  test("a time taken away and given back while the draft is being saved is stored", async ({
+    page,
+    request,
+  }) => {
+    const auth = await registerUser(request, `simple-back-${randomUUID()}@example.com`);
+    const workspace = await createWorkspace(request, auth.token, "One account");
+    const account = randomUUID();
+    execute(
+      `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','back-${account}','bluesky','${account}','studio','\\x00',true);`,
+    );
+    await answerForBluesky(page, account);
+    await authenticatePage(page, auth.token, { interfaceMode: "simple" });
+    const at = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const post = await createPublication(request, auth.token, workspace.id, "Next month.", {
+      social_account_ids: [account],
+      scheduled_at: at,
+    });
+    const storedTime = async () => {
+      const saved = await request.get(`/api/v1/publications/${post.id}`, {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      });
+      return ((await saved.json()) as { scheduled_at?: string }).scheduled_at ?? "";
+    };
+
+    // The first save takes longer than the two seconds after which the next one is due.
+    let letGo = () => {};
+    const held = new Promise<void>((resolve) => (letGo = resolve));
+    const saves: string[] = [];
+    await page.route(`**/api/v1/publications/${post.id}`, async (route) => {
+      if (route.request().method() !== "GET" && saves.push(route.request().method()) === 1)
+        await held;
+      await route.continue();
+    });
+    await page.goto(`/publications/${post.id}`);
+    const modes = page.getByRole("radio");
+    await expect(modes.nth(1)).toBeChecked({ timeout: 20_000 });
+    await modes.nth(0).tap();
+    await expect.poll(() => saves.length).toBe(1);
+    await modes.nth(1).tap();
+    await page.waitForTimeout(3_000);
+    letGo();
+    // Without the second save the page shows a time that the server does not have.
+    await expect.poll(() => saves.length).toBe(2);
+    await expect.poll(storedTime).not.toBe("");
+  });
+
   test("the publish button shows its whole label in every language", async ({ page, request }) => {
-    // Fifteen languages, each on seven screens.
+    // Fourteen languages, each on seven screens.
     test.setTimeout(480_000);
     const auth = await registerUser(request, `simple-label-${randomUUID()}@example.com`);
     const empty = await createWorkspace(request, auth.token, "No account");
@@ -1868,7 +1914,9 @@ test.describe("simple publish page on a phone", () => {
       }
       return heights.join();
     };
-    const languages = "ar de en es fr it ja ko pl pt pt-BR ru sk tr zh".split(" ");
+    const languages = "ar de en es fr it ja ko pl pt pt-BR ru tr zh".split(" ");
+    // Three pages for each language: on a busy machine one of them takes its time.
+    const opened = { timeout: 20_000 };
     for (const language of languages) {
       await page
         .context()
@@ -1876,16 +1924,16 @@ test.describe("simple publish page on a phone", () => {
           { name: "PARAGLIDE_LOCALE", value: language, url: test.info().project.use.baseURL! },
         ]);
       await page.goto(`/?workspace_id=${empty.id}`);
-      await expect(primary).toBeVisible();
+      await expect(primary).toBeVisible(opened);
       await expect(page.locator("html")).toHaveAttribute("lang", new RegExp(`^${language}`));
       await expect(page.getByTestId("simple-composer-trial-platforms")).toBeVisible();
       await look(`${language} connect`);
 
       await page.goto(`/?workspace_id=${workspace.id}`);
-      await expect(page.locator(`#simple-composer-account-${account}`)).toBeVisible();
+      await expect(page.locator(`#simple-composer-account-${account}`)).toBeVisible(opened);
       await page.goto(`/publications/${post.id}`);
       const modes = page.getByRole("radio");
-      await expect(modes.nth(1)).toBeChecked();
+      await expect(modes.nth(1)).toBeChecked(opened);
       const scheduled = await look(`${language} schedule`);
       await modes.nth(0).tap();
       const now = await look(`${language} now`);
@@ -1895,13 +1943,14 @@ test.describe("simple publish page on a phone", () => {
       await modes.nth(1).tap();
       await expect(primary).toHaveText(/\d/);
       // The draft must have its time again before the next language opens it.
+      // It is stored two seconds after the last change, and a busy machine takes longer.
       await expect
         .poll(async () => {
           const saved = await request.get(`/api/v1/publications/${post.id}`, {
             headers: { Authorization: `Bearer ${auth.token}` },
           });
           return ((await saved.json()) as { scheduled_at?: string }).scheduled_at ?? "";
-        })
+        }, opened)
         .toMatch(/^20\d\d-/);
     }
     // The usual iPhone keeps the buttons on one row, in the languages of the first customers.

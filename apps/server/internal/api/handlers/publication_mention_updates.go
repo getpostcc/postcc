@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/models"
@@ -45,10 +46,12 @@ func preserveRenditionMentionInputs(ctx context.Context, db bun.IDB, publication
 }
 
 func preserveRenditionSegmentMentions(input *RenditionInput, previous []models.RenditionSegment, canonical []models.PublicationSegment, account models.SocialAccount) error {
+	sources := publicationsource.Sources(publicationsource.StoredRows(previous), canonical)
 	for index, old := range previous {
+		parts, joined := sources[index], len(previous) == 1 && len(sources[index]) > 1
 		if len(input.Segments) == 0 {
 			if index == 0 {
-				input.Body = normalizeMentionProjectionEcho(RenditionSegmentInput{Body: input.Body}, old, canonical, account.Platform, account.InstanceURL, input.SocialAccountID, len(previous) == 1 && len(canonical) > 1).Body
+				input.Body = normalizeMentionProjectionEcho(RenditionSegmentInput{Body: input.Body}, old, parts, account.Platform, account.InstanceURL, input.SocialAccountID, joined).Body
 			}
 			if err := requireRetainedMentionSegments(old); err != nil {
 				return err
@@ -57,15 +60,15 @@ func preserveRenditionSegmentMentions(input *RenditionInput, previous []models.R
 		}
 		for i := range input.Segments {
 			next := &input.Segments[i]
-			if !sameMentionSource(*next, old, index, i) {
+			if !sameMentionSource(*next, previous, index, i) {
 				continue
 			}
 			if err := preserveCaptionMentionInput(input, next, old, account); err != nil {
 				return err
 			}
-			*next = normalizeMentionProjectionEcho(*next, old, canonical, account.Platform, account.InstanceURL, input.SocialAccountID, len(previous) == 1 && len(canonical) > 1)
+			*next = normalizeMentionProjectionEcho(*next, old, parts, account.Platform, account.InstanceURL, input.SocialAccountID, joined)
 			if len(next.SourceOverrides) == 0 {
-				if err := preserveRenditionTextMentions(next, old, canonical, len(previous) == 1 && len(canonical) > 1); err != nil {
+				if err := preserveRenditionTextMentions(next, old, parts, joined); err != nil {
 					return err
 				}
 			}
@@ -76,12 +79,31 @@ func preserveRenditionSegmentMentions(input *RenditionInput, previous []models.R
 	}
 	return nil
 }
-func sameMentionSource(next RenditionSegmentInput, old models.RenditionSegment, oldIndex, newIndex int) bool {
+func sameMentionSource(next RenditionSegmentInput, previous []models.RenditionSegment, oldIndex, newIndex int) bool {
+	old := previous[oldIndex]
+	if next.Kept() != old.PartRemoved {
+		return false
+	}
+	if next.Kept() {
+		return oldIndex == keptRowBefore(next, previous, newIndex)
+	}
 	if next.PublicationSegmentID != "" {
 		return next.PublicationSegmentID == old.PublicationSegmentID
 	}
 	return oldIndex == newIndex
 }
+
+// keptRowBefore finds what kept text was before a save. Several can hang on one
+// part, so the words tell them apart, or else the place.
+func keptRowBefore(next RenditionSegmentInput, previous []models.RenditionSegment, place int) int {
+	_, body := renditionTextOverride(next.BodyOverride, next.Body, "")
+	same := slices.IndexFunc(previous, func(old models.RenditionSegment) bool { return old.PartRemoved && *firstBody(old) == body })
+	if same >= 0 {
+		return same
+	}
+	return place
+}
+
 func requireRetainedMentionSegments(old models.RenditionSegment) error {
 	sources := readRenditionSourceOverrides(old.SourceOverridesJSON)
 	var settings map[string]any

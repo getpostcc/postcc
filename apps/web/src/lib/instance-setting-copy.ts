@@ -71,30 +71,6 @@ const portugueseCopyDefinitions = {
 		label: 'URL de retorno do checkout',
 		description: 'URL do PostCC mostrada quando o checkout da Paddle termina.'
 	},
-	OPENPOST_PADDLE_FOUNDER_MONTHLY_PRICE_ID: {
-		label: 'ID do preço mensal Starter',
-		description: 'Preço Paddle usado nas subscrições mensais Starter.'
-	},
-	OPENPOST_PADDLE_FOUNDER_ANNUAL_PRICE_ID: {
-		label: 'ID do preço anual Starter',
-		description: 'Preço Paddle usado nas subscrições anuais Starter.'
-	},
-	OPENPOST_PADDLE_TEAM_MONTHLY_PRICE_ID: {
-		label: 'ID do preço mensal Pro',
-		description: 'Preço Paddle usado nas subscrições mensais Pro.'
-	},
-	OPENPOST_PADDLE_TEAM_ANNUAL_PRICE_ID: {
-		label: 'ID do preço anual Pro',
-		description: 'Preço Paddle usado nas subscrições anuais Pro.'
-	},
-	OPENPOST_PADDLE_AGENCY_MONTHLY_PRICE_ID: {
-		label: 'ID do preço mensal Team',
-		description: 'Preço Paddle usado nas subscrições mensais Team.'
-	},
-	OPENPOST_PADDLE_AGENCY_ANNUAL_PRICE_ID: {
-		label: 'ID do preço anual Team',
-		description: 'Preço Paddle usado nas subscrições anuais Team.'
-	},
 	OPENPOST_EMAIL_VERIFICATION_REQUIRED: {
 		label: 'Exigir verificação de email',
 		description:
@@ -180,10 +156,6 @@ const portugueseCopyDefinitions = {
 	OPENPOST_SSO_BREAK_GLASS_EMAILS: {
 		label: 'Emails de emergência do SSO',
 		description: 'Contas que mantêm acesso direto se o SSO da organização estiver indisponível.'
-	},
-	OPENPOST_OIDC_NATIVE_CALLBACK_URL: {
-		label: 'Retorno OIDC nativo',
-		description: 'URI de retorno usada pelos clientes nativos do PostCC.'
 	},
 	OPENPOST_IMAGE_EDITOR_ENABLED: {
 		label: 'Editor de Imagens',

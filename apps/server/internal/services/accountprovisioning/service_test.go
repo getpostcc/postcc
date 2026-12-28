@@ -56,7 +56,7 @@ func TestProvisionWithPlanCreatesReadyAccount(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.True(t, decision.Allowed)
-	require.Equal(t, int64(10), decision.Limit)
+	require.True(t, decision.Unlimited)
 }
 
 func TestProvisionWithoutPlanCreatesOnlyVerifiedUser(t *testing.T) {

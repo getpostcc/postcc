@@ -176,14 +176,18 @@
 	import {
 		type PostItem,
 		makeEmptyPost,
+		followsSharedPost,
 		getDraftSnapshot,
 		hasAnyContent,
+		hasOwnText,
 		type VariantPost,
 		arraysEqual,
 		makeVariantRecord,
 		normalizeVariantRecord,
-		variantRecordEquals
+		variantRecordEquals,
+		withoutPost
 	} from './compose/draft-utils';
+	import { aroundPart, type KeptPart } from './compose/kept-parts';
 	import { uniquePlatformLimits } from '#lib/platform-limits.ts';
 	import {
 		destinationAccountLabel as accountContextLabel,
@@ -233,6 +237,8 @@
 	import AppToast from './app-toast.svelte';
 	import AppSelect from './app-select.svelte';
 	import { toUserMessage, UserFacingError } from '#lib/errors.ts';
+	import { planDialog } from '#lib/plan/plan-dialog-state.svelte.ts';
+	import { isPlanRequired } from '#lib/plan/plan-gate.ts';
 	import { destinationMediaRequirement } from './compose/destination-media';
 	import DestructiveConfirmDialog from './destructive-confirm-dialog.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
@@ -257,6 +263,7 @@
 	import {
 		buildComposerPreview,
 		previewTextHighlighter,
+		type ComposerPreviewSegment,
 		utf8MentionsToPreviewRanges
 	} from '#lib/compose-preview.ts';
 	import ComposerPreview from '#lib/components/composer-preview.svelte';
@@ -685,6 +692,8 @@
 	let nextSlotRequestSequence = 0;
 	let saveGeneration = 0;
 	let saveOperationSequence = 0;
+	// What the running save stores; empty when none runs.
+	let savingSnapshot = '';
 	let composerSession: ComposerSession | null = null;
 	let unsubscribeComposerSession: (() => void) | null = null;
 	let allowNavigationOnce = false;
@@ -1829,7 +1838,15 @@
 			outputProfile:
 				requestedOutputProfiles[account.id] ??
 				capabilityResolver.resolvedCapabilities[account.id]?.output_profile,
-			segments,
+			segments: joined
+				? segments
+				: segments.flatMap((segment) =>
+						aroundPart<ComposerPreviewSegment>(
+							variants.get(account.id)?.[segment.id]?.kept,
+							segment,
+							(part) => keptPreviewSegment(part, account)
+						)
+					),
 			destinationSettings,
 			title: nativePreviewTitle(account),
 			linkUrl: segments[0]?.url ?? '',
@@ -1873,6 +1890,40 @@
 			Object.assign(previews, savedTextCardPreviews([rendition], textCardIdentities, defaults));
 		}
 		savedCardPreviews = previews;
+	}
+
+	function keptPreviewSegment(part: KeptPart, account: SocialAccount): ComposerPreviewSegment {
+		const spans = readMentionMetadata(part.body, part.settings.mentions)?.spans;
+		const text = postTextForDestination(
+			{ body: part.body, mentions: spans },
+			account.platform,
+			account.instance_url
+		);
+		return {
+			id: keptSegmentID(part),
+			text: text.body,
+			mentions: utf8MentionsToPreviewRanges(text.body, text.mentions),
+			settings: settingsForAccount(account),
+			url: part.url || accountTextURL(part.body),
+			media: part.media.map((item) => ({
+				id: item.media_id,
+				mimeType: composerMedia.mediaMimeTypes.get(item.media_id),
+				altText: item.alt_text ?? '',
+				...composerMedia.mediaPreviewMetadata.get(item.media_id)
+			}))
+		};
+	}
+
+	function keptSegmentID(part: KeptPart): string {
+		return `kept:${part.id}`;
+	}
+
+	/** What the open account sends besides the shared parts, if the preview shows it here. */
+	function keptPartOf(segment: PreviewSegment): KeptPart | undefined {
+		if (!activeVariantAccountId) return undefined;
+		return Object.values(variants.get(activeVariantAccountId) ?? {})
+			.flatMap((variant) => variant.kept ?? [])
+			.find((part) => keptSegmentID(part) === segment.id);
 	}
 
 	function previewForAccount(account: SocialAccount) {
@@ -2849,6 +2900,7 @@
 					if (isEditMode) leaveEditorForWorkspaceID = request.to.id;
 					clearAutoSaveTimer();
 					saveGeneration += 1;
+					savingSnapshot = '';
 					invalidatePendingComposerRequests();
 					composerMedia.pasteMediaUploadQueue.reset();
 				},
@@ -2951,7 +3003,7 @@
 			!navigation.to?.url ||
 			!autoSavesDraft ||
 			!hasContent ||
-			getSaveSnapshot() === lastSavedSnapshot ||
+			isStored(getSaveSnapshot()) ||
 			draftConflict
 		) {
 			invalidatePendingComposerRequests();
@@ -3223,6 +3275,7 @@
 		clearAutoSaveTimer();
 		ai.resetForWorkspaceChange();
 		saveGeneration += 1;
+		savingSnapshot = '';
 		nextSlotRequestSequence += 1;
 		suggestingSlot = false;
 		publicationId = '';
@@ -3486,12 +3539,13 @@
 		if (!autoSavesDraft) return;
 		if (autoSaveTimer) clearTimeout(autoSaveTimer);
 		autoSaveTimer = setTimeout(() => {
-			if (!hasContent) return;
-			const snapshot = getSaveSnapshot();
-			if (snapshot !== lastSavedSnapshot) {
-				saveDraft();
-			}
+			if (hasContent && !isStored(getSaveSnapshot())) saveDraft();
 		}, 2000);
+	}
+
+	/** The server has this, and no running save is about to replace it. */
+	function isStored(snapshot: string): boolean {
+		return snapshot === lastSavedSnapshot && (!savingSnapshot || savingSnapshot === snapshot);
 	}
 
 	// The save that is still running. Publishing waits for it, so the simple page can keep its
@@ -3544,6 +3598,7 @@
 		if (get(auth).sessionExpired) return null;
 		clearSavedIndicator();
 		isSaving = true;
+		savingSnapshot = snapshot;
 		error = '';
 
 		try {
@@ -3620,7 +3675,10 @@
 			}
 			return null;
 		} finally {
-			if (operationSequence === saveOperationSequence) isSaving = false;
+			if (operationSequence === saveOperationSequence) {
+				isSaving = false;
+				savingSnapshot = '';
+			}
 		}
 	}
 
@@ -3863,13 +3921,7 @@
 				error = toUserMessage(cause, m.compose_save_draft_failed());
 			}
 		}
-		if (
-			flushed &&
-			autoSavesDraft &&
-			hasContent &&
-			getSaveSnapshot() !== lastSavedSnapshot &&
-			!draftConflict
-		) {
+		if (flushed && autoSavesDraft && hasContent && !isStored(getSaveSnapshot()) && !draftConflict) {
 			await saveDraft();
 		}
 		return flushed && !draftConflict && getSaveSnapshot() === lastSavedSnapshot;
@@ -4042,6 +4094,7 @@
 				try {
 					await (await sessionFor(selectedWorkspaceId, targetPublicationID)).schedule();
 				} catch (scheduleError) {
+					if (isPlanRequired(scheduleError)) return leftWithoutPlan();
 					const resolvedCurrent = await capabilityResolver.resolveCapabilitiesCurrent();
 					const readinessFailure = resolvedCurrent
 						? operationReadinessBlocker('publish_scheduled')
@@ -4088,8 +4141,20 @@
 		}
 	}
 
-	async function publish(publishNow: boolean = false) {
+	/** Somebody closed the plan dialog: the post is stored as a draft, and the dialog said so. */
+	function leftWithoutPlan(): false {
+		lastSavedSnapshot = getSaveSnapshot();
+		editsState = 'saved';
+		ui.invalidatePublications(
+			{ workspaceId: selectedWorkspaceId, scopes: ['activity', 'drafts'], activities: ['draft'] },
+			{ immediate: true }
+		);
+		return false;
+	}
+
+	async function publish(publishNow: boolean = false, byPostingPlan = false) {
 		clearAutoSaveTimer();
+		planDialog.byPostingPlan = byPostingPlan;
 		error = submissionError();
 		success = '';
 		deliveryFeedback = [];
@@ -4167,6 +4232,10 @@
 				action = publishNow ? await session.publishNow() : await session.schedule();
 				validationIssues = [...session.snapshot.validationIssues];
 			} catch (actionError) {
+				if (isPlanRequired(actionError)) {
+					leftWithoutPlan();
+					return;
+				}
 				const blocker = validationIssues.find((issue) => issue.severity === 'error');
 				if (blocker) issueToFocusAfterSubmit = firstValidationIssue();
 				const resolvedCurrent = await capabilityResolver.resolveCapabilitiesCurrent();
@@ -4316,8 +4385,9 @@
 				(upload) => upload.target.postKey === removedPostKey
 			);
 		}
-		posts = posts.filter((_, i) => i !== index);
-		variants = normalizeVariantsMap(variants, posts);
+		const nextPosts = posts.filter((_, i) => i !== index);
+		variants = normalizeVariantsMap(withoutPost(variants, posts, removedPostKey), nextPosts);
+		posts = nextPosts;
 		if (activePostIndex >= posts.length) {
 			activePostIndex = posts.length - 1;
 		}
@@ -4471,9 +4541,7 @@
 	}
 
 	function variantHasContentOverride(accountId: string): boolean {
-		return Object.values(variants.get(accountId) ?? {}).some(
-			(variant) => !variant.contentInherited
-		);
+		return Object.values(variants.get(accountId) ?? {}).some(hasOwnText);
 	}
 
 	function skippedFields(accountId: string): ('content' | 'media')[] {
@@ -4486,6 +4554,7 @@
 	function variantFieldDiffers(accountId: string, field: 'content' | 'media'): boolean {
 		return posts.some((post) => {
 			if (field === 'content') {
+				if (getVariantPost(accountId, post.key)?.kept?.length) return true;
 				const content = getVariantContent(accountId, post.key);
 				return content !== null && content.trim() !== post.content.trim();
 			}
@@ -4532,20 +4601,29 @@
 			if (field === 'content') {
 				variant.content = post.content;
 				variant.contentInherited = true;
+				delete variant.kept;
 			} else {
 				variant.mediaIds = [...post.mediaIds];
 				variant.mediaInherited = true;
 			}
 		}
-		if (
-			Object.values(nextRecord).every(
-				(variant) => variant.contentInherited && variant.mediaInherited
-			)
-		) {
+		storeVariantRecord(accountId, nextRecord);
+	}
+
+	function removeKeptPart(accountId: string, partId: string) {
+		const record = normalizeVariantRecord(variants.get(accountId), posts);
+		for (const variant of Object.values(record)) {
+			variant.kept = variant.kept?.filter((part) => part.id !== partId);
+		}
+		storeVariantRecord(accountId, record);
+	}
+
+	function storeVariantRecord(accountId: string, record: Record<string, VariantPost>) {
+		if (Object.values(record).every(followsSharedPost)) {
 			resyncAccount(accountId);
 			return;
 		}
-		variants = new SvelteMap(variants).set(accountId, nextRecord);
+		variants = new SvelteMap(variants).set(accountId, record);
 		scheduleAutoSave();
 	}
 
@@ -4692,7 +4770,7 @@
 		void selectedDate;
 		void selectedTime;
 		untrack(() => {
-			if (hasContent && selectedScheduleIsReachable() && getSaveSnapshot() !== lastSavedSnapshot)
+			if (hasContent && selectedScheduleIsReachable() && !isStored(getSaveSnapshot()))
 				scheduleAutoSave();
 		});
 	});
@@ -5670,7 +5748,7 @@
 		for (const accountId of selectedAccountIds) delete overrides[accountId];
 		scheduleOverridesByAccount = { ...overrides, ...slot.overrides };
 		showScheduleDialog = false;
-		await publish(false);
+		await publish(false, true);
 	}
 </script>
 
@@ -5807,6 +5885,24 @@
 
 {#snippet nativePostText(segment: PreviewSegment)}
 	{@const sourcePosts = previewSourcePosts(segment)}
+	{@const kept = keptPartOf(segment)}
+	{#if kept}
+		<div class="min-w-0" data-testid="composer-kept-part">
+			<p class="whitespace-pre-wrap" dir="auto">{segment.text}</p>
+			{#if !kept.added}
+				<div class="mt-2 flex flex-wrap items-center gap-2">
+					<p class="min-w-0 flex-1 text-sm text-muted-foreground">{m.compose_kept_part()}</p>
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={isSubmitting || ai.buildingPost}
+						onclick={() => removeKeptPart(activeVariantAccountId!, kept.id)}
+						>{m.common_remove()}</Button
+					>
+				</div>
+			{/if}
+		</div>
+	{/if}
 	{#each sourcePosts as post (post.key)}
 		{@const index = posts.findIndex((item) => item.key === post.key)}
 		<div
@@ -5894,7 +5990,9 @@
 
 {#snippet nativeLinkCard(card: PreviewCard, segment: PreviewSegment, display: Snippet)}
 	{@const post = posts.find((item) => item.key === segment.id) ?? posts[0]}
-	{#if fullEditor && post && activeVariantAccount}
+	{#if keptPartOf(segment)}
+		{@render display()}
+	{:else if fullEditor && post && activeVariantAccount}
 		<fullEditor.PreviewLinkEditor
 			disabled={isSubmitting || ai.buildingPost}
 			{card}
@@ -6945,7 +7043,8 @@
 											onclick={() => linkTracking.open(post.key, linkScope(post))}
 										/>
 										<ComposerCharCounter
-											content={accountPreview.segments[0]?.text ?? ''}
+											content={accountPreview.segments.find((segment) => !keptPartOf(segment))
+												?.text ?? ''}
 											limits={editorPlatformLimits}
 										/>
 									</div>

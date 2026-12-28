@@ -1,10 +1,10 @@
 // Package signupguard keeps one person from opening several accounts to
-// collect the free plan more than once. It answers two questions about an
+// collect the free trial more than once. It answers two questions about an
 // address at sign-up: is it a throwaway inbox, and does the mailbox it
 // delivers to already have an account.
 //
 // It applies where people sign themselves up on an instance that has a free
-// plan. Accounts an operator creates are the operator's decision.
+// trial. Accounts an operator creates are the operator's decision.
 package signupguard
 
 import (

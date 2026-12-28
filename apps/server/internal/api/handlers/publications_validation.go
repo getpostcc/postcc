@@ -15,6 +15,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/providerlimits"
 	"github.com/openpost/backend/internal/services/providerreadiness"
+	"github.com/openpost/backend/internal/services/publicationsource"
 	"github.com/openpost/backend/internal/services/publicationtracking"
 	repostservice "github.com/openpost/backend/internal/services/reposts"
 	"github.com/openpost/backend/internal/settingx"
@@ -293,6 +294,7 @@ type publicationValidationSnapshot struct {
 	trackedLinks      []publicationtracking.Problem
 	destinations      []validationDestination
 	canonicalSegments []models.PublicationSegment
+	unclear           map[string]bool
 }
 
 type validationDestination struct {
@@ -339,7 +341,11 @@ func (h *PublicationHandler) loadPublicationValidationSnapshotWithDB(ctx context
 		// Undecodable choices are reported on each output below.
 		return publicationValidationSnapshot{}, err
 	}
-	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments, trackedLinks: trackedLinks}, nil
+	unclear, err := unclearDestinations(ctx, db, publicationID)
+	if err != nil {
+		return publicationValidationSnapshot{}, err
+	}
+	return publicationValidationSnapshot{destinations: destinations, canonicalSegments: canonicalSegments, trackedLinks: trackedLinks, unclear: unclear}, nil
 }
 
 func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, db bun.IDB, publicationID string) ([]capabilities.ValidationIssue, error) {
@@ -348,6 +354,15 @@ func (h *PublicationHandler) validatePublicationByIDWithDB(ctx context.Context, 
 		return nil, err
 	}
 	return validatePublicationSnapshot(snapshot), nil
+}
+
+// responseSources says what each row of an account takes from the shared parts.
+func responseSources(segments []RenditionSegmentResponse, parts []models.PublicationSegment) [][]models.PublicationSegment {
+	rows := make([]publicationsource.Row, len(segments))
+	for place, segment := range segments {
+		rows[place] = publicationsource.Row{Part: segment.PublicationSegmentID, Removed: segment.PartRemoved}
+	}
+	return publicationsource.Sources(rows, parts)
 }
 
 func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capabilities.ValidationIssue {
@@ -366,10 +381,12 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 		destination := &snapshot.destinations[i]
 		rendition, account, segments := destination.rendition, destination.account, destination.segments
 		segmentMedia, destinationMedia := renditionSegmentMedia(segments, destination.media)
+		sources := responseSources(segments, canonicalSegments)
 		for segmentIndex, segment := range segments {
-			issues = append(issues, validatePublicationPoll(rendition, segment, canonicalSegments, len(segments))...)
-			issues = append(issues, validatePublicationMentions(rendition, account, segment, canonicalSegments, len(segments))...)
-			segment = projectSegmentMentionText(segment, rendition, account, canonicalSegments, len(segments))
+			parts := sources[segmentIndex]
+			issues = append(issues, validatePublicationPoll(rendition, segment, parts, len(segments))...)
+			issues = append(issues, validatePublicationMentions(rendition, account, segment, parts, len(segments))...)
+			segment = projectSegmentMentionText(segment, rendition, account, parts, len(segments))
 			segmentSettings := mergePublicationSettings(destination.settings, segment.Settings)
 			issues = append(issues, validateTextCardOutput(rendition, segment, segmentSettings)...)
 			segmentIssues := validateRenditionOutput(account, rendition, segment, len(segments), capabilityMediaFromSummaries(segmentMedia[segmentIndex]), destinationMedia, segmentSettings)
@@ -404,7 +421,10 @@ func validatePublicationSnapshot(snapshot publicationValidationSnapshot) []capab
 			}
 			issues = append(issues, renditionScopeIssues(rendition, account)...)
 		}
-		issues = append(issues, renditionProcessingIssues(rendition)...)
+		// Nothing is sent to an unclear destination, so it does not hold up the rest.
+		if !snapshot.unclear[rendition.ID] {
+			issues = append(issues, renditionProcessingIssues(rendition)...)
+		}
 		for _, problem := range snapshot.trackedLinks {
 			if problem.RenditionID == rendition.ID {
 				issues = append(issues, trackedLinkIssue(rendition, "", problem.Err))

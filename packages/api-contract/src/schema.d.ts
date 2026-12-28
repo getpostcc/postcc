@@ -812,6 +812,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count how far new users come
+         * @description Groups the people who signed up by week and client and counts how many of them have reached each step since: a connected account, a first post, a trial and a published post. Accounts that an administrator created and accounts that were deleted are not counted. Requires an instance-admin browser session.
+         */
+        get: operations["get-instance-milestones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/overview": {
         parameters: {
             query?: never;
@@ -956,46 +976,6 @@ export interface paths {
          * @description Creates a verified, ready-to-use account without registration policy such as the waitlist. With a plan_id it also creates the personal organization and workspace with an administrator-managed plan. The person accepts the Terms on first sign-in.
          */
         post: operations["create-instance-user"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/users/{user_id}/allowance-grants": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List a user's allowance grants
-         * @description Lists what raises the free plan's limits for the user's personal organization: rewards for completed starter tasks and administrator adjustments.
-         */
-        get: operations["list-user-allowance-grants"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/admin/users/{user_id}/allowance-grants/{limit_key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set an administrator allowance adjustment
-         * @description Sets how much an administrator adds to one limit of the free plan for the user's personal organization. One adjustment exists per limit: a new amount replaces it and zero removes it. It does not change a paid plan's limits.
-         */
-        put: operations["set-user-allowance-grant"];
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2223,6 +2203,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/billing/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel the plan
+         * @description Ends the plan when the paid period or the free trial is over, without another payment. at_once ends it now. Canceling twice changes nothing. A refusal answers 409 and names its reason in errors[0].message.
+         */
+        post: operations["cancel-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/billing/checkout": {
         parameters: {
             query?: never;
@@ -2287,8 +2287,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Confirm and consume a billing checkout return */
+        /**
+         * Ask whether a checkout's plan has started
+         * @description Ask again every second or two after the payment form was completed, until status is success or failed. The server asks the payment provider itself, so the answer does not wait for a webhook. return_path is given once.
+         */
         get: operations["consume-billing-checkout-return"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a cancellation
+         * @description Keeps a plan that was canceled and has not ended yet. It goes on being billed as before.
+         */
+        post: operations["keep-plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/offer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what a Workspace without a plan is offered
+         * @description Says whether plans can be bought now, whether the first one starts with a free trial and when it would first be charged, which plan is large enough for what the organization already uses, and who can choose it.
+         */
+        get: operations["get-plan-offer"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2385,6 +2428,46 @@ export interface paths {
         get: operations["get-billing-status"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/store/intent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a purchase in a phone store
+         * @description Called by the phone app right before it buys a plan in the App Store or on Google Play. The app hands the ID to the store with the payment (appAccountToken at Apple, obfuscatedExternalAccountId at Google), so the payment is known to belong to this organization. A 409 says in errors[0].message why nothing can be bought here: already_subscribed and past_due (the plan is paid for on the website), bought_in_app (in the other store, or it is paused in this one), bought_by_another_member (somebody else on the team bought it in this store, and only they can change it there), pays_for_another_organization (this customer of the store pays for another organization's plan, and the store would change that one), gift (it costs nothing).
+         */
+        post: operations["open-store-purchase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/billing/store/purchases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand in a purchase of a phone store
+         * @description Called by the phone app after a payment, and to restore one. The server asks the store itself what was bought and gives the organization the plan. Handing in the same purchase again changes nothing and answers the same.
+         */
+        post: operations["redeem-store-purchase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5685,6 +5768,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/publications/held/reschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give held posts the next free times
+         * @description A post whose time came while no plan was running is held: nothing of it was sent. This places up to 20 of a Workspace's held posts one after another in the free times of a posting plan, in the order they were planned, and schedules them again. It needs a running plan.
+         */
+        post: operations["reschedule-held-posts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/publications/preflight": {
         parameters: {
             query?: never;
@@ -7757,7 +7860,7 @@ export interface paths {
         get?: never;
         /**
          * Answer or skip the sign-up questions
-         * @description Stores what the organization mostly posts and whether a team uses it. Empty answers record that the questions were skipped. A team on the free plan gets the seat it needs to invite a colleague.
+         * @description Stores what the organization mostly posts and whether a team uses it. Empty answers record that the questions were skipped.
          */
         put: operations["save-starter-profile"];
         post?: never;
@@ -7776,31 +7879,11 @@ export interface paths {
         };
         /**
          * Get the organization's starter tasks
-         * @description Whether a task is finished is read from the organization's posts, accounts and weekly goal. On the free plan one more task unlocks each day and a finished task has a reward.
+         * @description Whether a task is finished is read from the organization's posts, accounts and weekly goal.
          */
         get: operations["get-starter-tasks"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/workspaces/{id}/starter-tasks/rewards": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pay the rewards of finished starter tasks
-         * @description Pays every reward that is pending and returns the tasks as they stand afterwards. Each reward is paid once per organization.
-         */
-        post: operations["claim-starter-task-rewards"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7817,7 +7900,7 @@ export interface paths {
         get?: never;
         /**
          * Skip a starter task or put it back
-         * @description A skipped task pays no reward. Skipping applies to the whole organization.
+         * @description Skipping applies to the whole organization.
          */
         put: operations["skip-starter-task"];
         post?: never;
@@ -8505,6 +8588,22 @@ export interface components {
             /** @description Connected account */
             social_account_id: string;
         };
+        AccountNotUpdated: {
+            /** @description What the account did not take: text, title, description, link, media or settings */
+            fields: string[] | null;
+            /** @description What the account no longer sends although it kept its own text of a removed segment: poll or link_card. Both belonged to the shared segment */
+            lost?: string[] | null;
+            platform: string;
+            /**
+             * @description own_version: the account has its own version of what changed. published: the post is out there. partly_published: the changed part of the thread is out there. unclear: it is not clear whether the post went out there
+             * @enum {string}
+             */
+            reason: "own_version" | "published" | "partly_published" | "unclear";
+            social_account_id: string;
+            target_key?: string;
+            /** @description Provider username without the leading @ */
+            username?: string;
+        };
         AccountOption: {
             avatar_url?: string;
             cross_workspace: boolean;
@@ -8786,31 +8885,6 @@ export interface components {
             revision?: number;
             workspace_activated?: boolean;
         };
-        AllowanceGrantResponse: {
-            /**
-             * Format: int64
-             * @description How much it adds
-             */
-            amount: number;
-            /** Format: date-time */
-            created_at: string;
-            /**
-             * Format: date-time
-             * @description When the grant stops counting; absent when it is permanent
-             */
-            expires_at?: string;
-            /** @description The limit this grant raises */
-            limit_key: string;
-            /** @description The administrator's reason */
-            note?: string;
-            /**
-             * @description A completed starter task or an administrator adjustment
-             * @enum {string}
-             */
-            source: "task" | "admin";
-            /** @description The task, or adjustment for an administrator's grant */
-            source_key: string;
-        };
         AnalyticsMetricMetadata: {
             /** @enum {string} */
             aggregation: "current_snapshot" | "lifetime_total" | "reporting_period_total" | "reporting_period_average";
@@ -8853,6 +8927,14 @@ export interface components {
             app_versions?: components["schemas"]["AppBootstrapVersions"];
             /** @description Whether the request has a credential authorized for application bootstrap */
             authenticated: boolean;
+            /**
+             * @description Platforms everybody can connect now, in the order to show them. The hosted service sends it with or without a credential. Missing when the server has nothing to say
+             * @example [
+             *       "youtube",
+             *       "bluesky"
+             *     ]
+             */
+            platforms?: string[];
             selected_workspace_id: string | null;
             selected_workspace_settings: components["schemas"]["AppBootstrapWorkspaceSettings"];
             user: components["schemas"]["AppBootstrapUserProfile"];
@@ -9458,25 +9540,6 @@ export interface components {
             readonly $schema?: string;
             workspace_id: string;
         };
-        BillingAddOnStatus: {
-            /** @description Whether units can be bought or given up now. False when the instance has no price for the add-on in this billing period. */
-            available: boolean;
-            /**
-             * @description account: one more connected account. member: one more member, with five more accounts.
-             * @enum {string}
-             */
-            key: "account" | "member";
-            /**
-             * Format: int64
-             * @description The most units this plan can hold
-             */
-            max_quantity: number;
-            /**
-             * Format: int64
-             * @description Units held now
-             */
-            quantity: number;
-        };
         BillingCheckoutConfigResponse: {
             /**
              * Format: uri
@@ -9499,11 +9562,6 @@ export interface components {
              * @example https://example.com/api/v1/schemas/BillingPlanChangeInputBody.json
              */
             readonly $schema?: string;
-            /**
-             * Format: int64
-             * @description Units of the plan's add-on to hold after the change: extra accounts on Starter and Pro, extra members on Team. Left out, the units held now are kept where the plan moved to offers the same add-on. Name the plan in force with a new number to change the units alone.
-             */
-            add_on_quantity?: number;
             /**
              * @description Billing period to move to
              * @default monthly
@@ -9548,11 +9606,6 @@ export interface components {
             action?: "charge" | "credit" | "none";
             /**
              * Format: int64
-             * @description Units of the plan's add-on held after the change
-             */
-            add_on_quantity: number;
-            /**
-             * Format: int64
              * @description What the change charges or credits now, in the currency's lowest denomination
              */
             amount: number;
@@ -9565,7 +9618,7 @@ export interface components {
              * @description Why the plan cannot be changed now. Absent when it can; the amounts are then filled in.
              * @enum {string}
              */
-            blocked?: "no_subscription" | "same_plan" | "past_due" | "cancellation_scheduled" | "not_active" | "renewal_due";
+            blocked?: "no_subscription" | "same_plan" | "past_due" | "cancellation_scheduled" | "not_active" | "renewal_due" | "gift" | "bought_in_app";
             /** @description ISO 4217 currency of the amounts */
             currency?: string;
             /** @description Billing period in force now */
@@ -9592,11 +9645,6 @@ export interface components {
              */
             readonly $schema?: string;
             /**
-             * Format: int64
-             * @description Units of the plan's add-on now held
-             */
-            add_on_quantity: number;
-            /**
              * @description Billing period now in force
              * @enum {string}
              */
@@ -9613,12 +9661,10 @@ export interface components {
             readonly $schema?: string;
             /** @description Whether failed payment currently restricts paid-plan access */
             access_restricted: boolean;
-            /** @description The add-on the plan of a provider subscription offers. Absent when the plan offers none. */
-            add_on?: components["schemas"]["BillingAddOnStatus"];
             /** @description Billing contact email from the latest Paddle customer snapshot, only for people who can manage billing */
             billing_contact_email?: string;
             /**
-             * @description How often the subscription is billed. Absent when its price is not one of the plans'.
+             * @description How often the subscription is billed. Absent for a plan nobody is billed for.
              * @enum {string}
              */
             billing_period?: "monthly" | "annual";
@@ -9666,24 +9712,35 @@ export interface components {
             client_token?: string;
             /** @description Authenticated customer's checkout email */
             customer_email?: string;
+            /**
+             * Format: int64
+             * @description US dollars due today, before tax: zero with a trial
+             */
+            due_today_usd?: number;
             /** @description Explicit Paddle.js environment: sandbox or production */
             environment?: string;
+            /** @description When the first payment is due if the checkout is completed now (UTC) */
+            first_charge_at?: string;
             /** @description OpenPost checkout attempt or Paddle portal session ID */
             id?: string;
+            /**
+             * Format: int64
+             * @description Price of the billing period in US dollars, before tax
+             */
+            list_price_usd?: number;
             /** @description OpenPost plan ID */
             plan_id?: string;
-            /** @description Paddle price IDs for localized previews in the selected billing period */
-            price_ids?: {
-                [key: string]: string;
-            };
-            /** @description Paddle price ID for the selected plan and period */
-            provider_price_id?: string;
             /** @description Requested Paddle portal destination */
             purpose?: string;
             /** @description OpenPost URL used after Paddle checkout completes */
             return_url?: string;
-            /** @description Expected end of the 14-day trial */
-            trial_ends_at?: string;
+            /** @description Paddle transaction the browser opens. It fixes the plan, the price and the trial. */
+            transaction_id?: string;
+            /**
+             * Format: int64
+             * @description Days of free trial. Absent when the trial was used before.
+             */
+            trial_days?: number;
             /** @description OpenPost checkout URL or short-lived Paddle customer portal URL */
             url?: string;
             /** @description Whether Paddle omitted the purpose-specific link and OpenPost returned the generic portal */
@@ -9826,6 +9883,33 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             canceled: number;
+        };
+        CancelPlanInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CancelPlanInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description End the plan now instead of with its period. Nothing is paid back for the rest. */
+            at_once?: boolean;
+            /** @description Organization ID */
+            organization_id?: string;
+            /** @description Workspace ID */
+            workspace_id?: string;
+        };
+        CancelPlanOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/CancelPlanOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: date-time
+             * @description When the plan ends (UTC)
+             */
+            ends_at: string;
         };
         CapabilitiesOutputBody: {
             /**
@@ -10330,6 +10414,13 @@ export interface components {
              */
             readonly $schema?: string;
             consumed: boolean;
+            /** @description Money was taken for the refused payment, and all of it goes back without anybody asking for it */
+            paid_back?: boolean;
+            /**
+             * @description Why a payment did not start a plan. second_plan: the organization already has one; trial_used: its free trial was used before; checkout_canceled: the checkout was given up
+             * @enum {string}
+             */
+            refused?: "second_plan" | "trial_used" | "second_payment" | "checkout_canceled";
             return_path?: string;
             /** @enum {string} */
             status: "pending" | "success" | "failed";
@@ -13615,6 +13706,53 @@ export interface components {
              */
             value: number;
         };
+        InstanceMilestoneCohort: {
+            /**
+             * @description The client these people signed up with
+             * @enum {string}
+             */
+            client: "web" | "ios" | "android" | "other";
+            /**
+             * Format: int64
+             * @description How many of them have connected an account since
+             */
+            connected_account: number;
+            /**
+             * Format: int64
+             * @description How many of them have had a post published since
+             */
+            published: number;
+            /**
+             * Format: int64
+             * @description People who signed up that week
+             */
+            signed_up: number;
+            /**
+             * Format: int64
+             * @description How many of them have started a trial since
+             */
+            started_trial: number;
+            /**
+             * Format: date
+             * @description The Monday the week starts on, UTC
+             */
+            week_start: string;
+            /**
+             * Format: int64
+             * @description How many of them have written a post since
+             */
+            wrote_post: number;
+        };
+        InstanceMilestonesResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/InstanceMilestonesResponse.json
+             */
+            readonly $schema?: string;
+            /** @description Newest week first; weeks and clients without a sign-up are left out */
+            cohorts: components["schemas"]["InstanceMilestoneCohort"][] | null;
+        };
         InstanceOverviewResponse: {
             /**
              * Format: uri
@@ -13821,6 +13959,22 @@ export interface components {
              */
             workspace_count: number;
         };
+        InstanceUserSignUp: {
+            campaign?: string;
+            /** @description Two-letter country code */
+            country?: string;
+            /** @description Path of the first page they opened */
+            landing_page?: string;
+            medium?: string;
+            /** @description email, sso, or the provider the person signed in with */
+            method: string;
+            /** @description Host of the site the person came from */
+            referrer?: string;
+            /** @description What brought the person. Empty when they came directly, absent when it was not recorded */
+            source?: string;
+            /** @enum {string} */
+            surface: "web" | "ios" | "android";
+        };
         InstanceUserSummaryResponse: {
             /**
              * Format: uri
@@ -13828,6 +13982,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/InstanceUserSummaryResponse.json
              */
             readonly $schema?: string;
+            /** @description Where the account came from; absent for accounts made before this was recorded and for those an administrator made */
+            sign_up?: components["schemas"]["InstanceUserSignUp"];
             /** @description Plan, limits and usage; absent when the user owns no Workspace */
             usage?: components["schemas"]["WorkspaceAllowanceResponse"];
             /** @description The Workspace the usage was read from */
@@ -13955,6 +14111,18 @@ export interface components {
              */
             readonly $schema?: string;
             joined: boolean;
+        };
+        KeepPlanInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/KeepPlanInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Organization ID */
+            organization_id?: string;
+            /** @description Workspace ID */
+            workspace_id?: string;
         };
         LibraryReference: {
             id?: string;
@@ -14198,18 +14366,6 @@ export interface components {
             readonly $schema?: string;
             enabled: boolean;
             providers: components["schemas"]["StockProviderResponse"][] | null;
-        };
-        ListUserAllowanceGrantsOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/ListUserAllowanceGrantsOutputBody.json
-             */
-            readonly $schema?: string;
-            /** @description Every grant on record, including expired ones */
-            grants: components["schemas"]["AllowanceGrantResponse"][] | null;
-            /** @description The user's personal organization */
-            organization_id: string;
         };
         ListWorkspaceAccountLastChoicesOutputBody: {
             /**
@@ -14865,6 +15021,8 @@ export interface components {
              * @enum {string}
              */
             reason: "busy" | "verify_phone" | "reconnect" | "permission" | "daily_quota" | "not_found" | "refused";
+            /** @description Set while adding it waits for the platform's next day, because this instance used most of today's quota. It is added by itself after this time. */
+            waits_until?: string;
         };
         MultipartMediaUploadPlan: {
             /** @description API path that cancels the upload and releases its storage */
@@ -15192,6 +15350,45 @@ export interface components {
              */
             readonly $schema?: string;
             reauth_grant: string;
+        };
+        OpenStorePurchaseInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/OpenStorePurchaseInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description App Store only: the customer's appTransactionID (AppTransaction, from iOS 16). Without it there is no intro_offer_jws. */
+            app_transaction_id?: string;
+            /** @description The product the customer chose */
+            product_id: string;
+            /**
+             * @description The store that sells the plan
+             * @enum {string}
+             */
+            store: "app_store" | "google_play";
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        OpenStorePurchaseOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/OpenStorePurchaseOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: uuid
+             * @description Hand this to the store with the payment
+             */
+            id: string;
+            /** @description App Store only, and only when trial_days is 0: hand it to StoreKit with the purchase as introductoryOfferEligibility(compactJWS:), and Apple charges at once. It is for this one purchase. */
+            intro_offer_jws?: string;
+            /**
+             * Format: int64
+             * @description Days of free trial the plan starts with. There is one trial for a person and one for an organization, on the website and in both stores together. Zero when it was used before: the app then says nothing of a free trial and buys the product without the store's. On Google Play that is the base plan without an offer, in the App Store see intro_offer_jws.
+             */
+            trial_days: number;
         };
         Opportunity: {
             angles: components["schemas"]["Angle"][] | null;
@@ -15563,6 +15760,45 @@ export interface components {
             /** Format: int64 */
             position: number;
             times: components["schemas"]["Time"][] | null;
+        };
+        PlanOfferResponse: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/PlanOfferResponse.json
+             */
+            readonly $schema?: string;
+            /** @description Names of the people who may, when the signed-in person may not */
+            ask_people: string[] | null;
+            /** @description Whether the signed-in person may choose a plan for this organization */
+            can_manage_billing: boolean;
+            /**
+             * Format: date-time
+             * @description When the first payment would be due if the plan started now (UTC)
+             */
+            first_charge_at: string;
+            /** @description Whether a plan can be bought on this instance now */
+            on_sale: boolean;
+            /**
+             * Format: int64
+             * @description Connected accounts of the organization
+             */
+            social_accounts: number;
+            /**
+             * @description The smallest plan with room for what the organization uses now
+             * @enum {string}
+             */
+            suggested_plan_id: "founder" | "team" | "agency";
+            /**
+             * Format: int64
+             * @description Members and open invitations of the organization
+             */
+            team_members: number;
+            /**
+             * Format: int64
+             * @description Days of free trial the first plan starts with. Zero when the trial was used before; the first payment is then due today.
+             */
+            trial_days: number;
         };
         PlanScratchpadInputBody: {
             /**
@@ -16564,6 +16800,8 @@ export interface components {
              * @example https://example.com/api/v1/schemas/PublicationResponse.json
              */
             readonly $schema?: string;
+            /** @description In the answer to an edit without renditions: the accounts that something in it did not reach, because they have their own version or the post is out there already. Send renditions to change an account's own version. In the answer to an edit with renditions: the accounts whose text of a removed segment came back without part_removed. Omitted when there are none */
+            accounts_not_updated?: components["schemas"]["AccountNotUpdated"][] | null;
             actual_run_at?: string;
             audience?: string;
             /** @description Collections this post belongs to, added directly or through its media. Omitted when there are none */
@@ -16579,6 +16817,8 @@ export interface components {
             creation_source: "web" | "api" | "sdk" | "mcp" | "cli" | "autopost" | "unknown";
             failure_dismissed_at?: string;
             goal?: string;
+            /** @description When the post's time came while no plan was running (UTC). Nothing of it was sent; it goes out once it gets a new time. */
+            held_at?: string;
             id: string;
             /** @description Collections this post belongs to through its media. Omitted when there are none */
             inherited_collection_ids?: string[] | null;
@@ -16836,11 +17076,11 @@ export interface components {
              * @description Optional schedule time
              */
             scheduled_at?: string;
-            /** @description Replacement ordered canonical segments */
+            /** @description Replacement ordered canonical segments. Each one is matched to a stored segment by ID, else by its body or position. An edit that adds or removes segments and rewords others needs the IDs if a segment has media, settings or an account's own text; without them it is refused. Without renditions, every account takes the change unless it has its own version or the post is out there already (see accounts_not_updated), and a segment keeps the title, description, url, media and settings it leaves out; an empty value removes them */
             segments?: components["schemas"]["PublicationSegmentInput"][] | null;
             /** @description Social Set provenance; does not replace snapshotted destinations */
             social_set_id?: string;
-            /** @description Canonical source text */
+            /** @description Canonical source text: the body of the first segment */
             source_text?: string;
             /** @description Source URL */
             source_url?: string;
@@ -17148,6 +17388,38 @@ export interface components {
              */
             remaining: number;
         };
+        RedeemStorePurchaseInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RedeemStorePurchaseInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description The product the customer chose. What counts is what the store says. */
+            product_id?: string;
+            /** @description What the store gave the app: the signed transaction at Apple, the purchase token at Google */
+            proof: string;
+            /**
+             * @description The store that sold the plan
+             * @enum {string}
+             */
+            store: "app_store" | "google_play";
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        RedeemStorePurchaseOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RedeemStorePurchaseOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description done: the plan is what the store says. pending: the customer still has to pay, in cash for example; the plan starts by itself once the store reports the payment.
+             * @enum {string}
+             */
+            status: "done" | "pending";
+        };
         RefreshAnalyticsInputBody: {
             /**
              * Format: uri
@@ -17260,6 +17532,8 @@ export interface components {
             password: string;
             /** @description Integrity-protected hosted plan and billing-period choice; required for hosted registration */
             purchase_choice_token?: string;
+            /** @description How the person got to the sign-up page. Stored once with the account, for statistics only */
+            sign_up_origin?: components["schemas"]["SignUpOrigin"];
             /** @description Optional unique public username; OpenPost creates one from the email when omitted */
             username?: string;
         };
@@ -17447,6 +17721,8 @@ export interface components {
             media?: components["schemas"]["PublicationMediaInput"][] | null;
             /** @description Whether destination media follows the canonical segment */
             media_inherited?: boolean;
+            /** @description Marks text this account keeps of a segment that is gone from the shared post. publication_segment_id then only says where the text stands, and it takes nothing from that segment. Send true back where it was read. If such text comes back without this field, the mark is put back and accounts_not_updated names the account. Send false to let the text stand for its segment */
+            part_removed?: boolean;
             /** @description Server canonical segment ID, or its matching client segment reference in the same request */
             publication_segment_id?: string;
             /** @description Segment-scoped destination settings */
@@ -17486,6 +17762,8 @@ export interface components {
             media_inherited: boolean;
             /** @description Ordered delivery media, including generated text cards. Use media for editing source attachments. */
             output_media?: components["schemas"]["MediaSummary"][] | null;
+            /** @description The account keeps this text although its segment is gone from the shared post. publication_segment_id then only says where the text stands */
+            part_removed?: boolean;
             /** Format: int64 */
             position: number;
             publication_segment_id: string;
@@ -17720,6 +17998,43 @@ export interface components {
              * @description Account email address
              */
             email: string;
+        };
+        RescheduleHeldPostsInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RescheduleHeldPostsInputBody.json
+             */
+            readonly $schema?: string;
+            /** @description Posting plan whose free times are filled; the default plan when omitted */
+            plan_id?: string;
+            /** @description Workspace ID */
+            workspace_id: string;
+        };
+        RescheduleHeldPostsOutputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/v1/schemas/RescheduleHeldPostsOutputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description Held posts that are not in this answer yet. Ask again for them.
+             */
+            left: number;
+            /** @description The posts of this request, in the order in which they were planned before */
+            posts: components["schemas"]["RescheduledPost"][] | null;
+            /** @description Workspace time zone */
+            timezone: string;
+        };
+        RescheduledPost: {
+            /** @description Why the post still waits */
+            error?: string;
+            publication_id: string;
+            /** @description The new time (UTC). Absent when the post could not be placed. */
+            scheduled_at?: string;
+            title?: string;
         };
         ResendEmailVerificationInputBody: {
             /**
@@ -18810,41 +19125,6 @@ export interface components {
             /** @description The language the app is shown in, as the app names it: en, zh, pt-BR… */
             language: string;
         };
-        SetUserAllowanceGrantInputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/SetUserAllowanceGrantInputBody.json
-             */
-            readonly $schema?: string;
-            /**
-             * Format: int64
-             * @description How much to add on top of the free plan. Zero removes the adjustment.
-             */
-            amount: number;
-            /**
-             * Format: date-time
-             * @description When the adjustment ends. Omit for a permanent one.
-             */
-            expires_at?: string;
-            /** @description Why, for the record */
-            note?: string;
-        };
-        SetUserAllowanceGrantOutputBody: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/v1/schemas/SetUserAllowanceGrantOutputBody.json
-             */
-            readonly $schema?: string;
-            /**
-             * Format: int64
-             * @description The adjustment now in force; zero when removed
-             */
-            amount: number;
-            limit_key: string;
-            organization_id: string;
-        };
         SetUserPlanInputBody: {
             /**
              * Format: uri
@@ -19072,6 +19352,18 @@ export interface components {
             /** @description Signed part upload requests */
             parts: components["schemas"]["SignedMediaUploadPart"][] | null;
         };
+        SignUpOrigin: {
+            /** @description Campaign name, such as utm_campaign */
+            campaign?: string;
+            /** @description Path of the first page the person opened */
+            landing_page?: string;
+            /** @description Campaign medium, such as utm_medium */
+            medium?: string;
+            /** @description Host of the site the person came from */
+            referrer?: string;
+            /** @description Campaign source, such as utm_source */
+            source?: string;
+        };
         SignedMediaUploadPart: {
             /** @description Part URL expiration time */
             expires_at: string;
@@ -19278,31 +19570,11 @@ export interface components {
         StarterTask: {
             /** @description Task key: first_draft, first_account, invite_colleague, first_post, weekly_goal, second_language, second_platform or three_in_week */
             key: string;
-            /** @description What finishing the task gives. Absent when rewards do not apply. */
-            reward?: components["schemas"]["StarterTaskReward"];
-            /** @description Whether the task is finished and its reward not yet paid */
-            reward_pending: boolean;
-            /** @description Whether the reward was paid. The seat of invite_colleague is paid before the task is done. */
-            rewarded: boolean;
             /**
              * @description Where the task stands
              * @enum {string}
              */
-            state: "locked" | "open" | "done" | "skipped";
-            /**
-             * Format: int64
-             * @description The day, counted from 1, on which the task unlocks while rewards apply
-             */
-            unlock_day: number;
-        };
-        StarterTaskReward: {
-            /**
-             * Format: int64
-             * @description How much the reward adds to the limit
-             */
-            amount: number;
-            /** @description The limit the reward raises for good */
-            limit_key: string;
+            state: "open" | "done" | "skipped";
         };
         StarterTasksResponse: {
             /**
@@ -19311,19 +19583,10 @@ export interface components {
              * @example https://example.com/api/v1/schemas/StarterTasksResponse.json
              */
             readonly $schema?: string;
-            /**
-             * Format: int64
-             * @description Day of the organization's life, counted from 1 in the Workspace's time zone
-             */
-            day: number;
             /** @description The Workspace's most recently edited draft with content, so the publish task can open it; empty when there is none */
             draft_id: string;
-            /** @description Keys of the tasks whose reward this request paid. Always empty on a read. */
-            paid: string[] | null;
             /** @description What the organization said about itself after signing up */
             profile: components["schemas"]["StarterProfile"];
-            /** @description Whether days and rewards apply: the organization is on the free plan */
-            rewards: boolean;
             /** @description The starter tasks in order */
             tasks: components["schemas"]["StarterTask"][] | null;
         };
@@ -21545,30 +21808,20 @@ export interface components {
         };
         WorkspaceAllowanceItem: {
             /**
-             * Format: int64
-             * @description The part of the limit added by starter tasks, a trial or an administrator
-             */
-            granted: number;
-            /**
              * @description What is limited
              * @enum {string}
              */
-            key: "publications_monthly" | "social_accounts" | "team_members" | "ai_actions_monthly" | "media_bytes_stored";
+            key: "social_accounts" | "team_members" | "ai_actions_monthly" | "media_bytes_stored";
             /**
              * Format: int64
-             * @description The limit in force, including granted amounts. Zero when unlimited.
+             * @description The limit in force. Zero when unlimited.
              */
             limit: number;
-            /**
-             * Format: int64
-             * @description Monthly posts only: posts waiting to go out this month that are not counted in used yet
-             */
-            queued: number;
             /** @description Whether the plan sets no limit on this */
             unlimited: boolean;
             /**
              * Format: int64
-             * @description How much is used now. Accounts, members and stored media are counted across every Workspace of the organization. For monthly posts: posts that went out this month, or whose outcome is still unknown.
+             * @description How much is used now. Accounts, members and stored media are counted across every Workspace of the organization.
              */
             used: number;
         };
@@ -21586,33 +21839,19 @@ export interface components {
              * @description Start of the month the monthly counts belong to (UTC)
              */
             period_start: string;
-            /** @description The plan the limits come from: free, a paid plan ID, or selfhost */
+            /** @description The plan the limits come from: a plan ID, none while there is no plan, or selfhost */
             plan_id: string;
-            /**
-             * Format: int64
-             * @description Days a video's file is kept after its post went out, before the daily cleanup moves it to the trash. Zero when the plan keeps every file.
-             */
-            published_video_days: number;
             /**
              * Format: date-time
              * @description When the monthly counts start again (UTC)
              */
             renews_at: string;
+            /** @description Where the organization stands with its plan */
+            standing: components["schemas"]["WorkspacePlanStanding"];
             /** @description Whether nothing is allowed until a subscription is active */
             subscription_required: boolean;
-            /** @description The sign-up trial that is raising the free plan's limits now. Absent when none is running. */
-            trial?: components["schemas"]["WorkspaceAllowanceTrial"];
             /** @description Workspaces the plan includes for the organization, and how many it has */
             workspaces: components["schemas"]["WorkspaceAllowanceCount"];
-        };
-        WorkspaceAllowanceTrial: {
-            /**
-             * Format: date-time
-             * @description When the limits go back to the free plan's (UTC)
-             */
-            ends_at: string;
-            /** @description The paid plan whose limits the trial lends */
-            plan_id: string;
         };
         WorkspaceDeletionBlocker: {
             code: string;
@@ -21733,6 +21972,61 @@ export interface components {
             updated_at: string;
             /** @description User ID */
             user_id: string;
+        };
+        WorkspacePlanStanding: {
+            /**
+             * @description How often the plan is billed. Absent when nobody is billed.
+             * @enum {string}
+             */
+            billing_period?: "monthly" | "annual";
+            /** @description Whether posts, replies and messages can go out now. Connecting accounts, writing and planning work either way. */
+            can_publish: boolean;
+            /** @description Whether the plan was canceled and ends on ends_at without another payment */
+            cancel_at_period_end: boolean;
+            /**
+             * Format: date-time
+             * @description When the plan ended (UTC)
+             */
+            ended_at?: string;
+            /**
+             * Format: date-time
+             * @description When the trial or the paid period ends (UTC): the day of the next payment, or the last day when the plan was canceled
+             */
+            ends_at?: string;
+            /**
+             * Format: date-time
+             * @description Until when publishing goes on although the payment of a renewal failed (UTC)
+             */
+            grace_ends_at?: string;
+            /**
+             * Format: int64
+             * @description Scheduled posts of this Workspace whose time passed while no plan was running. They go out once somebody gives them a new time, and are counted until then.
+             */
+            missed_posts: number;
+            /** @description Whether a plan can be bought on this instance now */
+            on_sale: boolean;
+            /**
+             * Format: date-time
+             * @description When the payment first failed (UTC)
+             */
+            past_due_since?: string;
+            /** @description The plan the organization has, also while a payment is missing, or had last. Absent when it never had one. */
+            plan_id?: string;
+            /**
+             * @description Where the plan is paid. A plan of a phone store is changed and canceled there. Absent when nobody is billed.
+             * @enum {string}
+             */
+            provider?: "paddle" | "app_store" | "google_play";
+            /**
+             * @description self_hosted: this instance has no plans. none: no plan yet. trialing: the free trial runs. active: paid. past_due: a payment failed. ended: the plan is over. gift: the plan is given, and nothing is ever charged.
+             * @enum {string}
+             */
+            state: "self_hosted" | "none" | "trialing" | "active" | "past_due" | "ended" | "gift";
+            /**
+             * Format: int64
+             * @description Scheduled posts of this Workspace that wait because no plan is running. Zero while one runs.
+             */
+            waiting_posts: number;
         };
         WorkspaceResponse: {
             avatar_url: string;
@@ -25310,6 +25604,65 @@ export interface operations {
             };
         };
     };
+    "get-instance-milestones": {
+        parameters: {
+            query?: {
+                /** @description How many weeks to return, the running one included */
+                weeks?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstanceMilestonesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "get-instance-overview": {
         parameters: {
             query?: never;
@@ -25861,157 +26214,6 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "list-user-allowance-grants": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Target user ID */
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ListUserAllowanceGrantsOutputBody"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "set-user-allowance-grant": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Target user ID */
-                user_id: string;
-                /** @description The limit to raise: publications_monthly, social_accounts, team_members, media_bytes_stored, media_bytes_uploaded_monthly or workspaces */
-                limit_key: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SetUserAllowanceGrantInputBody"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SetUserAllowanceGrantOutputBody"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30510,6 +30712,93 @@ export interface operations {
             };
         };
     };
+    "cancel-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelPlanInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelPlanOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     "create-billing-checkout": {
         parameters: {
             query?: never;
@@ -30550,6 +30839,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -30570,6 +30868,15 @@ export interface operations {
             };
             /** @description Not Implemented */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -30647,6 +30954,83 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "consume-billing-checkout-return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Opaque OpenPost checkout attempt ID */
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsumeBillingCheckoutReturnOutputBody"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -30676,14 +31060,99 @@ export interface operations {
             };
         };
     };
-    "consume-billing-checkout-return": {
+    "keep-plan": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Opaque OpenPost checkout attempt ID */
-                attempt_id: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepPlanInputBody"];
             };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "get-plan-offer": {
+        parameters: {
+            query: {
+                /** @description Workspace ID */
+                workspace_id: string;
+            };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -30694,7 +31163,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ConsumeBillingCheckoutReturnOutputBody"];
+                    "application/json": components["schemas"]["PlanOfferResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
             /** @description Not Found */
@@ -31072,6 +31559,180 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "open-store-purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenStorePurchaseInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenStorePurchaseOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "redeem-store-purchase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedeemStorePurchaseInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RedeemStorePurchaseOutputBody"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Implemented */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -31906,6 +32567,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -31926,15 +32596,6 @@ export interface operations {
             };
             /** @description Internal Server Error */
             500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -40586,6 +41247,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ErrorModel"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -40606,6 +41276,15 @@ export interface operations {
             };
             /** @description Not Implemented */
             501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -44651,6 +45330,84 @@ export interface operations {
             };
             /** @description Error */
             default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    "reschedule-held-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RescheduleHeldPostsInputBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RescheduleHeldPostsOutputBody"];
+                };
+            };
+            /** @description Payment Required */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -55517,65 +56274,6 @@ export interface operations {
         };
     };
     "get-starter-tasks": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Workspace ID */
-                id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["StarterTasksResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Unprocessable Entity */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ErrorModel"];
-                };
-            };
-        };
-    };
-    "claim-starter-task-rewards": {
         parameters: {
             query?: never;
             header?: never;

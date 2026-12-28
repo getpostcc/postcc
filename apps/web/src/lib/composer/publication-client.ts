@@ -338,6 +338,7 @@ function renditionSegmentInput(
 	const input: RenditionSegmentInput = {
 		id: segment.id,
 		publication_segment_id: segment.publication_segment_id,
+		part_removed: segment.part_removed ?? false,
 		source_overrides: segment.source_overrides,
 		body: segment.body_override ?? '',
 		title: segment.title,
@@ -391,6 +392,7 @@ function clientError(problem: Problem | undefined, status: number): ComposerClie
 		: new ComposerClientError(clientErrorCategory(status), message);
 	if (status > 0) error.status = status;
 	if (message) error.detail = message;
+	error.code = problem?.code;
 	return error;
 }
 

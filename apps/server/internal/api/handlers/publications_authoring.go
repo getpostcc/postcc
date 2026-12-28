@@ -24,6 +24,7 @@ import (
 	"github.com/openpost/backend/internal/services/publicationpoll"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/publicationsource"
+	"github.com/openpost/backend/internal/services/reconnectwait"
 	renditionservice "github.com/openpost/backend/internal/services/renditions"
 	"github.com/openpost/backend/internal/settingx"
 	"github.com/uptrace/bun"
@@ -107,6 +108,13 @@ func (h *PublicationHandler) deleteRenditionTx(
 		return false, err
 	}
 	renditionIDs := []string{renditions[0].ID}
+	stays, err := stayingDestinationsTx(ctx, tx, publicationID, false)
+	if err != nil {
+		return false, err
+	}
+	if err := stays.rejectRemovingUnclear(renditionIDs); err != nil {
+		return false, err
+	}
 	if err := h.cancelPendingReplyJobsForDeletedTargetsTx(ctx, tx, publicationID, renditionIDs); err != nil {
 		return false, err
 	}
@@ -155,9 +163,14 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 	segmentInputs []PublicationSegmentInput,
 	renditionInputs []RenditionInput,
 	accounts map[string]models.SocialAccount,
+	stays stayingDestinations,
 ) error {
-	renditionInputs, positions, err := unpublishedRenditionInputsTx(ctx, tx, publication.ID, renditionInputs, accounts)
+	authored := renditionInputs
+	renditionInputs, positions, kept, err := replaceableRenditionInputsTx(ctx, tx, publication.ID, renditionInputs, accounts, stays)
 	if err != nil {
+		return err
+	}
+	if _, err := h.editStayingDestinationsTx(ctx, tx, publication, segmentInputs, authored, accounts, stays); err != nil {
 		return err
 	}
 	if err := preserveRenditionMentionInputs(ctx, tx, publication.ID, renditionInputs, accounts); err != nil {
@@ -172,6 +185,10 @@ func (h *PublicationHandler) replaceAllPublicationRenditions(
 		Column("id").
 		Where("publication_id = ? AND status <> ?", publication.ID, models.RenditionStatusPublished).
 		Scan(ctx, &renditionIDs); err != nil {
+		return err
+	}
+	renditionIDs = slices.DeleteFunc(renditionIDs, func(id string) bool { return slices.Contains(kept, id) })
+	if err := stays.rejectRemovingUnclear(renditionIDs); err != nil {
 		return err
 	}
 	if err := h.rejectReplyJobsForReplacedTargetsTx(ctx, tx, publication.ID, renditionIDs); err != nil {
@@ -311,13 +328,32 @@ func (h *PublicationHandler) upsertRenditionsTx(
 		return PublicationResponse{}, err
 	}
 	before := response
-	if renditions, _, err = unpublishedRenditionInputsTx(ctx, tx, publication.ID, renditions, accountMap); err != nil {
+	now := time.Now().UTC()
+	planned, err := reconnectwait.OfPublication(ctx, tx, publication.ID)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	replans := publication.Status == models.PublicationStatusScheduled && publication.HeldAt.IsZero()
+	stays, err := stayingDestinationsTx(ctx, tx, publication.ID, replans && keepsPlannedJobs(publication, planned, now))
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	renditions, unsaid, err := restoreKeptMarks(renditions, nil, before.authored, accountMap, stays)
+	if err != nil {
+		return PublicationResponse{}, err
+	}
+	authored := renditions
+	if renditions, _, _, err = replaceableRenditionInputsTx(ctx, tx, publication.ID, renditions, accountMap, stays); err != nil {
+		return PublicationResponse{}, err
+	}
+	edited, err := h.editStayingDestinationsTx(ctx, tx, publication, nil, authored, accountMap, stays)
+	if err != nil {
 		return PublicationResponse{}, err
 	}
 	if err := h.defaultNewTextCardDestinations(ctx, tx, publication.ID, renditions, accountMap); err != nil {
 		return PublicationResponse{}, err
 	}
-	if len(renditions) > 0 {
+	if edited || len(renditions) > 0 {
 		if err := preserveRenditionMentionInputs(ctx, tx, publication.ID, renditions, accountMap); err != nil {
 			return PublicationResponse{}, err
 		}
@@ -351,10 +387,9 @@ func (h *PublicationHandler) upsertRenditionsTx(
 		if err := h.insertRenditions(ctx, tx, publication, segments, segmentInputs, renditions, nil, accountMap, positions); err != nil {
 			return PublicationResponse{}, err
 		}
-		if err := h.refreshPublicationTextCards(ctx, tx, publication.ID, false, publicationTextCardIDs(before.response)...); err != nil {
+		if err := h.refreshPublicationTextCards(ctx, tx, publication.ID, publicationTextCardIDs(before.response)...); err != nil {
 			return PublicationResponse{}, err
 		}
-		now := time.Now().UTC()
 		nextRevision := publication.Revision + 1
 		result, err := tx.NewUpdate().Model((*models.Publication)(nil)).
 			Set("revision = ?", nextRevision).Set("updated_at = ?", now).
@@ -372,8 +407,14 @@ func (h *PublicationHandler) upsertRenditionsTx(
 			return PublicationResponse{}, err
 		}
 		changedDomains := publicationservice.ChangedAuthoredDomains(before.authored, response.authored)
-		if _, err := h.invalidatePublicationReviewTx(ctx, tx, publication, changedDomains); err != nil {
+		invalidated, err := h.invalidatePublicationReviewTx(ctx, tx, publication, changedDomains)
+		if err != nil {
 			return PublicationResponse{}, err
+		}
+		if replans && !invalidated {
+			if err := h.replacePlanTx(ctx, tx, publication, planned, false, now); err != nil {
+				return PublicationResponse{}, err
+			}
 		}
 		if err := drafts.RecordChange(ctx, tx, drafts.AggregatePublication, publication.ID, nextRevision, changedDomains, userID, now); err != nil {
 			return PublicationResponse{}, err
@@ -383,6 +424,7 @@ func (h *PublicationHandler) upsertRenditionsTx(
 	if err != nil {
 		return PublicationResponse{}, err
 	}
+	response.response.AccountsNotUpdated = unsaid
 	return response.response, nil
 }
 
@@ -457,6 +499,7 @@ func (h *PublicationHandler) replacePublicationSegments(
 	if err := tx.NewSelect().
 		Model(&existing).
 		Where("publication_id = ?", publication.ID).
+		Order("position ASC").
 		Scan(ctx); err != nil {
 		return err
 	}
@@ -538,6 +581,9 @@ func (h *PublicationHandler) replacePublicationSegments(
 		}
 	}
 	if len(removedIDs) > 0 {
+		if err := keepPublishedPartsTx(ctx, tx, publication.ID, existing, keptIDs); err != nil {
+			return err
+		}
 		if _, err := tx.NewDelete().
 			Model((*models.PublicationSegment)(nil)).
 			Where("publication_id = ?", publication.ID).
@@ -545,9 +591,6 @@ func (h *PublicationHandler) replacePublicationSegments(
 			Exec(ctx); err != nil {
 			return err
 		}
-	}
-	if err := refreshPublicationText(ctx, tx, publication.ID, existing); err != nil {
-		return err
 	}
 	previousMediaIDs = append(previousMediaIDs, allPublicationMediaIDs(nil, inputs, nil)...)
 	return medialifecycle.TouchWithDB(ctx, tx, previousMediaIDs, now)
@@ -587,7 +630,6 @@ func syncPublicationFirstSegmentBodyTx(
 		}
 		return err
 	}
-	previous := segment
 	oldSettings, err := settingx.DecodePersisted[any](segment.SettingsJSON, "publication segment settings")
 	if err != nil {
 		return err
@@ -609,10 +651,7 @@ func syncPublicationFirstSegmentBodyTx(
 		Column("body", "settings_json", "updated_at").
 		Where("id = ?", segment.ID).
 		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	return refreshPublicationText(ctx, tx, publicationID, []models.PublicationSegment{previous})
+	return err
 }
 
 //nolint:gocyclo
@@ -768,7 +807,7 @@ func (h *PublicationHandler) insertRenditions(
 			}
 		}
 		for position, segment := range segmentInputs {
-			if len(segment.SourceOverrides) > 0 && (position != 0 || resolved.SegmentStrategy != "join") {
+			if len(segment.SourceOverrides) > 0 && (position != 0 || segment.Kept() || resolved.SegmentStrategy != "join") {
 				return huma.Error400BadRequest("source overrides belong to the first joined destination output")
 			}
 		}
@@ -799,13 +838,13 @@ func (h *PublicationHandler) insertRenditionSegments(
 	var omittedMediaIDs []string
 	var segmentMedia []models.RenditionSegmentMedia
 	var legacyMedia []models.RenditionMedia
+	parts := inputSources(inputs, canonicalSegments, canonicalInputs)
 	for position, input := range inputs {
-		canonical := canonicalPublicationSegment(
-			position,
-			input.PublicationSegmentID,
-			canonicalSegments,
-			canonicalInputs,
-		)
+		sources, canonical := parts[position].sources, parts[position].part
+		joined := len(inputs) == 1 && len(sources) > 1
+		if input.Kept() {
+			input = keptAsGiven(input)
+		}
 		if len(input.SourceOverrides) > 0 {
 			var err error
 			input, err = normalizeJoinedSourceOverrides(input, canonicalSegments, canonicalInputs)
@@ -823,15 +862,15 @@ func (h *PublicationHandler) insertRenditionSegments(
 		}
 		// Drafts keep incomplete poll choices. Validation and delivery reject them.
 		effectiveBody, effectiveSettings, _ := publicationpoll.Resolve(sourceSettings, rendition.SocialAccountID, rendition.Platform, rendition.OutputProfile, effectiveBody, input.Settings)
-		if (len(inputs) == 1 || len(input.SourceOverrides) > 0) && len(canonicalSegments) > 1 {
-			baseBody := joinedPublicationBody(canonicalSegments)
+		if joined || len(input.SourceOverrides) > 0 && len(sources) > 1 {
+			baseBody := joinedPublicationBody(sources)
 			bodyOverride, baseBody = renditionTextOverride(input.BodyOverride, input.Body, baseBody)
-			effectiveBody, effectiveSettings, _ = publicationpoll.ResolveJoined(publicationPollSources(canonicalSegments), rendition.SocialAccountID, rendition.Platform, rendition.OutputProfile, baseBody, input.Settings)
+			effectiveBody, effectiveSettings, _ = publicationpoll.ResolveJoined(publicationPollSources(sources), rendition.SocialAccountID, rendition.Platform, rendition.OutputProfile, baseBody, input.Settings)
 		}
 
-		authoredMentionsBody := publicationsource.AuthoredBody(canonical, canonicalSegments, mustJSON(input.SourceOverrides), bodyOverride, len(canonicalSegments) > 1 && len(inputs) == 1)
+		authoredMentionsBody := publicationsource.AuthoredBody(canonical, sources, mustJSON(input.SourceOverrides), bodyOverride, joined)
 		var mentionErr error
-		input, mentionErr = snapshotCanonicalMentionOverride(input, canonicalSegments, canonical.ID, bodyOverride, len(canonicalSegments) > 1 && len(inputs) == 1)
+		input, mentionErr = snapshotCanonicalMentionOverride(input, sources, canonical.ID, bodyOverride, joined)
 		if mentionErr != nil {
 			return huma.Error400BadRequest(mentionErr.Error())
 		}
@@ -847,10 +886,18 @@ func (h *PublicationHandler) insertRenditionSegments(
 			effectiveSettings[posttext.SettingsKey] = mentions
 		}
 
-		linkBody := publicationsource.AuthoredBody(canonical, canonicalSegments, mustJSON(input.SourceOverrides), bodyOverride, len(canonicalSegments) > 1 && len(inputs) == 1)
+		linkBody := publicationsource.AuthoredBody(canonical, sources, mustJSON(input.SourceOverrides), bodyOverride, joined)
 		linkMediaCount := len(input.Media)
-		if input.MediaInherited != nil && *input.MediaInherited && position < len(canonicalInputs) {
-			linkMediaCount = len(canonicalInputs[position].Media)
+		canonicalMedia := []PublicationMediaInput{}
+		if position < len(canonicalInputs) {
+			canonicalMedia = canonicalInputs[position].Media
+		}
+		if input.MediaInherited != nil && *input.MediaInherited {
+			// The row can stand elsewhere in the account's thread than its part.
+			if at := slices.IndexFunc(canonicalSegments, func(source models.PublicationSegment) bool { return source.ID == canonical.ID }); at >= 0 && at < len(canonicalInputs) {
+				canonicalMedia = canonicalInputs[at].Media
+			}
+			linkMediaCount = len(canonicalMedia)
 		}
 		linkDestinationSettings, err := settingx.DecodePersisted[any](rendition.SettingsJSON, "rendition settings")
 		if err != nil {
@@ -878,6 +925,7 @@ func (h *PublicationHandler) insertRenditionSegments(
 			ID:                   uuid.New().String(),
 			RenditionID:          rendition.ID,
 			PublicationSegmentID: canonical.ID,
+			PartRemoved:          input.Kept(),
 			SourceOverridesJSON:  mustJSON(input.SourceOverrides),
 			Position:             position,
 			Body:                 effectiveBody,
@@ -897,10 +945,6 @@ func (h *PublicationHandler) insertRenditionSegments(
 			return huma.Error400BadRequest("rendition segment does not match a canonical publication segment")
 		}
 		mediaInputs := input.Media
-		canonicalMedia := []PublicationMediaInput{}
-		if position < len(canonicalInputs) {
-			canonicalMedia = canonicalInputs[position].Media
-		}
 		if len(input.SourceOverrides) > 0 {
 			canonicalMedia = input.Media
 		}
@@ -961,6 +1005,49 @@ func (h *PublicationHandler) insertRenditionSegments(
 	return insertRows(ctx, tx, &legacyMedia)
 }
 
+// inputSource is the shared part a row hangs on, and what the row takes from
+// the shared parts.
+type inputSource struct {
+	part    models.PublicationSegment
+	sources []models.PublicationSegment
+}
+
+func inputSources(inputs []RenditionSegmentInput, segments []models.PublicationSegment, given []PublicationSegmentInput) []inputSource {
+	rows, parts := make([]publicationsource.Row, len(inputs)), make([]inputSource, len(inputs))
+	for position, input := range inputs {
+		part := canonicalPublicationSegment(position, input.PublicationSegmentID, segments, given)
+		rows[position] = publicationsource.Row{Part: part.ID, Removed: input.Kept()}
+	}
+	for position, sources := range publicationsource.Sources(rows, segments) {
+		parts[position].sources = sources
+		for _, source := range sources {
+			if source.ID == rows[position].Part {
+				parts[position].part = source
+			}
+		}
+	}
+	return parts
+}
+
+// keptAsGiven is text kept of a part that is gone. There is no shared version
+// left that it could take anything from.
+func keptAsGiven(input RenditionSegmentInput) RenditionSegmentInput {
+	for _, field := range []struct {
+		override **string
+		value    string
+	}{
+		{&input.BodyOverride, input.Body}, {&input.TitleOverride, input.Title},
+		{&input.DescriptionOverride, input.Description}, {&input.URLOverride, input.URL},
+	} {
+		if *field.override == nil {
+			*field.override = &field.value
+		}
+	}
+	inherited := false
+	input.MediaInherited = &inherited
+	return input
+}
+
 func canonicalPublicationSegment(
 	position int,
 	requestedID string,
@@ -1008,11 +1095,14 @@ func (h *PublicationHandler) resolveRenditionCapability(
 	resolveSegments := make([]capabilities.ResolveSegment, 0, len(inputs))
 	for position, variant := range inputs {
 		source := canonicalPublicationSegment(position, variant.PublicationSegmentID, canonical, segments)
+		if variant.Kept() {
+			source, variant = models.PublicationSegment{ID: source.ID}, keptAsGiven(variant)
+		}
 		if len(variant.SourceOverrides) > 0 {
 			variant = projectJoinedSourceOverrides(variant, canonical, segments)
 		}
 		body := source.Body
-		joined := len(inputs) == 1 && len(segments) > 1
+		joined := len(inputs) == 1 && len(segments) > 1 && !variant.Kept()
 		if joined {
 			body = joinedPublicationBody(canonical)
 		}

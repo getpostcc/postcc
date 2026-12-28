@@ -1,3 +1,4 @@
+import { readKeptParts } from '#lib/components/compose/kept-parts.ts';
 import { readSharedPoll } from '#lib/components/compose/polls.ts';
 import { readTrackedLinks } from '#lib/components/compose/tracked-links.ts';
 import type { components } from '#lib/api/types.js';
@@ -156,6 +157,8 @@ function parseVariantPost(value: HandoffJSONValue): VariantPost | null {
 	const mediaInherited = booleanValue(fields.get('mediaInherited'));
 	if (contentInherited !== undefined) post.contentInherited = contentInherited;
 	if (mediaInherited !== undefined) post.mediaInherited = mediaInherited;
+	const kept = readKeptParts(fields.get('kept'));
+	if (kept) post.kept = kept;
 	return post;
 }
 

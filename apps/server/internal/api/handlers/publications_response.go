@@ -37,6 +37,7 @@ func publicationResponse(publication *models.Publication, media []MediaSummary) 
 		ScheduledAt:          formatOptionalTime(publication.ScheduledAt),
 		ActualRunAt:          formatOptionalTime(publication.ActualRunAt),
 		FailureDismissedAt:   formatOptionalTime(publication.FailureDismissedAt),
+		HeldAt:               formatOptionalTime(publication.HeldAt),
 		RandomDelayMinutes:   publication.RandomDelayMinutes,
 		RandomDelayInherited: !publication.RandomDelayExplicit,
 		Metadata:             metadata,
@@ -100,10 +101,18 @@ func missingExtrasResponse(rendition models.Rendition) []publicationservice.Miss
 	}
 	missing := make([]publicationservice.MissingExtraResponse, 0, len(rendition.MissingExtras))
 	for _, item := range rendition.MissingExtras {
-		missing = append(missing, publicationservice.MissingExtraResponse{
+		since := item.AddingSince
+		if item.WaitsUntil.After(since) {
+			since = item.WaitsUntil
+		}
+		answer := publicationservice.MissingExtraResponse{
 			Extra: item.Extra, Reason: item.Reason,
-			Adding: !item.AddingSince.IsZero() && time.Since(item.AddingSince) < extrasAddingFor,
-		})
+			Adding: !item.AddingSince.IsZero() && time.Since(since) < extrasAddingFor,
+		}
+		if answer.Adding && time.Now().Before(item.WaitsUntil) {
+			answer.WaitsUntil = item.WaitsUntil.UTC().Format(time.RFC3339)
+		}
+		missing = append(missing, answer)
 	}
 	return missing
 }

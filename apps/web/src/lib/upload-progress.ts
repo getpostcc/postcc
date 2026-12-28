@@ -1,14 +1,14 @@
 import type { VideoPreparationProgress, VideoPreparationStage } from '#lib/video/types.ts';
 
 /** How far the whole upload is when a stage begins and when it ends. */
-const stages: Record<VideoPreparationStage, [start: number, end: number]> = {
+const stages = {
 	inspecting: [0, 0.02],
 	remuxing: [0.02, 0.1],
 	compressing: [0.1, 0.5],
 	uploading: [0, 0.85],
 	finalizing: [0.85, 0.85],
 	processing: [0.85, 1]
-};
+} satisfies Record<VideoPreparationStage, [start: number, end: number]>;
 
 /**
  * One count for a whole upload. Preparing a video, sending it and checking it each report their

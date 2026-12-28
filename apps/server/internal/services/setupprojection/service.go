@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+	"time"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/uptrace/bun"
 )
 
@@ -83,15 +85,11 @@ func (s *Service) loadState(ctx context.Context, input Input) (state, error) {
 		return state{}, err
 	}
 	if input.Hosted {
-		var subscription models.BillingSubscription
-		err := s.db.NewSelect().Model(&subscription).
-			Where("organization_id = ?", workspace.OrganizationID).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Scan(ctx)
-		if err != nil && err != sql.ErrNoRows {
+		plan, err := entitlements.LoadPlan(ctx, s.db, workspace.OrganizationID, time.Now())
+		if err != nil {
 			return state{}, err
 		}
-		result.subscriptionComplete = err == nil && subscriptionAllowsUsage(subscription.Status)
+		result.subscriptionComplete = plan != nil && plan.Runs
 	}
 
 	result.destinationComplete, err = s.exists(ctx, (*models.SocialAccount)(nil), "workspace_id = ? AND is_active = ?", input.WorkspaceID, true)
@@ -213,13 +211,4 @@ func (s *Service) checkoutHref(ctx context.Context, workspaceID, userID string) 
 		return "", err
 	}
 	return "/checkout?attempt=" + attempt.CheckoutAttemptID, nil
-}
-
-func subscriptionAllowsUsage(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "active", "trialing":
-		return true
-	default:
-		return false
-	}
 }

@@ -12,3 +12,5 @@ const outputPath = resolve(
 );
 const fixture = { revision: BUILT_IN_REVISION, styles: BUILT_IN_STYLES, colors: BUILT_IN_COLORS };
 await Bun.write(outputPath, `${JSON.stringify(fixture, null, 2)}\n`);
+const formatter = Bun.spawn(["bunx", "oxfmt", "--write", outputPath], { stderr: "inherit" });
+if ((await formatter.exited) !== 0) throw new Error("Could not format the built-in themes");

@@ -54,6 +54,21 @@ type PublishRequest struct {
 
 	writeBoundary   PublishWriteBoundary
 	writeCheckpoint PublishWriteCheckpoint
+	otherWrites     OtherWrites
+}
+
+// OtherWrites lists what the other posts of this server did on the same
+// provider account since then. An adapter that looks for its own post there asks
+// for it, because an account can get two posts that look the same.
+type OtherWrites func(ctx context.Context, since time.Time) ([]OtherWrite, error)
+
+type OtherWrite struct {
+	State             PublishSubmissionState
+	ProviderReference string
+	ExternalID        string
+	// SameWords is false only when the post is known to read differently.
+	SameWords bool
+	UpdatedAt time.Time
 }
 
 type PublishSubmissionState string
@@ -141,6 +156,9 @@ func (r *PublishRequest) SetWriteFence(boundary PublishWriteBoundary, checkpoint
 	r.writeBoundary = boundary
 	r.writeCheckpoint = checkpoint
 }
+
+// SetOtherWrites is called next to SetWriteFence.
+func (r *PublishRequest) SetOtherWrites(others OtherWrites) { r.otherWrites = others }
 
 func (r *PublishRequest) BeginWrite(result PublishResult) error {
 	if r == nil || r.writeBoundary == nil {

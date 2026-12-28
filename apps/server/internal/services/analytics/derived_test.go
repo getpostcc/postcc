@@ -74,6 +74,16 @@ func TestReportedOnlyNumbersAreNeverCalculatedWith(t *testing.T) {
 	require.Zero(t, performance[1].Engagement.Measured)
 	require.Nil(t, performance[1].FollowerDelta)
 
+	// Two channels are not ranked against each other either: they go by name.
+	channelContent := []ContentOverview{
+		derivedTestContent("post-3", "sky", "bluesky", now, 100, 5),
+		derivedTestContent("video-5", "b-channel", "youtube", now, 9000, 1),
+		derivedTestContent("video-6", "a-channel", "youtube", now, 10, 1),
+	}
+	projectContentVisibility(channelContent)
+	channels := buildAccountPerformance(channelContent, nil)
+	require.Equal(t, []string{"sky", "a-channel", "b-channel"}, []string{channels[0].AccountID, channels[1].AccountID, channels[2].AccountID})
+
 	posts := exportPostsTable(content, []string{platform.MetricViews}, time.UTC)
 	require.Nil(t, posts.Rows[0][6], "no engagement total is worked out for a YouTube video")
 	require.EqualValues(t, 9000, posts.Rows[0][7])
@@ -97,4 +107,41 @@ func TestReportedOnlySnapshotsMakeNoDailyChange(t *testing.T) {
 		require.Len(t, views, days, provider)
 		require.Len(t, visibility, days, provider)
 	}
+}
+
+// Ranked orders put YouTube videos after the posts that can be ranked, by date
+// and not by views. By date they stand among the others.
+func TestReportedOnlyContentIsNeverRanked(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	order := func(sort string) (rows, posts []string) {
+		content := []ContentOverview{
+			derivedTestContent("video-old", "channel", "youtube", now.Add(-4*time.Hour), 9000, 700),
+			derivedTestContent("post-few", "sky", "bluesky", now.Add(-3*time.Hour), 50, 4),
+			derivedTestContent("video-new", "channel", "youtube", now.Add(-2*time.Hour), 10, 1),
+			derivedTestContent("post-many", "sky", "bluesky", now.Add(-5*time.Hour), 100, 5),
+		}
+		for i := range content {
+			if !content[i].ReportedOnly {
+				content[i].Engagement = projectedContentEngagement(content[i].Metrics, content[i].MetricMetadata)
+			}
+		}
+		projectContentVisibility(content)
+		orderContentOverviews(content, sort)
+		for _, item := range content {
+			rows = append(rows, item.Reference.RenditionID)
+		}
+		for _, publication := range buildPublicationOverviews(content) {
+			posts = append(posts, publication.Renditions[0].Reference.RenditionID)
+		}
+		return rows, posts
+	}
+	ranked := []string{"post-many", "post-few", "video-new", "video-old"}
+	for _, sort := range []string{"visibility", "views", "engagement"} {
+		rows, posts := order(sort)
+		require.Equal(t, ranked, rows, sort)
+		require.Equal(t, ranked, posts, sort)
+	}
+	rows, _ := order("newest")
+	require.Equal(t, []string{"video-new", "post-few", "video-old", "post-many"}, rows)
 }

@@ -21,6 +21,27 @@ const reasons = [
 afterEach(() => setLocale('en', { reload: false }));
 
 describe('missing extras', () => {
+	it('says in every language when it goes on, and that nobody has to do anything', () => {
+		const item = {
+			extra: 'caption',
+			reason: 'busy',
+			adding: true,
+			waits_until: '2026-12-28T08:05:00Z'
+		} as const;
+		const seen = new Set<string>();
+		for (const locale of locales) {
+			setLocale(locale, { reload: false });
+			const text = missingExtraReason(item, 'YouTube');
+			expect(text, locale).toContain('YouTube');
+			expect(text, locale).toMatch(/2026|٢٠٢٦/);
+			seen.add(text);
+		}
+		expect(seen.size).toBe(locales.length);
+		expect(publicationIsAddingExtras([{ missing_extras: [item] }]), 'nothing changes soon').toBe(
+			false
+		);
+	});
+
 	it('has its own words for every reason in every language', () => {
 		const english = reasons.map((reason) =>
 			missingExtraReason({ extra: 'thumbnail', reason, adding: false }, 'YouTube')

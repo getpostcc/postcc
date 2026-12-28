@@ -2,7 +2,9 @@
 package publications
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/openpost/backend/internal/capabilities"
@@ -22,6 +24,33 @@ type PublicationSegmentInput struct {
 	URL         string                     `json:"url,omitempty" doc:"Canonical segment URL"`
 	Settings    PublicationSegmentSettings `json:"settings,omitempty" doc:"Canonical segment settings"`
 	Media       []PublicationMediaInput    `json:"media,omitempty" doc:"Ordered canonical segment media"`
+	// Emptied names the words that were sent as "". An edit takes those away
+	// and keeps the ones it leaves out.
+	Emptied []string `json:"-"`
+}
+
+func (s *PublicationSegmentInput) UnmarshalJSON(data []byte) error {
+	type plain PublicationSegmentInput
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	// A caller's own decoder cannot refuse unknown fields in here.
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode((*plain)(s)); err != nil {
+		return err
+	}
+	var sent struct{ Title, Description, URL *string }
+	if err := json.Unmarshal(data, &sent); err != nil {
+		return err
+	}
+	s.Emptied = nil
+	for _, field := range []struct {
+		name string
+		sent *string
+	}{{"title", sent.Title}, {"description", sent.Description}, {"url", sent.URL}} {
+		if field.sent != nil && *field.sent == "" {
+			s.Emptied = append(s.Emptied, field.name)
+		}
+	}
+	return nil
 }
 
 type RenditionSourceOverride = publicationsource.RenditionSourceOverride
@@ -30,6 +59,7 @@ type RenditionSegmentInput struct {
 	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty" doc:"Authored canonical-source overrides for a single joined destination output"`
 	ID                   string                     `json:"id,omitempty" doc:"Legacy client reference; replacement IDs are server-generated"`
 	PublicationSegmentID string                     `json:"publication_segment_id,omitempty" doc:"Server canonical segment ID, or its matching client segment reference in the same request"`
+	PartRemoved          *bool                      `json:"part_removed,omitempty" doc:"Marks text this account keeps of a segment that is gone from the shared post. publication_segment_id then only says where the text stands, and it takes nothing from that segment. Send true back where it was read. If such text comes back without this field, the mark is put back and accounts_not_updated names the account. Send false to let the text stand for its segment"`
 	Body                 string                     `json:"body,omitempty" doc:"Destination segment body override"`
 	Title                string                     `json:"title,omitempty" doc:"Destination segment title override"`
 	Description          string                     `json:"description,omitempty" doc:"Destination segment description override"`
@@ -42,6 +72,9 @@ type RenditionSegmentInput struct {
 	Settings             PublicationSegmentSettings `json:"settings,omitempty" doc:"Segment-scoped destination settings"`
 	Media                []PublicationMediaInput    `json:"media,omitempty" doc:"Destination segment ordered media"`
 }
+
+// Kept reports whether the row says that it is text of a removed segment.
+func (s RenditionSegmentInput) Kept() bool { return s.PartRemoved != nil && *s.PartRemoved }
 
 type RenditionInput struct {
 	ID               string                  `json:"id,omitempty" doc:"Legacy client reference; replacement IDs are server-generated"`
@@ -87,7 +120,7 @@ type PublicationUpdateBody struct {
 	CreationPreset     *string                   `json:"creation_preset,omitempty" enum:"post,thread,story,short_video,video" doc:"Starter preset; destination renditions own their formats"`
 	SocialSetID        *string                   `json:"social_set_id,omitempty" doc:"Social Set provenance; does not replace snapshotted destinations"`
 	ContentProfile     *string                   `json:"content_profile,omitempty" doc:"Content profile"`
-	SourceText         *string                   `json:"source_text,omitempty" doc:"Canonical source text"`
+	SourceText         *string                   `json:"source_text,omitempty" doc:"Canonical source text: the body of the first segment"`
 	SourceURL          *string                   `json:"source_url,omitempty" doc:"Source URL"`
 	Goal               *string                   `json:"goal,omitempty" doc:"Publication goal"`
 	Audience           *string                   `json:"audience,omitempty" doc:"Target audience"`
@@ -96,7 +129,7 @@ type PublicationUpdateBody struct {
 	RandomDelayMinutes *int                      `json:"random_delay_minutes,omitempty" minimum:"0" maximum:"60" doc:"Replace the random schedule delay in minutes (±N)"`
 	InheritRandomDelay bool                      `json:"inherit_random_delay,omitempty" doc:"Use the Workspace random-delay setting the next time this Publication is scheduled"`
 	Metadata           map[string]interface{}    `json:"metadata,omitempty" doc:"Publication metadata"`
-	Segments           []PublicationSegmentInput `json:"segments,omitempty" doc:"Replacement ordered canonical segments"`
+	Segments           []PublicationSegmentInput `json:"segments,omitempty" doc:"Replacement ordered canonical segments. Each one is matched to a stored segment by ID, else by its body or position. An edit that adds or removes segments and rewords others needs the IDs if a segment has media, settings or an account's own text; without them it is refused. Without renditions, every account takes the change unless it has its own version or the post is out there already (see accounts_not_updated), and a segment keeps the title, description, url, media and settings it leaves out; an empty value removes them"`
 	Renditions         []RenditionInput          `json:"renditions,omitempty" doc:"Replacement destination renditions saved in the same transaction"`
 	// DestinationSchedules sets per-account times without replacing the
 	// renditions, for example the times a posting plan placed.
@@ -150,6 +183,7 @@ type PublicationResponse struct {
 
 	ScheduledAt          string                       `json:"scheduled_at,omitempty"`
 	ActualRunAt          string                       `json:"actual_run_at,omitempty"`
+	HeldAt               string                       `json:"held_at,omitempty" doc:"When the post's time came while no plan was running (UTC). Nothing of it was sent; it goes out once it gets a new time."`
 	FailureDismissedAt   string                       `json:"failure_dismissed_at,omitempty"`
 	RandomDelayMinutes   int                          `json:"random_delay_minutes"`
 	RandomDelayInherited bool                         `json:"random_delay_inherited"`
@@ -164,6 +198,50 @@ type PublicationResponse struct {
 	// come from the post's media and change only with that media.
 	CollectionIDs          []string `json:"collection_ids,omitempty" doc:"Collections this post belongs to, added directly or through its media. Omitted when there are none"`
 	InheritedCollectionIDs []string `json:"inherited_collection_ids,omitempty" doc:"Collections this post belongs to through its media. Omitted when there are none"`
+	// AccountsNotUpdated is only set in the answer to an edit.
+	AccountsNotUpdated []AccountNotUpdated `json:"accounts_not_updated,omitempty" doc:"In the answer to an edit without renditions: the accounts that something in it did not reach, because they have their own version or the post is out there already. Send renditions to change an account's own version. In the answer to an edit with renditions: the accounts whose text of a removed segment came back without part_removed. Omitted when there are none"`
+}
+
+// Why an edit of the shared post did not reach an account.
+const (
+	NotUpdatedOwnVersion      = "own_version"
+	NotUpdatedPublished       = "published"
+	NotUpdatedPartlyPublished = "partly_published"
+	NotUpdatedUnclear         = "unclear"
+)
+
+// What an edit of the shared post can change.
+const (
+	NotUpdatedText        = "text"
+	NotUpdatedTitle       = "title"
+	NotUpdatedDescription = "description"
+	NotUpdatedLink        = "link"
+	NotUpdatedMedia       = "media"
+	NotUpdatedSettings    = "settings"
+)
+
+// NotUpdatedFields lists them in the order answers name them.
+var NotUpdatedFields = []string{NotUpdatedText, NotUpdatedTitle, NotUpdatedDescription, NotUpdatedLink, NotUpdatedMedia, NotUpdatedSettings}
+
+// What an account loses with a shared part whose text it keeps.
+const (
+	LostPoll     = "poll"
+	LostLinkCard = "link_card"
+)
+
+// LostFields lists them in the order answers name them.
+var LostFields = []string{LostPoll, LostLinkCard}
+
+// AccountNotUpdated is an account of a post that kept what it had through an
+// edit of the shared post.
+type AccountNotUpdated struct {
+	SocialAccountID string   `json:"social_account_id"`
+	TargetKey       string   `json:"target_key,omitempty"`
+	Platform        string   `json:"platform"`
+	Username        string   `json:"username,omitempty" doc:"Provider username without the leading @"`
+	Reason          string   `json:"reason" enum:"own_version,published,partly_published,unclear" doc:"own_version: the account has its own version of what changed. published: the post is out there. partly_published: the changed part of the thread is out there. unclear: it is not clear whether the post went out there"`
+	Fields          []string `json:"fields" doc:"What the account did not take: text, title, description, link, media or settings"`
+	Lost            []string `json:"lost,omitempty" doc:"What the account no longer sends although it kept its own text of a removed segment: poll or link_card. Both belonged to the shared segment"`
 }
 
 type PublicationSegmentResponse struct {
@@ -218,6 +296,9 @@ type MissingExtraResponse struct {
 	Extra  string `json:"extra" enum:"thumbnail,caption,playlist"`
 	Reason string `json:"reason" enum:"busy,verify_phone,reconnect,permission,daily_quota,not_found,refused" doc:"Why it is missing"`
 	Adding bool   `json:"adding" doc:"It is being added right now, or will be tried again without a person"`
+	// WaitsUntil is set while the platform's daily quota for this instance is
+	// nearly used up.
+	WaitsUntil string `json:"waits_until,omitempty" doc:"Set while adding it waits for the platform's next day, because this instance used most of today's quota. It is added by itself after this time."`
 }
 
 // RenditionAccountIdentity is the bounded destination account identity
@@ -262,6 +343,7 @@ type RenditionSegmentResponse struct {
 	SourceOverrides      []RenditionSourceOverride  `json:"source_overrides,omitempty"`
 	ID                   string                     `json:"id"`
 	PublicationSegmentID string                     `json:"publication_segment_id"`
+	PartRemoved          bool                       `json:"part_removed,omitempty" doc:"The account keeps this text although its segment is gone from the shared post. publication_segment_id then only says where the text stands"`
 	Position             int                        `json:"position"`
 	Body                 string                     `json:"body"`
 	Title                string                     `json:"title"`

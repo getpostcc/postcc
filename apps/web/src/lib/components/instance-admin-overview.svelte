@@ -1,13 +1,15 @@
 <!--
 	The instance overview for operators. The wide column says what needs a look
 	now (recent failures, accounts to reconnect) and the last 30 days of sign-ups
-	or posts; the narrow column holds today's totals, posts per platform and the
-	running version. Every number comes from the admin overview read.
+	or posts, and how far new users come; the narrow column holds today's totals,
+	posts per platform and the running version. Every number but the steps of new
+	users comes from the admin overview read.
 -->
 <script lang="ts">
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import InstanceAdminSteps from '#lib/components/instance-admin-steps.svelte';
 	import InstanceAdminTrend from '#lib/components/instance-admin-trend.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { Button } from '@openpost/ui/components/button';
@@ -90,6 +92,7 @@
 			<div class="grid min-w-0 gap-4">
 				{@render attention(overview)}
 				{@render lastThirtyDays(overview)}
+				<InstanceAdminSteps />
 			</div>
 			<div class="grid min-w-0 gap-4">
 				{@render totals(overview)}
@@ -201,7 +204,7 @@
 	<section class="rounded-xl border bg-card p-4 sm:p-5" aria-labelledby="instance-now-title">
 		<h2 id="instance-now-title" class="font-semibold">{m.instance_overview_now()}</h2>
 		<dl class="mt-2 divide-y">
-			{#each [{ label: m.settings_instance_total_users(), value: overview.total_users }, { label: m.common_workspaces(), value: overview.total_workspaces }, { label: m.instance_overview_paying_teams(), value: overview.paying_organizations }, { label: m.plan_usage_posts(), value: overview.published_this_month }] as row (row.label)}
+			{#each [{ label: m.settings_instance_total_users(), value: overview.total_users }, { label: m.common_workspaces(), value: overview.total_workspaces }, { label: m.instance_overview_paying_teams(), value: overview.paying_organizations }, { label: m.instance_overview_posts(), value: overview.published_this_month }] as row (row.label)}
 				<div class="flex items-baseline justify-between gap-3 py-2.5">
 					<dt class="text-sm text-muted-foreground">{row.label}</dt>
 					<dd class="text-xl font-semibold tabular-nums">{formatNumber(row.value)}</dd>

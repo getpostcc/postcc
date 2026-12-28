@@ -74,71 +74,64 @@ for (const on of [true, false]) {
     await expect(options.filter({ hasText: "Approver" })).toHaveCount(on ? 1 : 0);
   });
 
-  test(`payments ${state}: the plan page and the checkout page`, async ({ page, request }) => {
+  test(`payments ${state}: the plan page and the links that start a plan`, async ({
+    page,
+    request,
+  }) => {
     const { workspace } = await signedIn(page, request);
     await markHostedEdition(page);
-    // The free plan has a page of its own; every other plan has the billing page.
-    let plan = "free";
+    await setDeploymentFeatures(page, { paid_plans_enabled: on });
+    let plan = "none";
     await page.route(`**/api/v1/workspaces/${workspace.id}/allowance`, (route) =>
       route.fulfill({
         json: {
-          plan_id: plan,
-          subscription_required: false,
+          plan_id: plan === "gift" ? "team" : "",
+          subscription_required: true,
+          standing: {
+            state: plan,
+            can_publish: plan === "gift",
+            on_sale: on,
+            cancel_at_period_end: false,
+            waiting_posts: 0,
+            missed_posts: 0,
+          },
           period_start: "2026-12-01T00:00:00Z",
           renews_at: "2027-01-01T00:00:00Z",
           items: [],
-          published_video_days: 0,
+          workspaces: { unlimited: false, limit: 1, used: 1 },
         },
       }),
     );
-    await setDeploymentFeatures(page, { paid_plans_enabled: on });
-    await page.route("**/api/v1/billing/status?**", (route) =>
+    await page.route("**/api/v1/billing/offer?**", (route) =>
       route.fulfill({
         json: {
-          organization_id: workspace.organization_id,
-          workspace_id: workspace.id,
-          provider: "admin",
-          status: plan === "free" ? "" : "active",
-          plan_id: plan === "free" ? "" : plan,
+          on_sale: on,
           can_manage_billing: true,
-          access_restricted: false,
-          cancel_at_period_end: false,
-          limits: {},
-          usage: {},
-          period_start: "2026-12-01T00:00:00Z",
-          provider_costs: [],
+          ask_people: [],
+          trial_days: 14,
+          first_charge_at: "2027-01-11T12:00:00Z",
+          suggested_plan_id: "founder",
+          social_accounts: 0,
+          team_members: 1,
         },
       }),
     );
-    const checkouts: string[] = [];
-    await page.route("**/api/v1/billing/checkout", (route) => {
-      checkouts.push(route.request().method());
-      return route.fulfill({
-        status: 503,
-        contentType: "application/problem+json",
-        json: { title: "Unavailable", status: 503, detail: "payment provider is unavailable" },
-      });
-    });
 
-    const later = page.getByTestId("paid-plans-later");
-    for (const [name, shown] of [
-      ["free", page.getByTestId("plan-usage")],
-      ["team", page.getByTestId("billing-plan-usage")],
-    ] as const) {
-      plan = name;
-      await page.goto("/settings?tab=plan");
-      await expect(shown).toBeVisible({ timeout: 30_000 });
-      await expect(later).toHaveCount(on ? 0 : 1);
-      const buying = page.getByRole("button", { name: /upgrade|payment|subscription|choose/i });
-      if (on) {
-        await expect(
-          name === "free" ? buying.first() : page.getByText("Compare or change plan"),
-        ).toBeVisible();
-      } else {
-        await expect(later).toHaveText("Paid plans go on sale later");
-        await expect(buying).toHaveCount(0);
-      }
-    }
+    const later = "Plans are not on sale yet. Your drafts are kept.";
+    const choose = page.getByRole("button", { name: "Choose a plan", exact: true });
+    await page.goto("/settings?tab=plan");
+    await expect(page.getByTestId("plan-next")).toContainText(
+      on ? "it starts with 14 days free" : later,
+      { timeout: 30_000 },
+    );
+    await expect(choose).toHaveCount(on ? 1 : 0);
+
+    // A plan that was given is the same either way.
+    plan = "gift";
+    await page.reload();
+    await expect(page.getByTestId("plan-badge")).toHaveText("A gift from us");
+    await expect(choose).toHaveCount(0);
+    plan = "none";
 
     // A notice about payments can only come where something can be paid.
     await page.goto("/settings?tab=notifications");
@@ -147,14 +140,17 @@ for (const on of [true, false]) {
     if (on) await expect(billingNotice.first()).toBeVisible();
     else await expect(billingNotice).toHaveCount(0);
 
-    await page.goto("/checkout?plan=team&period=monthly");
-    const closed = page.getByTestId("checkout-billing-unavailable");
+    // The website's buttons lead here with the plan somebody picked there.
+    await page.goto("/checkout?plan=team&billing_period=annual");
+    const dialog = page.getByTestId("plan-dialog");
+    await expect(dialog).toBeVisible({ timeout: 30_000 });
     if (on) {
-      await expect.poll(() => checkouts.length).toBeGreaterThan(0);
-      await expect(closed).toHaveCount(0);
+      await expect(dialog.getByRole("radio", { name: /Pro/u })).toBeChecked();
+      await expect(dialog).toContainText("$390");
+      await expect(dialog.getByTestId("plan-continue")).toBeEnabled();
     } else {
-      await expect(closed).toContainText("Paid plans go on sale later");
-      expect(checkouts).toEqual([]);
+      await expect(dialog).toContainText(later);
+      await expect(dialog.getByTestId("plan-continue")).toBeDisabled();
     }
   });
 

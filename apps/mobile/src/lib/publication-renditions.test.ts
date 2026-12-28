@@ -574,3 +574,60 @@ test("legacy destination text edits remap selected identities without stale anno
     spans: [{ start: 8, end: 14, text: "@alice", target }],
   });
 });
+
+test("text kept of a removed part keeps its mark and its words", () => {
+  const content = { title: "", description: "", settings: {}, media: [] };
+  const row = { ...content, status: "draft", error_retryable: false };
+  const publication = {
+    segments: ["Two", "Three"].map((body, position) => ({
+      ...content,
+      id: `source-${position + 2}`,
+      position,
+      body,
+    })),
+    renditions: [
+      {
+        ...content,
+        id: "x",
+        publication_id: "publication",
+        social_account_id: "x",
+        platform: "x",
+        target_key: "x",
+        profile: "thread",
+        output_profile: "x.thread",
+        format_locked: false,
+        status: "draft",
+        error_retryable: false,
+        body: "One, mine",
+        segments: [
+          {
+            ...row,
+            id: "row-1",
+            position: 0,
+            publication_segment_id: "source-2",
+            body: "One, mine",
+            body_override: "One, mine",
+            media_inherited: false,
+            part_removed: true,
+          },
+          {
+            ...row,
+            id: "row-2",
+            position: 1,
+            publication_segment_id: "source-2",
+            body: "Two",
+            media_inherited: true,
+          },
+        ],
+      },
+    ],
+  } satisfies Parameters<typeof mobileRenditionInput>[0];
+  const input = mobileRenditionInput(publication, "x", undefined, []);
+  expect(input.segments?.map((segment) => segment.part_removed)).toEqual([true, false]);
+  expect(input.segments?.[0]).toMatchObject({
+    body_override: "One, mine",
+    media_inherited: false,
+    media: [],
+  });
+  expect(input.segments?.[1]?.body_override).toBeUndefined();
+});

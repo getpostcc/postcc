@@ -59,6 +59,7 @@ func newAppConnectionServer(t *testing.T, platformName string, adapter platform.
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},
 		platform.AppConfig{Provider: platformName, ClientID: platformName + "-app"},
 	))
+	handler.SetPublicURL("https://app.example.test")
 	handler.GetAuthURL(api)
 	handler.Callback(api)
 	handler.CompleteAppConnection(api)
@@ -85,11 +86,13 @@ func (s *appConnectionServer) providerReturns(query url.Values) url.Values {
 	s.t.Helper()
 	response := jsonRequest(s.t, s.echo, http.MethodGet, "/api/v1/accounts/"+s.platform+"/callback?"+query.Encode(), nil, "")
 	require.Equal(s.t, http.StatusTemporaryRedirect, response.Code, response.Body.String())
-	rest, found := strings.CutPrefix(response.Header().Get("Location"), "postcc://accounts/callback?")
+	rest, found := strings.CutPrefix(response.Header().Get("Location"), "https://app.example.test/app/return?")
 	require.True(s.t, found, response.Header().Get("Location"))
 	values, err := url.ParseQuery(rest)
 	require.NoError(s.t, err)
 	require.Equal(s.t, s.platform, values.Get("platform"))
+	require.Equal(s.t, "channel", values.Get("for"))
+	values.Del("for")
 	return values
 }
 
@@ -139,8 +142,8 @@ func TestAppChoosesAnAccountWhenTheNetworkOffersSeveral(t *testing.T) {
 	require.Equal(t, "user-1", pending.UserID)
 }
 
-// Another app can register the same scheme and read the whole address, and a
-// person can send their own authorization link to somebody else.
+// Should another app ever read the whole address, it can do nothing with it. A
+// person can also send their own authorization link to somebody else.
 func TestTheReturnAddressIsUselessToAnyoneElse(t *testing.T) {
 	t.Parallel()
 	server := newAppConnectionServer(t, "threads", &directOAuthTestAdapter{})

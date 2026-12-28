@@ -6,6 +6,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/stretchr/testify/require"
 )
 
@@ -65,4 +66,30 @@ func TestQueuedMentionReplyHonorsRoleRevocationBeforeSend(t *testing.T) {
 	require.NoError(t, s.db.NewSelect().Model(&job).Where("id=?", jobID).Scan(t.Context()))
 	require.ErrorIs(t, s.HandleJob(t.Context(), job.Type, job.Payload), ErrAccessDenied)
 	require.Zero(t, provider.calls)
+}
+
+// Without a plan a reply is refused before anything is queued, while hiding a
+// comment still works. The rule is the process's, so this test does not run in
+// parallel.
+func TestReplyingToACommentNeedsAPlanAndTidyingUpDoesNot(t *testing.T) {
+	s := admissionTestService(t)
+	s.tokenSource = moderationTokens{}
+	s.SetProvider("bluesky", &mentionReplyProvider{})
+	plans := entitlements.NewSubscriptionService(s.db, entitlements.NewCloudBootstrapService()).WithoutPlan(map[entitlements.LimitKey]int64{})
+	entitlements.RequirePlanToPublish(&entitlements.Publishing{Plans: plans})
+	t.Cleanup(func() { entitlements.RequirePlanToPublish(nil) })
+
+	_, err := s.db.NewUpdate().Model((*models.EngagementItem)(nil)).Set("can_hide = TRUE").Where("id = 'c'").Exec(t.Context())
+	require.NoError(t, err)
+	_, err = s.QueueEngagementActionReceipt(t.Context(), Actor{UserID: "u"}, "c", "reply", "Thank you", "no-plan")
+	require.True(t, entitlements.IsPlanRequired(err), "%v", err)
+	jobs, err := s.db.NewSelect().Model((*models.Job)(nil)).Count(t.Context())
+	require.NoError(t, err)
+	require.Zero(t, jobs)
+	_, err = s.QueueEngagementActionReceipt(t.Context(), Actor{UserID: "u"}, "c", "hide", "", "tidy")
+	require.NoError(t, err)
+
+	entitlements.RequirePlanToPublish(nil)
+	_, err = s.QueueEngagementActionReceipt(t.Context(), Actor{UserID: "u"}, "c", "reply", "Thank you", "no-plan")
+	require.NoError(t, err, "the refused request goes through with the same key")
 }

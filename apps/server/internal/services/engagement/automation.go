@@ -46,7 +46,7 @@ func (s *Service) AdvanceAutomationReply(ctx context.Context, in AutomationReply
 	var reply AutomationReply
 	if s.outreachOff {
 		if in.Channel == "private" {
-			return reply, ErrOutreachOff
+			return s.refusePrivateReply(ctx, in)
 		}
 		if in.Delivery == "automatic" {
 			in.Delivery = "review"
@@ -71,6 +71,49 @@ func (s *Service) AdvanceAutomationReply(ctx context.Context, in AutomationReply
 	})
 	return reply, err
 }
+
+// refusePrivateReply ends a private message that was waiting or on its way when
+// outreach was turned off. One that the platform had already accepted is
+// reported as sent; any other is cancelled, and the refusal says why.
+func (s *Service) refusePrivateReply(ctx context.Context, in AutomationReplyRequest) (AutomationReply, error) {
+	var reply AutomationReply
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := organizationguard.LockWorkspace(ctx, tx, in.Authority.WorkspaceID); err != nil {
+			return err
+		}
+		err := tx.NewSelect().Model(&reply).Where("workspace_id = ? AND run_id = ? AND step_id = ? AND item_id = ? AND channel = 'private'", in.Authority.WorkspaceID, in.RunID, in.StepID, in.ItemID).Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil || automationSettled(reply.State) {
+			return err
+		}
+		var item models.EngagementItem
+		if err := tx.NewSelect().Model(&item).Where("id = ?", reply.ItemID).Scan(ctx); err != nil {
+			return err
+		}
+		if reply.JobID != "" {
+			if err := s.advanceAutomationDelivery(ctx, tx, item, &reply); err != nil {
+				return err
+			}
+		}
+		if !automationSettled(reply.State) {
+			reply.State = "cancelled"
+		}
+		if _, err := tx.NewUpdate().Model(&reply).Set("state = ?, updated_at = ?", reply.State, s.now()).WherePK().Exec(ctx); err != nil {
+			return err
+		}
+		return appendEngagementChange(ctx, tx, item)
+	})
+	if err != nil {
+		return AutomationReply{}, err
+	}
+	if reply.State == "sent" {
+		return reply, nil
+	}
+	return AutomationReply{}, ErrOutreachOff
+}
+
 func automationSettled(state string) bool {
 	return state == "sent" || state == "failed" || state == "cancelled" || state == "skipped" || state == "needs_attention"
 }
@@ -265,9 +308,6 @@ func (s *Service) StopAutomation(ctx context.Context, actor Actor, workspaceID, 
 func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item models.EngagementItem, input engagementActionJob) error {
 	if input.AutomationID == "" {
 		return nil
-	}
-	if s.outreachOff && input.Action == "private_reply" {
-		return ErrOutreachOff
 	}
 	decision, err := workspaceaccess.NewAuthorizer(db).Authorize(ctx, item.WorkspaceID, Actor{UserID: input.UserID}, workspaceaccess.LevelAdminister)
 	if err != nil {
@@ -507,6 +547,9 @@ func automationWriteStopped(item models.EngagementItem, reply AutomationReply, s
 
 func (s *Service) checkPrivateAutomationWrite(ctx context.Context, db bun.IDB, item models.EngagementItem, account models.SocialAccount, input engagementActionJob, reply AutomationReply) error {
 	if input.Action == "private_reply" {
+		if s.outreachOff {
+			return ErrOutreachOff
+		}
 		key, err := s.automationRecipientKey(ctx, db, item)
 		if err != nil {
 			return err

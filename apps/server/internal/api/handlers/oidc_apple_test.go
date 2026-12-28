@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/identity/identitytest"
+	"github.com/openpost/backend/internal/services/milestones/milestonestest"
 	"github.com/stretchr/testify/require"
 )
 
@@ -140,6 +141,7 @@ func TestSignInWithAppleIsOneAccountOnTheIPhoneAndOnTheWeb(t *testing.T) {
 	require.Equal(t, "x7k2@privaterelay.appleid.com", users[0].Email, "a forwarding address is an address")
 	require.Equal(t, "Ada Lovelace", users[0].DisplayName, "Apple tells the name once, in its form")
 	require.Len(t, server.sessions(), 2)
+	require.Equal(t, map[string]string{"signed_up": "web"}, milestonestest.Of(t, server.db, users[0].ID), "signing in later is no sign-up")
 
 	stored := server.authorizations()
 	require.Len(t, stored, 2, "the app and the web are two clients at Apple")

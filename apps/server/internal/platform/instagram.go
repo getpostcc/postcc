@@ -1249,6 +1249,18 @@ func (i *InstagramAdapter) resumeFinalContainer(ctx context.Context, accessToken
 	if err != nil {
 		return instagramPendingWithError(pending, err)
 	}
+	if status != "PUBLISHED" {
+		externalID, unsure := i.sentPostOfContainer(ctx, accessToken, instagramUserID, req, checkpoint)
+		if unsure {
+			return pending, nil
+		}
+		if externalID != "" {
+			result := AcceptedPublishResult(externalID)
+			result.ProviderState = instagramPublishedProviderState
+			result.ProviderReference = pending.ProviderReference
+			return result, nil
+		}
+	}
 	switch status {
 	case "FINISHED":
 		if checkpoint.kind == instagramCheckpointPublishKind {
@@ -1304,34 +1316,14 @@ func (i *InstagramAdapter) recoverPublishedMediaID(ctx context.Context, accessTo
 	if caption == "" {
 		return ""
 	}
-	expectedType := "IMAGE"
-	if len(req.PlatformMediaIDs) > 1 {
-		expectedType = "CAROUSEL_ALBUM"
-	} else if len(req.Media) > 0 && isVideoMime(req.Media[0].MimeType) {
-		expectedType = "VIDEO"
-	}
-	query := url.Values{
-		"fields":              {"id,caption,media_type"},
-		"limit":               {"10"},
-		oauthParamAccessToken: {accessToken},
-	}
-	respBody, err := doMetaRequest(ctx, http.MethodGet, i.graphURL(instagramUserID+"/media")+"?"+query.Encode(), nil, nil)
-	if err != nil {
-		return ""
-	}
-	var response struct {
-		Data []struct {
-			ID        string `json:"id"`
-			Caption   string `json:"caption"`
-			MediaType string `json:"media_type"`
-		} `json:"data"`
-	}
-	if err := json.Unmarshal(respBody, &response); err != nil {
+	expectedType := instagramPublishedMediaType(req)
+	others := instagramPostsOfOthers(ctx, req, instagramPublishStart(req))
+	if others.unsure {
 		return ""
 	}
 	match, matches := "", 0
-	for _, item := range response.Data {
-		if item.MediaType != expectedType || item.Caption != caption {
+	for _, item := range i.recentMedia(ctx, accessToken, instagramUserID+"/media") {
+		if item.MediaType != expectedType || item.Caption != caption || others.made(item.ID) {
 			continue
 		}
 		matches++
@@ -1441,12 +1433,26 @@ func (i *InstagramAdapter) resumeStorySequence(ctx context.Context, accessToken,
 		}
 		return pendingInstagramStoryResult(index, checkpoint.references, containerID), nil
 	}
+	return i.resumeStoryContainer(ctx, accessToken, instagramUserID, req, checkpoint, pending)
+}
+
+func (i *InstagramAdapter) resumeStoryContainer(ctx context.Context, accessToken, instagramUserID string, req *PublishRequest, checkpoint instagramPublishCheckpoint, pending PublishResult) (PublishResult, error) {
 	status, detail, err := i.containerStatus(ctx, accessToken, checkpoint.containerID)
 	if err != nil {
 		return instagramPendingWithError(pending, err)
 	}
-	externalID := ""
+	externalID := instagramUnknownPublishedIDPrefix + checkpoint.containerID
+	if status != "PUBLISHED" {
+		sentID, unsure := i.sentPostOfContainer(ctx, accessToken, instagramUserID, req, checkpoint)
+		if unsure {
+			return pending, nil
+		}
+		if sentID != "" {
+			externalID, status = sentID, "PUBLISHED"
+		}
+	}
 	switch status {
+	case "PUBLISHED":
 	case "FINISHED":
 		if checkpoint.kind == instagramCheckpointStoryPostKind {
 			return pending, nil
@@ -1459,8 +1465,6 @@ func (i *InstagramAdapter) resumeStorySequence(ctx context.Context, accessToken,
 		if err != nil {
 			return instagramPendingOrRejected(pending, err)
 		}
-	case "PUBLISHED":
-		externalID = instagramUnknownPublishedIDPrefix + checkpoint.containerID
 	case "ERROR", "EXPIRED":
 		rejected := pending
 		rejected.SubmissionState = PublishSubmissionRejected
@@ -1609,6 +1613,7 @@ func (i *InstagramAdapter) publishMediaContainer(ctx context.Context, accessToke
 		"creation_id":         containerID,
 		oauthParamAccessToken: accessToken,
 	}
+	sentAt := time.Now()
 	respBody, err := DoFormURLEncoded(ctx, http.MethodPost, i.graphURL(instagramUserID+"/media_publish"), values, nil)
 	if err == nil {
 		_, err = instagramIDFromResponse("instagram media publish", respBody)
@@ -1616,7 +1621,11 @@ func (i *InstagramAdapter) publishMediaContainer(ctx context.Context, accessToke
 	if err != nil {
 		err = normalizeMetaPublishError(err)
 		i.logRequestFailure("media_publish", containerID, err)
-		if isMetaUnavailableTarget(err) {
+		mediaID, unsure := i.sentPostDespiteRefusal(ctx, accessToken, instagramUserID, req, retryCheckpoint, sentAt, err)
+		if mediaID != "" {
+			return mediaID, nil
+		}
+		if unsure || isMetaUnavailableTarget(err) {
 			pending := pendingInstagramPublishResult(containerID)
 			checkpoint, parseErr := parseInstagramPublishCheckpoint(retryCheckpoint.ProviderReference)
 			if parseErr == nil && checkpoint.kind == instagramCheckpointStoryKind {

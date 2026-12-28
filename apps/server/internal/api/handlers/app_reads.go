@@ -116,6 +116,21 @@ func (r appReadModel) profileForUser(ctx context.Context, user *models.User) *Us
 	return profile
 }
 
+// ssoIdentityLinked reports whether the person has the sign-in a workspace asks
+// for. One that asks for none counts as linked.
+func (r appReadModel) ssoIdentityLinked(ctx context.Context, userID string, decision workspaceaccess.Decision) (bool, error) {
+	if !decision.SSORequired || decision.ProviderID == "" {
+		return true, nil
+	}
+	linked, err := r.db.NewSelect().Model((*models.UserIdentity)(nil)).
+		Where("user_id = ? AND provider_id = ?", userID, decision.ProviderID).
+		Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
+	}
+	return linked, nil
+}
+
 func (r appReadModel) workspaces(ctx context.Context, userID string) ([]WorkspaceResponse, error) {
 	var rows []struct {
 		ID               string    `bun:"id"`
@@ -158,14 +173,9 @@ func (r appReadModel) workspaces(ctx context.Context, userID string) ([]Workspac
 		if middleware.GetTokenID(ctx) != "" && !decision.Allowed {
 			continue
 		}
-		identityLinked := true
-		if decision.SSORequired && decision.ProviderID != "" {
-			identityLinked, err = r.db.NewSelect().Model((*models.UserIdentity)(nil)).
-				Where("user_id = ? AND provider_id = ?", userID, decision.ProviderID).
-				Exists(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("%w: %v", errInspectWorkspaceSSOIdentity, err)
-			}
+		identityLinked, err := r.ssoIdentityLinked(ctx, userID, decision)
+		if err != nil {
+			return nil, err
 		}
 		workspaces = append(workspaces, WorkspaceResponse{
 			WorkspaceID:          workspace.ID,

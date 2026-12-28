@@ -18,39 +18,6 @@ func readRenditionSourceOverrides(value string) []publicationservice.RenditionSo
 	return sources
 }
 
-func refreshJoinedSourceMedia(ctx context.Context, db bun.IDB, segment *models.RenditionSegment, canonical []models.PublicationSegment) error {
-	inputs := make([]PublicationSegmentInput, len(canonical))
-	for i, source := range canonical {
-		var rows []models.PublicationSegmentMedia
-		if err := db.NewSelect().Model(&rows).Where("segment_id = ?", source.ID).Order("display_order ASC").Scan(ctx); err != nil {
-			return err
-		}
-		inputs[i].ID = source.ID
-		for _, row := range rows {
-			var settings map[string]interface{}
-			_ = json.Unmarshal([]byte(row.SettingsJSON), &settings)
-			inputs[i].Media = append(inputs[i].Media, PublicationMediaInput{
-				MediaID: row.MediaID, Role: row.Role, AltText: row.AltText,
-				ThumbnailTimestampMS: row.ThumbnailTimestampMS, Settings: settings,
-			})
-		}
-	}
-	projected := projectJoinedSourceOverrides(RenditionSegmentInput{SourceOverrides: readRenditionSourceOverrides(segment.SourceOverridesJSON)}, canonical, inputs)
-	if _, err := db.NewDelete().Model((*models.RenditionSegmentMedia)(nil)).Where("rendition_segment_id = ?", segment.ID).Exec(ctx); err != nil {
-		return err
-	}
-	rows := make([]models.RenditionSegmentMedia, 0, len(projected.Media))
-	for order, media := range projected.Media {
-		rows = append(rows, models.RenditionSegmentMedia{
-			RenditionSegmentID: segment.ID, MediaID: media.MediaID,
-			Role: publicationFirstNonEmpty(media.Role, "attachment"), DisplayOrder: order,
-			AltText: media.AltText, ThumbnailTimestampMS: media.ThumbnailTimestampMS,
-			SettingsJSON: publicationMediaSettingsJSON(media.Settings),
-		})
-	}
-	return insertRows(ctx, db, &rows)
-}
-
 // insertRows writes every row of a slice model in one INSERT. Empty slices
 // are a no-op, since Bun rejects an INSERT without rows.
 func insertRows[T any](ctx context.Context, db bun.IDB, rows *[]T) error {

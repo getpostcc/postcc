@@ -35,6 +35,9 @@ var (
 	ErrInvalidSession = errors.New("invalid session")
 	ErrExpiredSession = errors.New("expired session")
 	ErrRevokedSession = errors.New("revoked session")
+	// ErrAccountDisabled refuses a session for an account an operator turned
+	// off. The sessions it had ended with that (9023_disabled_accounts.sql).
+	ErrAccountDisabled = errors.New("account is disabled")
 	// ErrReplacedCredential reports a phone app credential that was exchanged
 	// for a new one.
 	ErrReplacedCredential = errors.New("replaced session credential")
@@ -96,7 +99,20 @@ func (s *Service) CreateSession(ctx context.Context, input CreateInput) (*models
 		session.AppVersion = input.App.Version
 		issueCredential(session, now)
 	}
-	if _, err := s.db.NewInsert().Model(session).Exec(ctx); err != nil {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{}, func(ctx context.Context, tx bun.Tx) error {
+		// The lock makes a sign-in and the disabling take turns.
+		var user models.User
+		err := tx.NewSelect().Model(&user).Column("disabled_at").Where("id = ?", session.UserID).For("SHARE").Scan(ctx)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if !user.DisabledAt.IsZero() {
+			return ErrAccountDisabled
+		}
+		_, err = tx.NewInsert().Model(session).Exec(ctx)
+		return err
+	})
+	if err != nil {
 		return nil, err
 	}
 	return session, nil

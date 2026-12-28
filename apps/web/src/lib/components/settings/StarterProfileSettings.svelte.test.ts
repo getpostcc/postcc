@@ -16,11 +16,8 @@ afterEach(() => {
 
 const tasks = (profile: StarterTasks['profile']): StarterTasks => ({
 	profile,
-	rewards: true,
-	day: 9,
 	tasks: [],
-	draft_id: '',
-	paid: []
+	draft_id: ''
 });
 
 it('shows the stored answers and saves a changed one together with the other', async () => {
@@ -38,11 +35,6 @@ it('shows the stored answers and saves a changed one together with the other', a
 	const team = page.getByRole('button', { name: 'Who posts here?' });
 	await expect.element(content).toHaveTextContent('Short videos');
 	await expect.element(team).toHaveTextContent('Just me');
-	// The free plan pays a team's seat when the answer first says team.
-	await expect
-		.element(page.getByText('A team gets one more member seat, to invite a colleague.'))
-		.toBeVisible();
-
 	await team.click();
 	await page.getByRole('option', { name: 'A team', exact: true }).click();
 

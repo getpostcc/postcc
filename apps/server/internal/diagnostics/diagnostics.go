@@ -47,6 +47,8 @@ const (
 	CodeProviderAuthExpired       = "provider_auth_expired"
 	CodeProviderRateLimited       = "provider_rate_limited"
 	CodeProviderOutage            = "provider_outage"
+	// CodeReportsPaused says that a flood of reports is not taken for a while.
+	CodeReportsPaused = "reports_paused"
 )
 
 var allowedErrorCodes = map[string]struct{}{
@@ -64,6 +66,7 @@ var allowedErrorCodes = map[string]struct{}{
 	CodeProviderAuthExpired:       {},
 	CodeProviderRateLimited:       {},
 	CodeProviderOutage:            {},
+	CodeReportsPaused:             {},
 }
 
 // ExpectedFailureCodes are structured failure codes for anticipated
@@ -156,7 +159,9 @@ var (
 	// moduleVersionSuffix matches Go module version suffixes
 	// ("testify@v1.11.1"). They are public dependency versions, safe to
 	// drop for low-cardinality aggregation.
-	moduleVersionSuffix = regexp.MustCompile(`@[A-Za-z0-9._~+-]+`)
+	moduleVersionSuffix = regexp.MustCompile(`@v[0-9][A-Za-z0-9._~+-]*$`)
+	// longRun finds names long enough to be a token or an ID (redactOpaque).
+	longRun = regexp.MustCompile(`[A-Za-z0-9_-]{20,}`)
 )
 
 const (
@@ -290,7 +295,7 @@ func validateFrame(frame Frame) error {
 func SanitizeReport(report *Report) {
 	report.ErrorCode = strings.TrimSpace(report.ErrorCode)
 	report.Surface = strings.TrimSpace(report.Surface)
-	report.Operation = normalizeOperation(report.Operation)
+	report.Operation = redactOpaque(normalizeOperation(report.Operation))
 	report.Provider = strings.ToLower(strings.TrimSpace(report.Provider))
 	if len(report.Provider) > maxProviderLen {
 		report.Provider = report.Provider[:maxProviderLen]
@@ -307,8 +312,8 @@ func SanitizeReport(report *Report) {
 		report.Frames = report.Frames[:maxFrames]
 	}
 	for i := range report.Frames {
-		report.Frames[i].Module = normalizeModule(report.Frames[i].Module)
-		report.Frames[i].Function = truncateRunes(strings.TrimSpace(report.Frames[i].Function), 160)
+		report.Frames[i].Module = redactOpaque(normalizeModule(report.Frames[i].Module))
+		report.Frames[i].Function = redactOpaque(truncateRunes(strings.TrimSpace(report.Frames[i].Function), 160))
 		report.Frames[i].Line = clampInt(report.Frames[i].Line, 1<<30)
 		report.Frames[i].Column = clampInt(report.Frames[i].Column, 1<<30)
 	}
@@ -336,6 +341,23 @@ func normalizeOperation(value string) string {
 		value = value[:maxOperationLen]
 	}
 	return value
+}
+
+// redactOpaque takes out what looks like a token or an ID. Names in code are
+// that long too, but hardly ever with more than one digit.
+func redactOpaque(value string) string {
+	return longRun.ReplaceAllStringFunc(value, func(run string) string {
+		digits := 0
+		for _, char := range run {
+			if char >= '0' && char <= '9' {
+				digits++
+			}
+		}
+		if digits > 1 || (digits > 0 && len(run) >= 32) || strings.HasPrefix(run, "eyJ") {
+			return "redacted"
+		}
+		return run
+	})
 }
 
 // normalizeModule strips URL origins and user home directories from a frame

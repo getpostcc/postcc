@@ -22,14 +22,13 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/jwt"
 
+	"github.com/openpost/backend/internal/services/googleaccount"
 	"github.com/openpost/backend/internal/services/notifications"
 )
 
 const (
 	messagingScope = "https://www.googleapis.com/auth/firebase.messaging"
-	googleTokenURL = "https://oauth2.googleapis.com/token"
 	apiURL         = "https://fcm.googleapis.com"
 	// keepFor is how long Firebase holds a push for a phone that is off.
 	keepFor        = 24 * time.Hour
@@ -52,29 +51,10 @@ func newSender(serviceAccount, api string) (*Sender, error) {
 	if strings.TrimSpace(serviceAccount) == "" {
 		return nil, nil
 	}
-	var account struct {
-		Type         string `json:"type"`
-		ProjectID    string `json:"project_id"`
-		ClientEmail  string `json:"client_email"`
-		PrivateKey   string `json:"private_key"`
-		PrivateKeyID string `json:"private_key_id"`
-		TokenURI     string `json:"token_uri"`
+	client, account, err := googleaccount.Client(serviceAccount, messagingScope, requestTimeout)
+	if err != nil {
+		return nil, err
 	}
-	// The key itself must never reach an error text.
-	if json.Unmarshal([]byte(serviceAccount), &account) != nil || account.Type != "service_account" ||
-		account.ProjectID == "" || account.ClientEmail == "" || account.PrivateKey == "" {
-		return nil, errors.New("it must be the JSON key of a Google service account")
-	}
-	if account.TokenURI == "" {
-		account.TokenURI = googleTokenURL
-	}
-	credentials := &jwt.Config{
-		Email: account.ClientEmail, PrivateKey: []byte(account.PrivateKey), PrivateKeyID: account.PrivateKeyID,
-		Scopes: []string{messagingScope}, TokenURL: account.TokenURI,
-	}
-	base := &http.Client{Timeout: requestTimeout}
-	client := credentials.Client(context.WithValue(context.Background(), oauth2.HTTPClient, base))
-	client.Timeout = requestTimeout
 	return &Sender{
 		endpoint: strings.TrimRight(api, "/") + "/v1/projects/" + url.PathEscape(account.ProjectID) + "/messages:send",
 		client:   client,

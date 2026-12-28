@@ -106,6 +106,6 @@ func printBillingURL(cfg *config.Runtime, session *api.BillingURL) error {
 		{"URL", session.URL},
 		{"Plan", emptyDash(session.PlanID)},
 		{"Billing period", emptyDash(session.BillingPeriod)},
-		{"Trial ends", emptyDash(session.TrialEndsAt)},
+		{"First payment", emptyDash(session.FirstChargeAt)},
 	})
 }

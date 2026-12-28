@@ -28,6 +28,12 @@ var xProviderURLPattern = regexp.MustCompile(
 	`(?i)(?:https?://|www\.)[^\s<>{}\[\]"']+|(?:^|[\s(])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+[\p{L}]{2,63}(?:[/?#][^\s<>{}\[\]"']*)?`,
 )
 
+// carriesLink reports whether X counts a post as one with a link, which it
+// charges many times as much for.
+func carriesLink(req *platform.PublishRequest) bool {
+	return req != nil && xProviderURLPattern.MatchString(platform.ContentWithSettingURL(req.Content, req.Settings))
+}
+
 func WithJobExecution(ctx context.Context, jobID string, attempt int, lockedAt time.Time, generation ...int64) context.Context {
 	return providerwrite.WithJobExecution(ctx, jobID, attempt, lockedAt, generation...)
 }
@@ -41,7 +47,7 @@ func (s *Service) reserveProviderPublishCost(
 		return providerCostReservation{}, nil
 	}
 	operation := usage.XOperationPostCreate
-	if req != nil && xProviderURLPattern.MatchString(platform.ContentWithSettingURL(req.Content, req.Settings)) {
+	if carriesLink(req) {
 		operation = usage.XOperationPostCreateWithURL
 	}
 	operationKey := providerCostOperationKey(ctx, workspaceID, providerName, subject, phase)
@@ -152,7 +158,7 @@ func (s *Service) reserveProviderDispatch(ctx context.Context, scope providerWri
 	if err != nil {
 		return providerCostReservation{}, err
 	}
-	if err := s.admitProviderUsage(ctx, workspaceID, scope); err != nil {
+	if err := s.admitProviderUsage(ctx, workspaceID, scope, carriesLink(req)); err != nil {
 		return providerCostReservation{}, errors.Join(err, s.releaseUnsentProviderCost(ctx, reservation))
 	}
 	return reservation, nil

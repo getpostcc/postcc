@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -173,10 +174,13 @@ func (h *PublicationHandler) queuePublicationWithRunAtTx(
 	} else {
 		publication.RandomDelayMinutes = 0
 	}
-	if err := h.requireMonthlyPostAllowance(ctx, tx, publication, runAt); err != nil {
+	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
 		return publicationEnqueueResult{}, err
 	}
 	if err := h.requireCoveredAccounts(ctx, tx, publication); err != nil {
+		return publicationEnqueueResult{}, err
+	}
+	if err := planFailedDestinationsTx(ctx, tx, publicationID, now); err != nil {
 		return publicationEnqueueResult{}, err
 	}
 	result := publicationEnqueueResult{}
@@ -385,63 +389,63 @@ func (h *PublicationHandler) replacePublicationJobsTx(
 	}
 	actor := publicationAuthorizationActor(ctx, publication.CreatedByID)
 	batchID := uuid.NewString()
-	targets := make([]publicationauth.JobTarget, 0, 1)
-	if useScheduleOverrides {
-		var renditions []models.Rendition
-		if err := tx.NewSelect().Model(&renditions).
-			Where("publication_id = ?", publicationID).
-			Order("position ASC", "id ASC").Scan(ctx); err != nil {
-			return "", err
-		}
-		// Published destinations are complete. Their past overrides neither
-		// block rescheduling nor receive another write.
-		pending := renditions[:0]
-		hasOverride := false
-		for _, rendition := range renditions {
-			if rendition.Status == models.RenditionStatusPublished {
-				continue
+	// Published destinations are complete. Their past overrides neither block
+	// rescheduling nor receive another write.
+	var pending []models.Rendition
+	if err := tx.NewSelect().Model(&pending).
+		Where("publication_id = ? AND status <> ?", publicationID, models.RenditionStatusPublished).
+		Order("position ASC", "id ASC").Scan(ctx); err != nil {
+		return "", err
+	}
+	unclear, err := unclearDestinations(ctx, tx, publicationID)
+	if err != nil {
+		return "", err
+	}
+	pending = slices.DeleteFunc(pending, func(rendition models.Rendition) bool { return unclear[rendition.ID] })
+	if len(pending) == 0 && len(unclear) > 0 {
+		return "", retryEligibilityError(lifecycle.ErrRetryNeedsRecovery)
+	}
+	targets := make([]publicationauth.JobTarget, 0, len(pending))
+	if useScheduleOverrides && slices.ContainsFunc(pending, func(rendition models.Rendition) bool { return !rendition.ScheduleOverride.IsZero() }) {
+		firstJobID := ""
+		for _, rendition := range pending {
+			renditionRunAt := runAt
+			if !rendition.ScheduleOverride.IsZero() {
+				renditionRunAt = rendition.ScheduleOverride
 			}
-			pending = append(pending, rendition)
-			hasOverride = hasOverride || !rendition.ScheduleOverride.IsZero()
-		}
-		if hasOverride {
-			firstJobID := ""
-			for _, rendition := range pending {
-				renditionRunAt := runAt
-				if !rendition.ScheduleOverride.IsZero() {
-					renditionRunAt = rendition.ScheduleOverride
-				}
-				if !renditionRunAt.After(time.Now().UTC()) {
-					return "", errPublicationScheduleFuture
-				}
-				jobID, err := insertPublicationJobTx(ctx, tx, publicationID, rendition.ID, batchID, renditionRunAt, intent)
-				if err != nil {
-					return "", err
-				}
-				targets = append(targets, publicationauth.JobTarget{JobID: jobID, RenditionID: rendition.ID, RunAt: renditionRunAt})
-				if firstJobID == "" {
-					firstJobID = jobID
-				}
+			if !renditionRunAt.After(time.Now().UTC()) {
+				return "", errPublicationScheduleFuture
 			}
-			if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
-				BatchID: batchID, PublicationID: publicationID, Actor: actor,
-				Action: publicationauth.ActionPublish, PolicyMode: policyMode,
-				ExecutionIntent: string(intent), ConfirmedAt: time.Now().UTC(), Targets: targets,
-			}); err != nil {
+			jobID, err := insertPublicationJobTx(ctx, tx, publicationID, rendition.ID, batchID, renditionRunAt, intent)
+			if err != nil {
 				return "", err
 			}
-			return firstJobID, nil
+			targets = append(targets, publicationauth.JobTarget{JobID: jobID, RenditionID: rendition.ID, RunAt: renditionRunAt})
+			if firstJobID == "" {
+				firstJobID = jobID
+			}
 		}
+		if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
+			BatchID: batchID, PublicationID: publicationID, Actor: actor,
+			Action: publicationauth.ActionPublish, PolicyMode: policyMode,
+			ExecutionIntent: string(intent), ConfirmedAt: time.Now().UTC(), Targets: targets,
+		}); err != nil {
+			return "", err
+		}
+		return firstJobID, nil
 	}
 	jobID, err := insertPublicationJobTx(ctx, tx, publicationID, "", batchID, runAt, intent)
 	if err != nil {
 		return "", err
 	}
+	for _, rendition := range pending {
+		targets = append(targets, publicationauth.JobTarget{JobID: jobID, RenditionID: rendition.ID, RunAt: runAt})
+	}
 	if _, _, err := publicationauth.CreateBatch(ctx, tx, publicationauth.BatchInput{
 		BatchID: batchID, PublicationID: publicationID, Actor: actor,
 		Action: publicationauth.ActionPublish, PolicyMode: policyMode,
 		ExecutionIntent: string(intent), ConfirmedAt: time.Now().UTC(),
-		Targets: []publicationauth.JobTarget{{JobID: jobID, RunAt: runAt}},
+		Targets: targets,
 	}); err != nil {
 		return "", err
 	}
@@ -596,69 +600,80 @@ func (h *PublicationHandler) rejectUnresolvedPublicationTargetsTx(
 	publicationID string,
 	renditionIDs []string,
 ) error {
-	if len(renditionIDs) == 0 {
-		return nil
-	}
-	count, err := tx.NewSelect().Model((*models.ProviderWriteAttempt)(nil)).
-		Where("publication_id = ?", publicationID).
-		Where("rendition_id IN (?)", bun.List(renditionIDs)).
-		Where("status IN (?)", bun.List([]string{
-			providerwrite.StatusSending,
-			providerwrite.StatusAmbiguous,
-		})).
-		Count(ctx)
+	unclear, err := unclearDestinations(ctx, tx, publicationID)
 	if err != nil {
 		return err
 	}
-	if count > 0 {
-		return errPublicationAlreadyProcessing
-	}
-
-	// Provider acceptance is durable before the local published status. A
-	// failed local status can therefore describe an external write that already
-	// succeeded. Block a new operation only when that exact accepted subject is
-	// still unpublished; accepted earlier segments in a partially published
-	// thread are expected and must not prevent retrying a later failed segment.
-	var acceptedAttempts []models.ProviderWriteAttempt
-	if err := tx.NewSelect().Model(&acceptedAttempts).
-		Where("publication_id = ?", publicationID).
-		Where("rendition_id IN (?)", bun.List(renditionIDs)).
-		Where("status = ?", providerwrite.StatusAccepted).
-		Where("operation = ?", "publish").
-		Scan(ctx); err != nil {
-		return err
-	}
-	if len(acceptedAttempts) == 0 {
-		return nil
-	}
-
-	var renditions []models.Rendition
-	if err := tx.NewSelect().Model(&renditions).Column("id", "status").
-		Where("id IN (?)", bun.List(renditionIDs)).
-		Scan(ctx); err != nil {
-		return err
-	}
-	renditionStatus := make(map[string]string, len(renditions))
-	for _, rendition := range renditions {
-		renditionStatus[rendition.ID] = rendition.Status
-	}
-	var segments []models.RenditionSegment
-	if err := tx.NewSelect().Model(&segments).Column("id", "rendition_id", "status").
-		Where("rendition_id IN (?)", bun.List(renditionIDs)).
-		Scan(ctx); err != nil {
-		return err
-	}
-	segmentsByRendition := make(map[string][]models.RenditionSegment, len(renditionIDs))
-	for _, segment := range segments {
-		segmentsByRendition[segment.RenditionID] = append(segmentsByRendition[segment.RenditionID], segment)
-	}
-	for _, attempt := range acceptedAttempts {
-		if acceptedPublicationAttemptSubjectPublished(attempt, renditionStatus, segmentsByRendition) {
-			continue
-		}
+	if slices.ContainsFunc(renditionIDs, func(id string) bool { return unclear[id] }) {
 		return errPublicationAlreadyProcessing
 	}
 	return nil
+}
+
+// unclearDestinations names the destinations of a post that must not be sent
+// again by themselves, because nobody can say whether the platform has what
+// was sent to it last.
+func unclearDestinations(ctx context.Context, db bun.IDB, publicationID string) (map[string]bool, error) {
+	var attempts []models.ProviderWriteAttempt
+	if err := db.NewSelect().Model(&attempts).
+		Where("publication_id = ? AND rendition_id IS NOT NULL", publicationID).
+		Where("(status IN (?) OR (status = ? AND operation = ?))", bun.List([]string{
+			providerwrite.StatusSending, providerwrite.StatusAmbiguous,
+		}), providerwrite.StatusAccepted, "publish").
+		Scan(ctx); err != nil {
+		return nil, err
+	}
+	return unclearAttemptDestinations(ctx, db, attempts)
+}
+
+// unclearAttemptDestinations picks the destinations with an attempt that is
+// in flight or uncertain. Provider acceptance is durable before the local
+// published status, so an accepted attempt counts as well while its exact
+// subject is not stored as published. Accepted earlier segments of a partially
+// published thread are expected and do not count.
+func unclearAttemptDestinations(ctx context.Context, db bun.IDB, attempts []models.ProviderWriteAttempt) (map[string]bool, error) {
+	unclear := map[string]bool{}
+	var accepted []models.ProviderWriteAttempt
+	var renditionIDs []string
+	for _, attempt := range attempts {
+		if attempt.Status != providerwrite.StatusAccepted {
+			unclear[attempt.RenditionID] = true
+			continue
+		}
+		accepted = append(accepted, attempt)
+		renditionIDs = append(renditionIDs, attempt.RenditionID)
+	}
+	if len(accepted) == 0 {
+		return unclear, nil
+	}
+	renditionStatus := map[string]string{}
+	segmentsByRendition := map[string][]models.RenditionSegment{}
+	if renditionIDs = uniqueNonEmpty(renditionIDs); len(renditionIDs) > 0 {
+		var renditions []models.Rendition
+		if err := db.NewSelect().Model(&renditions).Column("id", "status").
+			Where("id IN (?)", bun.List(renditionIDs)).
+			Scan(ctx); err != nil {
+			return nil, err
+		}
+		for _, rendition := range renditions {
+			renditionStatus[rendition.ID] = rendition.Status
+		}
+		var segments []models.RenditionSegment
+		if err := db.NewSelect().Model(&segments).Column("id", "rendition_id", "status").
+			Where("rendition_id IN (?)", bun.List(renditionIDs)).
+			Scan(ctx); err != nil {
+			return nil, err
+		}
+		for _, segment := range segments {
+			segmentsByRendition[segment.RenditionID] = append(segmentsByRendition[segment.RenditionID], segment)
+		}
+	}
+	for _, attempt := range accepted {
+		if !acceptedPublicationAttemptSubjectPublished(attempt, renditionStatus, segmentsByRendition) {
+			unclear[attempt.RenditionID] = true
+		}
+	}
+	return unclear, nil
 }
 
 func acceptedPublicationAttemptSubjectPublished(
@@ -691,11 +706,13 @@ func acceptedPublicationAttemptSubjectPublished(
 	return false
 }
 
-// rejectProtectedPrimaryPublicationJobTx keeps edits and reschedules from
-// deleting or rebuilding renditions whenever a pending or failed primary job
-// holds any in-flight, uncertain, or accepted provider write attempt.
+// rejectProtectedPrimaryPublicationJobTx keeps edits and reschedules away from
+// a pending primary job that holds any in-flight, uncertain, or accepted
+// provider write attempt. What a failed job left behind does not stop them:
+// destinations something was sent to keep their rows, and the unclear ones are
+// not planned again.
 func (h *PublicationHandler) rejectProtectedPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	attempts, err := h.loadProtectedPrimaryPublicationAttemptsTx(ctx, tx, publicationID)
+	attempts, err := h.loadProtectedPrimaryPublicationAttemptsTx(ctx, tx, publicationID, jobStatusPending)
 	if err != nil {
 		return err
 	}
@@ -710,20 +727,20 @@ func (h *PublicationHandler) rejectProtectedPrimaryPublicationJobTx(ctx context.
 // accepted write whose exact rendition or segment is not yet persisted as
 // published. Partially published failed posts remain deletable.
 func (h *PublicationHandler) rejectUnpublishedProtectedPrimaryPublicationJobTx(ctx context.Context, tx bun.Tx, publicationID string) error {
-	attempts, err := h.loadProtectedPrimaryPublicationAttemptsTx(ctx, tx, publicationID)
+	attempts, err := h.loadProtectedPrimaryPublicationAttemptsTx(ctx, tx, publicationID, jobStatusPending, "failed")
 	if err != nil {
 		return err
 	}
 	return rejectUnpublishedProtectedAttemptsTx(ctx, tx, attempts)
 }
 
-func (h *PublicationHandler) loadProtectedPrimaryPublicationAttemptsTx(ctx context.Context, tx bun.Tx, publicationID string) ([]models.ProviderWriteAttempt, error) {
+func (h *PublicationHandler) loadProtectedPrimaryPublicationAttemptsTx(ctx context.Context, tx bun.Tx, publicationID string, jobStatuses ...string) ([]models.ProviderWriteAttempt, error) {
 	var attempts []models.ProviderWriteAttempt
 	if err := tx.NewSelect().TableExpr("jobs AS protected_job").
 		ColumnExpr("protected_attempt.*").
 		Join("JOIN provider_write_attempts AS protected_attempt ON protected_attempt.job_id = protected_job.id").
 		Where(aliasedPrimaryPublishPublicationJobWhere("protected_job"), jobTypePublishPublication, publicationID).
-		Where("protected_job.status IN (?)", bun.List([]string{jobStatusPending, "failed"})).
+		Where("protected_job.status IN (?)", bun.List(jobStatuses)).
 		Where("protected_attempt.status IN (?)", bun.List([]string{
 			providerwrite.StatusSending,
 			providerwrite.StatusAmbiguous,
@@ -740,40 +757,12 @@ func (h *PublicationHandler) loadProtectedPrimaryPublicationAttemptsTx(ctx conte
 // attempt, and any accepted attempt whose exact subject is not yet persisted
 // as published.
 func rejectUnpublishedProtectedAttemptsTx(ctx context.Context, tx bun.Tx, attempts []models.ProviderWriteAttempt) error {
-	renditionIDs := make([]string, 0, len(attempts))
-	for _, attempt := range attempts {
-		if attempt.Status != providerwrite.StatusAccepted {
-			return errPublicationAlreadyProcessing
-		}
-		renditionIDs = append(renditionIDs, attempt.RenditionID)
+	unclear, err := unclearAttemptDestinations(ctx, tx, attempts)
+	if err != nil {
+		return err
 	}
-	renditionIDs = uniqueNonEmpty(renditionIDs)
-	renditionStatus := map[string]string{}
-	segmentsByRendition := map[string][]models.RenditionSegment{}
-	if len(renditionIDs) > 0 {
-		var renditions []models.Rendition
-		if err := tx.NewSelect().Model(&renditions).Column("id", "status").
-			Where("id IN (?)", bun.List(renditionIDs)).
-			Scan(ctx); err != nil {
-			return err
-		}
-		for _, rendition := range renditions {
-			renditionStatus[rendition.ID] = rendition.Status
-		}
-		var segments []models.RenditionSegment
-		if err := tx.NewSelect().Model(&segments).Column("id", "rendition_id", "status").
-			Where("rendition_id IN (?)", bun.List(renditionIDs)).
-			Scan(ctx); err != nil {
-			return err
-		}
-		for _, segment := range segments {
-			segmentsByRendition[segment.RenditionID] = append(segmentsByRendition[segment.RenditionID], segment)
-		}
-	}
-	for _, attempt := range attempts {
-		if !acceptedPublicationAttemptSubjectPublished(attempt, renditionStatus, segmentsByRendition) {
-			return errPublicationAlreadyProcessing
-		}
+	if len(unclear) > 0 {
+		return errPublicationAlreadyProcessing
 	}
 	return nil
 }
@@ -819,6 +808,7 @@ func (h *PublicationHandler) markPublicationQueuedTx(
 	if _, err := tx.NewUpdate().Model((*models.Publication)(nil)).
 		Set("status = ?", models.PublicationStatusScheduled).
 		Set("actual_run_at = ?", runAt).
+		Set("held_at = NULL").
 		Set("random_delay_minutes = ?", publication.RandomDelayMinutes).
 		Set("updated_at = ?", updatedAt).
 		Where("id = ?", publicationID).
@@ -829,9 +819,48 @@ func (h *PublicationHandler) markPublicationQueuedTx(
 		Set("status = ?", models.RenditionStatusScheduled).
 		Set("updated_at = ?", updatedAt).
 		Where("publication_id = ?", publicationID).
-		Where("status NOT IN (?)", bun.List([]string{models.RenditionStatusPublished, models.RenditionStatusPublishing})).
+		Where("status NOT IN (?)", bun.List([]string{models.RenditionStatusPublished, models.RenditionStatusPublishing, models.RenditionStatusFailed})).
 		Exec(ctx); err != nil {
 		return err
 	}
 	return nil
+}
+
+// planFailedDestinationsTx puts the failed destinations of a post in line when
+// the post gets a new time. Like a retry of all of them, it leaves the unclear
+// ones for their author to look into.
+func planFailedDestinationsTx(ctx context.Context, tx bun.Tx, publicationID string, now time.Time) error {
+	unclear, err := unclearDestinations(ctx, tx, publicationID)
+	if err != nil {
+		return err
+	}
+	var failed []string
+	if err := tx.NewSelect().Model((*models.Rendition)(nil)).Column("id").
+		Where("publication_id = ? AND status = ?", publicationID, models.RenditionStatusFailed).
+		Scan(ctx, &failed); err != nil {
+		return err
+	}
+	_, err = sendDestinationsAgainTx(ctx, tx, slices.DeleteFunc(failed, func(id string) bool { return unclear[id] }), now)
+	return err
+}
+
+// sendDestinationsAgainTx puts failed destinations back in line, for a retry
+// as for a new time. The parts that are out stay marked in their rows, so only
+// the rest is sent, below the last one that is out.
+func sendDestinationsAgainTx(ctx context.Context, tx bun.Tx, renditionIDs []string, now time.Time) (int64, error) {
+	if len(renditionIDs) == 0 {
+		return 0, nil
+	}
+	result, err := tx.NewUpdate().Model((*models.Rendition)(nil)).
+		Set("status = ?", models.RenditionStatusScheduled).
+		Set("error_retry_at = NULL").
+		// A time of its own that passed would keep the post from a new one.
+		Set("schedule_override = CASE WHEN schedule_override > ? THEN schedule_override END", now).
+		Set("updated_at = ?", now).
+		Where("id IN (?) AND status = ?", bun.List(renditionIDs), models.RenditionStatusFailed).
+		Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

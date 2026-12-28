@@ -9,6 +9,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/inboxchanges"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
@@ -46,6 +47,9 @@ func (s *Service) RetryMessage(ctx context.Context, actor Actor, workspaceID, co
 			return ErrRetryUnsafe
 		}
 		if err = s.validateMessageRetry(txCtx, tx, message.ID); err != nil {
+			return err
+		}
+		if err = entitlements.MayPublish(txCtx, tx, workspaceID); err != nil {
 			return err
 		}
 		payload, _ := json.Marshal(subjectJob{ID: message.ID})

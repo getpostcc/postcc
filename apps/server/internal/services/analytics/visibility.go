@@ -111,6 +111,9 @@ func accountPerformanceBefore(left, right AccountPerformance) bool {
 	if left.ReportedOnly != right.ReportedOnly {
 		return right.ReportedOnly
 	}
+	if left.ReportedOnly {
+		return accountNameBefore(left, right)
+	}
 	if (left.Visibility.Measured > 0) != (right.Visibility.Measured > 0) {
 		return left.Visibility.Measured > 0
 	}
@@ -123,6 +126,10 @@ func accountPerformanceBefore(left, right AccountPerformance) bool {
 	if left.Engagement.Value != right.Engagement.Value {
 		return left.Engagement.Value > right.Engagement.Value
 	}
+	return accountNameBefore(left, right)
+}
+
+func accountNameBefore(left, right AccountPerformance) bool {
 	if left.Platform != right.Platform {
 		return left.Platform < right.Platform
 	}
@@ -132,7 +139,12 @@ func accountPerformanceBefore(left, right AccountPerformance) bool {
 	return left.AccountID < right.AccountID
 }
 
+// contentMetricKnown reports whether an item has a number the order can rank it
+// by. The numbers of a reported-only provider are shown and never ranked.
 func contentMetricKnown(item ContentOverview, order string) bool {
+	if order != "newest" && ReportedOnly(item.Platform) {
+		return false
+	}
 	switch order {
 	case "visibility":
 		return item.Visibility != nil

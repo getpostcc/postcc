@@ -5,7 +5,6 @@
 	import MobileBottomNav from './mobile-bottom-nav.svelte';
 	import NotificationBell from './notification-bell.svelte';
 	import MobileWorkspaceSwitcher from './mobile-workspace-switcher.svelte';
-	import BillingRecoveryNotice from './billing-recovery-notice.svelte';
 	import DayPostsModal from './day-posts-modal.svelte';
 	import FeedbackDialog from './feedback-dialog.svelte';
 	import PersonalPreferencesDialog from './personal-preferences-dialog.svelte';
@@ -14,6 +13,8 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { trackOnScreenKeyboard } from '#lib/on-screen-keyboard.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PlanDialog from '#lib/plan/plan-dialog.svelte';
+	import PlanNotice from '#lib/plan/plan-notice.svelte';
 	import { isConfinedApprover } from '#lib/app-navigation.ts';
 
 	let { children }: { children: Snippet } = $props();
@@ -58,7 +59,7 @@
 			<NotificationBell />
 		</div>
 		{#if !confined}
-			<BillingRecoveryNotice workspaceID={workspaceCtx.currentWorkspace?.id ?? ''} />
+			<PlanNotice workspaceId={workspaceCtx.currentWorkspace?.id ?? ''} />
 		{/if}
 		<div class="flex min-h-0 flex-1 flex-col md:overflow-auto">
 			{@render children()}
@@ -67,6 +68,9 @@
 		<DayPostsModal />
 		<FeedbackDialog />
 		<PersonalPreferencesDialog />
-		{#if !confined}<IdeateHost />{/if}
+		{#if !confined}
+			<IdeateHost />
+			<PlanDialog />
+		{/if}
 	</Sidebar.Inset>
 </Sidebar.Provider>

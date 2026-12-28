@@ -177,12 +177,13 @@ The MCP endpoint lists the tools for publishing a post by default (`OPENPOST_MCP
 | --------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `OPENPOST_AI_API_KEY`, `OPENPOST_AI_BASE_URL` | Empty                | The AI key and optional gateway. See [AI providers](/self-hosting/ai), which also covers `OPENPOST_IMAGE_CAPTION_*`.                                                                 |
 | `OPENPOST_CLIENT_REVIEWS_ENABLED`             | `false`              | Lets workspaces create new client review requests. Reviews already requested stay enforced when it is off. Turn it on only after every web and worker process runs the same release. |
-| `OPENPOST_DIAGNOSTICS_ENABLED`                | `true`               | Sends privacy-limited crash and failure reports to the receiver you name below. Without a receiver nothing is sent. Set `false` to opt out.                                          |
-| `OPENPOST_DIAGNOSTICS_RECEIVER_URL`           | Empty                | Where diagnostic reports go. PostCC has no built-in receiver.                                                                                                                        |
+| `OPENPOST_DIAGNOSTICS_ENABLED`                | `true`               | Sends privacy-limited crash and failure reports to the Discord channel or the receiver you name below. Without either nothing is sent. Set `false` to opt out.                       |
+| `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL`    | Empty                | The webhook of a private Discord channel of yours. This instance posts its reports there. It is a secret.                                                                            |
+| `OPENPOST_DIAGNOSTICS_RECEIVER_URL`           | Empty                | Where diagnostic reports go instead of your Discord channel. PostCC has no built-in receiver.                                                                                        |
 | `OPENPOST_DIAGNOSTICS_STATE_FILE`             | User cache directory | The file that holds this instance's random installation ID.                                                                                                                          |
 | `OPENPOST_ERROR_LOG_FILE`                     | Empty                | A file that also receives every warning and error the server logs, so they outlast a replaced container. At 5 MB it is set aside as `<file>.1`, replacing the one set aside before.  |
 
-`OPENPOST_DIAGNOSTICS_INGEST_ENABLED` and `OPENPOST_DIAGNOSTICS_DISCORD_WEBHOOK_URL` run the official receiver and do nothing useful on your instance.
+`OPENPOST_DIAGNOSTICS_INGEST_ENABLED` opens a public receiver for the reports of other instances. Leave it off.
 
 ## Workflow AI limits
 

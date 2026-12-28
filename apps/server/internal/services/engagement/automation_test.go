@@ -263,4 +263,43 @@ func TestPrivateRepliesAreRefusedWhereOutreachIsOff(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(job.Payload), &input))
 	require.Error(t, s.performEngagementAction(t.Context(), input))
 	require.Zero(t, p.private)
+	require.Equal(t, "cancelled", automationReplyState(t, s, queued.ID), "the message does not stay on its way for ever")
+}
+
+// A message that the platform took before the switch was turned stays sent.
+func TestAPrivateReplySentBeforeOutreachWasTurnedOffStaysSent(t *testing.T) {
+	t.Parallel()
+	s, in, p := campaignTest(t)
+	queued, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	completeCampaignJob(t, s, queued.JobID)
+	s.TurnOffOutreach()
+	reply, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "sent", reply.State)
+	require.Equal(t, "sent", automationReplyState(t, s, queued.ID))
+	require.Equal(t, 1, p.private)
+}
+
+// Approving a message that waited for a person cancels it and says why.
+func TestAPrivateReplyWaitingForApprovalIsCancelledWhereOutreachIsOff(t *testing.T) {
+	t.Parallel()
+	s, in, p := campaignTest(t)
+	in.Delivery = "review"
+	waiting, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "awaiting_review", waiting.State)
+	s.TurnOffOutreach()
+	in.Approve = true
+	_, err = s.AdvanceAutomationReply(t.Context(), in)
+	require.ErrorIs(t, err, ErrOutreachOff)
+	require.Equal(t, "cancelled", automationReplyState(t, s, waiting.ID))
+	require.Zero(t, p.private)
+}
+
+func automationReplyState(t *testing.T, s *Service, id string) string {
+	t.Helper()
+	var state string
+	require.NoError(t, s.db.NewSelect().Model((*AutomationReply)(nil)).Column("state").Where("id = ?", id).Scan(t.Context(), &state))
+	return state
 }

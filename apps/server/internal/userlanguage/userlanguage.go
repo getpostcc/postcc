@@ -19,7 +19,7 @@ const cookieName = "PARAGLIDE_LOCALE"
 
 // languages are the languages the app is offered in
 // (apps/web/project.inlang/settings.json).
-var languages = []string{"en", "es", "fr", "de", "it", "pl", "sk", "ru", "pt", "pt-BR", "tr", "ja", "ko", "zh", "ar"}
+var languages = []string{"en", "es", "fr", "de", "it", "pl", "ru", "pt", "pt-BR", "tr", "ja", "ko", "zh", "ar"}
 
 // Normalize returns the app language a language tag stands for, or "" when the
 // app is not offered in it. zh-CN reads as zh, and pt-BR stays pt-BR.

@@ -70,10 +70,11 @@ func NewWorkspaceHandler(db *bun.DB, authenticator middleware.Authenticator, ent
 }
 
 // subscriptionStepApplies reports whether setting up a Workspace includes
-// choosing a plan: on Hosted, unless organizations can run on the free plan.
+// choosing a plan: on Hosted, unless organizations work without one until they
+// publish.
 func subscriptionStepApplies(service entitlements.Service) bool {
 	subscriptions, hosted := service.(*entitlements.SubscriptionService)
-	return hosted && !subscriptions.HasFreePlan()
+	return hosted && !subscriptions.WorksWithoutPlan()
 }
 
 func (h *WorkspaceHandler) SetDeploymentFeatures(features DeploymentFeatures) {
@@ -618,10 +619,9 @@ func (h *WorkspaceHandler) preferredOrganizationForNewWorkspace(ctx context.Cont
 		Join("JOIN organization_members AS om ON om.organization_id = o.id").
 		Join("JOIN billing_subscriptions AS bs ON bs.organization_id = o.id").
 		Where("om.user_id = ?", userID).
-		Where("bs.provider IN (?)", bun.List(models.BillingGrantingProviders)).
 		Where("o.created_by = ?", userID).
 		Where("om.role IN (?)", bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin})).
-		Where("LOWER(bs.status) IN (?)", bun.List([]string{"active", "trialing"})).
+		Where("?", entitlements.RunningPlan("bs", time.Now())).
 		OrderExpr("bs.updated_at DESC").
 		Limit(1).
 		Scan(ctx, &organizationID)

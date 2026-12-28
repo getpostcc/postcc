@@ -1,4 +1,3 @@
-import { planCatalog } from '@openpost/plan-catalog';
 import type { components } from '#lib/api/types.js';
 
 export interface TimezoneOption {
@@ -203,22 +202,6 @@ export function buildProfileUpdateBody(input: {
 	return body;
 }
 
-export const billingPlans = planCatalog.plans.map((plan) => ({
-	id: plan.id,
-	monthlyPriceUSD: plan.monthly_price_usd,
-	annualPriceUSD: plan.annual_price_usd,
-	workspaces: plan.limits.workspaces,
-	featured: plan.featured,
-	limits: [
-		{ kind: 'social_accounts', count: plan.limits.social_accounts },
-		plan.limits.scheduled_posts_monthly === undefined
-			? { kind: 'unlimited_posts', count: 0 }
-			: { kind: 'scheduled_posts_monthly', count: plan.limits.scheduled_posts_monthly },
-		{ kind: 'media_gb', count: plan.limits.media_bytes_stored / 1_000_000_000 },
-		{ kind: 'included_seats', count: plan.limits.team_members }
-	] as const
-}));
-
 export type SecurityStatus = components['schemas']['SecurityStatusOutputBody'];
 
 export interface OIDCIdentitySummary {
@@ -302,13 +285,6 @@ export interface BillingStatus {
 	plan_id?: string;
 	/** How often the subscription is billed, when its price is one of the plans'. */
 	billing_period?: 'monthly' | 'annual';
-	/** The add-on the subscribed plan offers and the units held. */
-	add_on?: {
-		key: 'account' | 'member';
-		quantity: number;
-		max_quantity: number;
-		available: boolean;
-	};
 	current_period_end?: string;
 	can_manage_billing: boolean;
 	access_restricted: boolean;

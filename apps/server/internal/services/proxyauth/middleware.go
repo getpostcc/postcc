@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/credentialguard"
+	"github.com/openpost/backend/internal/services/disabledaccounts"
 	"github.com/openpost/backend/internal/services/workspaceprovisioning"
 	"github.com/openpost/backend/internal/usernames"
 	"github.com/uptrace/bun"
@@ -72,6 +73,9 @@ func (m *middleware) handle(next echo.HandlerFunc) echo.HandlerFunc {
 		if err != nil {
 			c.Logger().Errorf("proxy authentication failed: %v", err)
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "proxy authentication is temporarily unavailable"})
+		}
+		if !user.DisabledAt.IsZero() {
+			return c.JSON(http.StatusForbidden, map[string]string{"error": disabledaccounts.SignInMessage, "code": disabledaccounts.Code})
 		}
 		token, err := m.auth.GenerateToken(user.ID, user.Email)
 		if err != nil {

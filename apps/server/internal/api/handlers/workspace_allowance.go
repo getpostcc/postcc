@@ -8,9 +8,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/medialifecycle"
-	"github.com/openpost/backend/internal/services/signuptrial"
 	"github.com/openpost/backend/internal/services/usage"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -20,12 +20,10 @@ type GetWorkspaceAllowanceInput struct {
 }
 
 type WorkspaceAllowanceItem struct {
-	Key       string `json:"key" enum:"publications_monthly,social_accounts,team_members,ai_actions_monthly,media_bytes_stored" doc:"What is limited"`
+	Key       string `json:"key" enum:"social_accounts,team_members,ai_actions_monthly,media_bytes_stored" doc:"What is limited"`
 	Unlimited bool   `json:"unlimited" doc:"Whether the plan sets no limit on this"`
-	Limit     int64  `json:"limit" doc:"The limit in force, including granted amounts. Zero when unlimited."`
-	Granted   int64  `json:"granted" doc:"The part of the limit added by starter tasks, a trial or an administrator"`
-	Used      int64  `json:"used" doc:"How much is used now. Accounts, members and stored media are counted across every Workspace of the organization. For monthly posts: posts that went out this month, or whose outcome is still unknown."`
-	Queued    int64  `json:"queued" doc:"Monthly posts only: posts waiting to go out this month that are not counted in used yet"`
+	Limit     int64  `json:"limit" doc:"The limit in force. Zero when unlimited."`
+	Used      int64  `json:"used" doc:"How much is used now. Accounts, members and stored media are counted across every Workspace of the organization."`
 }
 
 type WorkspaceAllowanceCount struct {
@@ -34,20 +32,32 @@ type WorkspaceAllowanceCount struct {
 	Used      int64 `json:"used" doc:"How many there are now"`
 }
 
-type WorkspaceAllowanceTrial struct {
-	PlanID string    `json:"plan_id" doc:"The paid plan whose limits the trial lends"`
-	EndsAt time.Time `json:"ends_at" doc:"When the limits go back to the free plan's (UTC)"`
+// WorkspacePlanStanding is where the Workspace's organization stands with its
+// plan.
+type WorkspacePlanStanding struct {
+	State             string     `json:"state" enum:"self_hosted,none,trialing,active,past_due,ended,gift" doc:"self_hosted: this instance has no plans. none: no plan yet. trialing: the free trial runs. active: paid. past_due: a payment failed. ended: the plan is over. gift: the plan is given, and nothing is ever charged."`
+	PlanID            string     `json:"plan_id,omitempty" doc:"The plan the organization has, also while a payment is missing, or had last. Absent when it never had one."`
+	CanPublish        bool       `json:"can_publish" doc:"Whether posts, replies and messages can go out now. Connecting accounts, writing and planning work either way."`
+	OnSale            bool       `json:"on_sale" doc:"Whether a plan can be bought on this instance now"`
+	Provider          string     `json:"provider,omitempty" enum:"paddle,app_store,google_play" doc:"Where the plan is paid. A plan of a phone store is changed and canceled there. Absent when nobody is billed."`
+	BillingPeriod     string     `json:"billing_period,omitempty" enum:"monthly,annual" doc:"How often the plan is billed. Absent when nobody is billed."`
+	EndsAt            *time.Time `json:"ends_at,omitempty" doc:"When the trial or the paid period ends (UTC): the day of the next payment, or the last day when the plan was canceled"`
+	CancelAtPeriodEnd bool       `json:"cancel_at_period_end" doc:"Whether the plan was canceled and ends on ends_at without another payment"`
+	PastDueSince      *time.Time `json:"past_due_since,omitempty" doc:"When the payment first failed (UTC)"`
+	GraceEndsAt       *time.Time `json:"grace_ends_at,omitempty" doc:"Until when publishing goes on although the payment of a renewal failed (UTC)"`
+	EndedAt           *time.Time `json:"ended_at,omitempty" doc:"When the plan ended (UTC)"`
+	WaitingPosts      int64      `json:"waiting_posts" doc:"Scheduled posts of this Workspace that wait because no plan is running. Zero while one runs."`
+	MissedPosts       int64      `json:"missed_posts" doc:"Scheduled posts of this Workspace whose time passed while no plan was running. They go out once somebody gives them a new time, and are counted until then."`
 }
 
 type WorkspaceAllowanceResponse struct {
-	PlanID               string                   `json:"plan_id" doc:"The plan the limits come from: free, a paid plan ID, or selfhost"`
+	PlanID               string                   `json:"plan_id" doc:"The plan the limits come from: a plan ID, none while there is no plan, or selfhost"`
 	SubscriptionRequired bool                     `json:"subscription_required" doc:"Whether nothing is allowed until a subscription is active"`
+	Standing             WorkspacePlanStanding    `json:"standing" doc:"Where the organization stands with its plan"`
 	PeriodStart          time.Time                `json:"period_start" doc:"Start of the month the monthly counts belong to (UTC)"`
 	RenewsAt             time.Time                `json:"renews_at" doc:"When the monthly counts start again (UTC)"`
 	Items                []WorkspaceAllowanceItem `json:"items" doc:"Limits and usage, in display order"`
 	Workspaces           WorkspaceAllowanceCount  `json:"workspaces" doc:"Workspaces the plan includes for the organization, and how many it has"`
-	PublishedVideoDays   int64                    `json:"published_video_days" doc:"Days a video's file is kept after its post went out, before the daily cleanup moves it to the trash. Zero when the plan keeps every file."`
-	Trial                *WorkspaceAllowanceTrial `json:"trial,omitempty" doc:"The sign-up trial that is raising the free plan's limits now. Absent when none is running."`
 }
 
 type GetWorkspaceAllowanceOutput struct {
@@ -77,20 +87,6 @@ func (h *WorkspaceHandler) GetWorkspaceAllowance(api huma.API) {
 	})
 }
 
-func (h *WorkspaceHandler) runningTrial(ctx context.Context, workspaceID string, now time.Time) (*WorkspaceAllowanceTrial, error) {
-	var organizationID string
-	err := h.db.NewSelect().Model((*models.Workspace)(nil)).Column("organization_id").
-		Where("id = ?", workspaceID).Scan(ctx, &organizationID)
-	if err != nil {
-		return nil, err
-	}
-	trial, err := signuptrial.Current(ctx, h.db, organizationID, now)
-	if err != nil || trial == nil {
-		return nil, err
-	}
-	return &WorkspaceAllowanceTrial{PlanID: trial.PlanID, EndsAt: trial.EndsAt}, nil
-}
-
 func (h *WorkspaceHandler) workspaceAllowance(ctx context.Context, workspaceID string, now time.Time) (WorkspaceAllowanceResponse, error) {
 	var plan entitlements.Plan
 	if describer, ok := h.entitlement.(entitlements.PlanDescriber); ok {
@@ -105,18 +101,20 @@ func (h *WorkspaceHandler) workspaceAllowance(ctx context.Context, workspaceID s
 		PlanID: plan.ID, SubscriptionRequired: plan.SubscriptionRequired,
 		PeriodStart: periodStart, RenewsAt: periodStart.AddDate(0, 1, 0),
 	}
-
-	if plan.Free {
-		trial, err := h.runningTrial(ctx, workspaceID, now)
-		if err != nil {
-			return WorkspaceAllowanceResponse{}, err
-		}
-		response.Trial = trial
+	var organizationID string
+	if err := h.db.NewSelect().Model((*models.Workspace)(nil)).Column("organization_id").
+		Where("id = ?", workspaceID).Scan(ctx, &organizationID); err != nil {
+		return WorkspaceAllowanceResponse{}, err
 	}
-
-	posts, err := usage.MonthlyPublicationAllowance(ctx, h.db, workspaceID, now, "")
+	standing, err := h.planStanding(ctx, organizationID, workspaceID, now)
 	if err != nil {
 		return WorkspaceAllowanceResponse{}, err
+	}
+	response.Standing = standing
+
+	count := func(key entitlements.LimitKey, used int64) WorkspaceAllowanceCount {
+		limit, limited := plan.Limits[key]
+		return WorkspaceAllowanceCount{Unlimited: !limited && !plan.SubscriptionRequired, Limit: limit, Used: used}
 	}
 	accounts, err := entitlements.AccountsInUse(ctx, h.db, workspaceID)
 	if err != nil {
@@ -134,32 +132,62 @@ func (h *WorkspaceHandler) workspaceAllowance(ctx context.Context, workspaceID s
 	if err != nil {
 		return WorkspaceAllowanceResponse{}, err
 	}
-
-	item := func(key entitlements.LimitKey, used, queued int64) WorkspaceAllowanceItem {
-		limit, limited := plan.Limits[key]
-		return WorkspaceAllowanceItem{
-			Key: string(key), Unlimited: !limited && !plan.SubscriptionRequired,
-			Limit: limit, Granted: plan.Granted[key], Used: used, Queued: queued,
-		}
+	for _, item := range []struct {
+		key  entitlements.LimitKey
+		used int64
+	}{
+		{entitlements.LimitSocialAccounts, accounts},
+		{entitlements.LimitTeamMembers, seats},
+		{entitlements.LimitAIActionsMonthly, aiActions},
+		{entitlements.LimitMediaBytesStored, stored},
+	} {
+		counted := count(item.key, item.used)
+		response.Items = append(response.Items, WorkspaceAllowanceItem{
+			Key: string(item.key), Unlimited: counted.Unlimited, Limit: counted.Limit, Used: counted.Used,
+		})
 	}
-	if !plan.SubscriptionRequired {
-		response.PublishedVideoDays = plan.Limits[entitlements.LimitPublishedVideoDays]
-	}
-	response.Items = []WorkspaceAllowanceItem{
-		item(entitlements.LimitPublicationsMonthly, posts.Used, posts.Queued),
-		item(entitlements.LimitSocialAccounts, accounts, 0),
-		item(entitlements.LimitTeamMembers, seats, 0),
-		item(entitlements.LimitAIActionsMonthly, aiActions, 0),
-		item(entitlements.LimitMediaBytesStored, stored, 0),
-	}
-	workspaces, err := h.db.NewSelect().Model((*models.Workspace)(nil)).
-		Where("organization_id = (SELECT organization_id FROM workspaces WHERE id = ?)", workspaceID).Count(ctx)
+	workspaces, err := h.db.NewSelect().Model((*models.Workspace)(nil)).Where("organization_id = ?", organizationID).Count(ctx)
 	if err != nil {
 		return WorkspaceAllowanceResponse{}, err
 	}
-	workspaceLimit, limited := plan.Limits[entitlements.LimitWorkspaces]
-	response.Workspaces = WorkspaceAllowanceCount{
-		Unlimited: !limited && !plan.SubscriptionRequired, Limit: workspaceLimit, Used: int64(workspaces),
-	}
+	response.Workspaces = count(entitlements.LimitWorkspaces, workspaces)
 	return response, nil
+}
+
+// planStanding reads where the organization stands with its plan, and what
+// waits while it has none.
+func (h *WorkspaceHandler) planStanding(ctx context.Context, organizationID, workspaceID string, now time.Time) (WorkspacePlanStanding, error) {
+	if _, hosted := h.entitlement.(*entitlements.SubscriptionService); !hosted {
+		return WorkspacePlanStanding{State: "self_hosted", CanPublish: true}, nil
+	}
+	standing, err := billing.StandingOf(ctx, h.db, organizationID, now)
+	if err != nil {
+		return WorkspacePlanStanding{}, err
+	}
+	moment := func(value time.Time) *time.Time {
+		if value.IsZero() {
+			return nil
+		}
+		value = value.UTC()
+		return &value
+	}
+	provider := standing.Provider
+	if provider == models.BillingProviderAdmin {
+		provider = ""
+	}
+	response := WorkspacePlanStanding{
+		State: string(standing.State), PlanID: standing.PlanID, CanPublish: standing.CanPublish, OnSale: entitlements.PlansOnSale(),
+		Provider: provider, BillingPeriod: standing.BillingPeriod, CancelAtPeriodEnd: standing.CancelAtPeriodEnd,
+		EndsAt: moment(standing.PeriodEnd), PastDueSince: moment(standing.PastDueSince), GraceEndsAt: moment(standing.GraceEndsAt), EndedAt: moment(standing.EndedAt),
+	}
+	if response.CanPublish {
+		// A post that is due goes out in a moment; only held ones were missed.
+		missed, err := h.db.NewSelect().Model((*models.Publication)(nil)).
+			Where("workspace_id = ? AND status = ? AND held_at IS NOT NULL", workspaceID, models.PublicationStatusScheduled).Count(ctx)
+		response.MissedPosts = missed
+		return response, err
+	}
+	waiting, err := billing.WaitingInWorkspace(ctx, h.db, workspaceID, now)
+	response.WaitingPosts, response.MissedPosts = waiting.Posts, waiting.Missed
+	return response, err
 }

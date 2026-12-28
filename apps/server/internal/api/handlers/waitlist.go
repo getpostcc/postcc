@@ -44,6 +44,16 @@ func (h *AuthHandler) waitlistOpen(ctx context.Context, db bun.IDB) (bool, error
 	return h.admission.Closed(ctx, db, time.Now().UTC())
 }
 
+// registrationFull reports whether the waitlist is open only because the
+// instance holds as many accounts as it takes.
+func (h *AuthHandler) registrationFull(ctx context.Context, waitlistOpen bool) (bool, error) {
+	if !waitlistOpen {
+		return false, nil
+	}
+	now, err := h.admission.Current(ctx, h.db)
+	return !now.Always, err
+}
+
 func (h *AuthHandler) JoinWaitlist(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID:  "join-hosted-waitlist",

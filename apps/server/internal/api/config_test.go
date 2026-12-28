@@ -1,15 +1,18 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humaecho"
 	"github.com/labstack/echo/v4"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/stretchr/testify/require"
 )
 
@@ -129,6 +132,44 @@ func TestPublishingConnectionsAvailableInEveryEdition(t *testing.T) {
 		}
 		for _, path := range []string{"/accounts/zernio", "/accounts/zernio/profiles", "/accounts/zernio/connect", "/accounts/zernio/complete", "/accounts/slack/channel"} {
 			require.Contains(t, api.OpenAPI().Paths, path, "%s %s", edition, path)
+		}
+	}
+}
+
+// emptyLedger knows no reviews, certifications or switched-off platforms.
+type emptyLedger struct{ providerreadiness.Ledger }
+
+func (emptyLedger) LatestApprovalReview(context.Context, providerreadiness.Subject) (*providerreadiness.ApprovalReview, error) {
+	return nil, providerreadiness.ErrLedgerFactNotFound
+}
+
+func (emptyLedger) LatestCertification(context.Context, providerreadiness.Subject, providerreadiness.EvidenceKind, string) (*providerreadiness.CertificationEvidence, error) {
+	return nil, providerreadiness.ErrLedgerFactNotFound
+}
+
+func (emptyLedger) EffectiveRuntimeControl(context.Context, providerreadiness.Subject, time.Time) (providerreadiness.RuntimeControl, error) {
+	return providerreadiness.RuntimeControl{}, providerreadiness.ErrLedgerFactNotFound
+}
+
+func TestOnlyTheHostedServiceTellsStrangersWhichPlatformsAreOpen(t *testing.T) {
+	t.Parallel()
+	for edition, told := range map[string]bool{config.EditionCloud: true, config.EditionSelfHost: false} {
+		e := echo.New()
+		api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), OpenAPIConfig("1.0.0"))
+		RegisterHumaRoutes(api, RouteDeps{Edition: edition, ProviderReadinessService: providerreadiness.NewService(
+			emptyLedger{}, providerreadiness.ServiceOptions{
+				DefaultControl:               providerreadiness.RuntimeControlStateEnabled,
+				DynamicRegistrationProviders: []string{"mastodon"},
+			},
+		)})
+		response := systemGET(t, e, "/api/v1/app/bootstrap")
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
+		if told {
+			require.Equal(t, []any{"mastodon"}, body["platforms"], edition)
+		} else {
+			require.NotContains(t, body, "platforms", edition)
 		}
 	}
 }

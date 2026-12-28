@@ -10,6 +10,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/applinks"
 	"github.com/openpost/backend/internal/services/identity"
 )
 
@@ -55,7 +56,7 @@ func nativeErrorCode(err error) string {
 		errors.Is(err, identity.ErrProviderUnreachable):
 		return nativeErrorUnavailable
 	case errors.Is(err, identity.ErrBrowserBinding), errors.Is(err, identity.ErrInvalidAuthRequest),
-		errors.Is(err, identity.ErrNonceMismatch):
+		errors.Is(err, identity.ErrNonceMismatch), errors.Is(err, identity.ErrNativeHandoff):
 		return nativeErrorExpired
 	default:
 		return nativeErrorFailed
@@ -93,11 +94,7 @@ func nativeProblem(purpose string, err error) error {
 }
 
 func (h *OIDCHandler) nativeErrorRedirect(err error) (*huma.StreamResponse, error) {
-	location, locationErr := h.nativeCallbackLocation("error", nativeErrorCode(err))
-	if locationErr != nil {
-		return nil, locationErr
-	}
-	return oidcRedirect(location), nil
+	return oidcRedirect(h.nativeReturnURL("error", nativeErrorCode(err))), nil
 }
 
 // nativeCallback finishes a browser sign-in for the phone app. Every outcome
@@ -107,11 +104,7 @@ func (h *OIDCHandler) nativeCallback(ctx context.Context, input *OIDCCallbackInp
 	if err != nil {
 		return h.nativeErrorRedirect(err)
 	}
-	location, err := h.nativeCallbackLocation("code", code)
-	if err != nil {
-		return nil, err
-	}
-	return oidcRedirect(location, expiredOIDCBindingCookie(middleware.IsSecureRequest(ctx))), nil
+	return oidcRedirect(h.nativeReturnURL("code", code), expiredOIDCBindingCookie(middleware.IsSecureRequest(ctx))), nil
 }
 
 func (h *OIDCHandler) completeNative(ctx context.Context, input *OIDCCallbackInput) (string, error) {
@@ -139,15 +132,8 @@ func isOAuthCancellation(code string) bool {
 	return code == "access_denied" || code == "user_cancelled_authorize"
 }
 
-func (h *OIDCHandler) nativeCallbackLocation(name, value string) (string, error) {
-	nativeURL, err := url.Parse(h.identity.NativeCallbackURL())
-	if err != nil || nativeURL.Scheme == "" {
-		return "", huma.Error500InternalServerError("native OIDC callback is not configured")
-	}
-	query := nativeURL.Query()
-	query.Set(name, value)
-	nativeURL.RawQuery = query.Encode()
-	return nativeURL.String(), nil
+func (h *OIDCHandler) nativeReturnURL(name, value string) string {
+	return applinks.ReturnURL(h.identity.PublicURL(), applinks.ForSignIn, url.Values{name: {value}})
 }
 
 func (h *OIDCHandler) exchangeNativeHandoff(ctx context.Context, input *OIDCNativeHandoffInput) (*OIDCNativeHandoffOutput, error) {
@@ -156,13 +142,14 @@ func (h *OIDCHandler) exchangeNativeHandoff(ctx context.Context, input *OIDCNati
 	}
 	handoff, err := h.identity.ConsumeNativeHandoff(ctx, input.Body.Code, input.Body.CodeVerifier, middleware.GetSessionID(ctx))
 	if err != nil {
-		return nil, huma.Error400BadRequest("OIDC handoff code is invalid or expired")
+		return nil, nativeProblem("", err)
 	}
 	out := &OIDCNativeHandoffOutput{}
 	out.Body.Purpose = handoff.Purpose
 	out.Body.Action = handoff.Action
 	switch handoff.Purpose {
 	case identity.NativePurposeLogin:
+		h.noteSignup(ctx, handoff.NewUser, handoff.UserID)
 		if err := h.startNativeSession(ctx, handoff.UserID, handoff.Assurance, out); err != nil {
 			return nil, err
 		}

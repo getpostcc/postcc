@@ -16,8 +16,8 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/productbrand"
-	"github.com/openpost/backend/internal/services/allowancecarry"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/identity"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationdeletion"
@@ -26,8 +26,6 @@ import (
 	"github.com/openpost/backend/internal/services/workspacedeletion"
 	"github.com/uptrace/bun"
 )
-
-var activeBillingStatuses = []string{"active", "trialing", "past_due"}
 
 const (
 	reauthActionAccountExport = "account.export"
@@ -667,25 +665,41 @@ func (h *AccountLifecycleHandler) countDeletionWorkspaceData(ctx context.Context
 	return nil
 }
 
+// appendBillingBlockers names the organizations whose plan has to end before
+// the account can go: those the person owns, and those whose plan they pay
+// for. Anybody else can leave while the organization keeps its plan.
 func (h *AccountLifecycleHandler) appendBillingBlockers(ctx context.Context, userID string, impact *AccountDeletionImpact) error {
-	_, organizationIDs, err := h.organizationMemberships(ctx, userID)
-	if err != nil {
+	var subscriptions []models.BillingSubscription
+	if err := h.db.NewSelect().Model(&subscriptions).
+		Column("billing_subscription.organization_id", "billing_subscription.provider", "billing_subscription.cancel_at_period_end").
+		Join("JOIN organization_members AS member ON member.organization_id = billing_subscription.organization_id AND member.user_id = ?", userID).
+		Where("?", billing.StillCollected("billing_subscription")).
+		// Nobody is charged for a gifted plan, so it stops nothing.
+		Where("billing_subscription.provider <> ?", models.BillingProviderAdmin).
+		Where(`(member.role = ? OR EXISTS (SELECT 1 FROM billing_checkout_attempts AS checkout
+			WHERE checkout.provider_subscription_id = billing_subscription.provider_subscription_id AND checkout.user_id = ?)
+			OR EXISTS (SELECT 1 FROM store_purchases AS purchase
+			WHERE purchase.subscription_id = billing_subscription.provider_subscription_id AND purchase.user_id = ?))`,
+			models.OrganizationRoleOwner, userID, userID).
+		OrderExpr("billing_subscription.organization_id ASC").
+		Scan(ctx); err != nil {
 		return err
 	}
-	for _, organizationID := range organizationIDs {
-		active, err := h.db.NewSelect().Model((*models.BillingSubscription)(nil)).
-			Where("organization_id = ? AND status IN (?)", organizationID, bun.List(activeBillingStatuses)).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Exists(ctx)
-		if err != nil {
-			return err
+	for _, subscription := range subscriptions {
+		blocker := DeletionBlocker{
+			Code: "active_billing", OrganizationID: subscription.OrganizationID,
+			Message: "End the plan of this organization first. Then the account can be deleted.",
 		}
-		if active {
-			impact.Blockers = append(impact.Blockers, DeletionBlocker{
-				Code: "active_billing", OrganizationID: organizationID,
-				Message: "Cancel the active hosted subscription in the customer portal before deleting this account.",
-			})
+		if subscription.InPhoneStore() {
+			// Only its customer can cancel there. Once that is done nothing more
+			// is charged.
+			if subscription.CancelAtPeriodEnd {
+				continue
+			}
+			blocker.Code = "active_store_billing"
+			blocker.Message = "Cancel the subscription in the App Store or on Google Play, where it was bought. Then the account can be deleted."
 		}
+		impact.Blockers = append(impact.Blockers, blocker)
 	}
 	return nil
 }
@@ -867,13 +881,7 @@ func (h *AccountLifecycleHandler) deleteDatabaseRecords(
 		if err := transferRetainedOrganizations(txCtx, tx, user.ID, retainedSuccessors); err != nil {
 			return err
 		}
-		now := time.Now().UTC()
 		for _, organizationID := range personalOrganizationIDs {
-			// The free plan's rewards and this month's usage go under the
-			// person before the organization's counters are deleted.
-			if err := allowancecarry.Keep(txCtx, tx, organizationID, now); err != nil {
-				return err
-			}
 			orgKeys, orgJobs, err := organizationdeletion.DeleteOrganizationInTx(
 				txCtx, tx, organizationID, h.decryptor,
 			)
@@ -890,10 +898,6 @@ func (h *AccountLifecycleHandler) deleteDatabaseRecords(
 			objectKeys = append(objectKeys, key)
 		}
 		sort.Strings(objectKeys)
-		// Those numbers outlive the account under its mailbox.
-		if err := allowancecarry.KeepDeparted(txCtx, tx, user.ID, now); err != nil {
-			return err
-		}
 		if err := deleteUserScopedData(txCtx, tx, user.ID); err != nil {
 			return err
 		}

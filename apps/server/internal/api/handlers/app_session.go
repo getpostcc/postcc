@@ -104,7 +104,7 @@ func (h *AuthHandler) issueAppSession(ctx context.Context, user *models.User, ap
 		App:       app,
 	})
 	if err != nil {
-		return issuedAuthSession{}, huma.Error500InternalServerError("failed to create session")
+		return issuedAuthSession{}, sessionCreationError(err)
 	}
 	token, err := h.appSessionToken(user, session)
 	if err != nil {

@@ -1,4 +1,9 @@
-import { type VariantPost, makeVariantRecord, normalizeVariantRecord } from './draft-utils';
+import {
+	type VariantPost,
+	followsSharedPost,
+	makeVariantRecord,
+	normalizeVariantRecord
+} from './draft-utils';
 import { m } from '#lib/paraglide/messages.js';
 import { SvelteMap } from 'svelte/reactivity';
 import type { ComposerHost } from './composer-host';
@@ -138,6 +143,7 @@ export class ComposerDestinationAction {
 						targetVariant.mentions = sourceVariant.contentInherited
 							? post.mentions
 							: (sourceVariant.mentions ?? { version: 1, spans: [] });
+						targetVariant.kept = sourceVariant.kept;
 					}
 				}
 				targetVariant.mediaIds = sourceVariant.mediaInherited
@@ -145,9 +151,7 @@ export class ComposerDestinationAction {
 					: [...sourceVariant.mediaIds];
 				targetVariant.mediaInherited = sourceVariant.mediaInherited;
 			}
-			if (
-				Object.values(target).every((variant) => variant.contentInherited && variant.mediaInherited)
-			) {
+			if (Object.values(target).every(followsSharedPost)) {
 				nextVariants.delete(targetId);
 			} else {
 				nextVariants.set(targetId, target);

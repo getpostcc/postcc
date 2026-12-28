@@ -2,6 +2,7 @@
 package appclient
 
 import (
+	"context"
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,10 +17,12 @@ const (
 	Web     = "web"
 	IOS     = "ios"
 	Android = "android"
+	// Other is an AI assistant, the API or the server itself.
+	Other = "other"
 )
 
-// Client is the phone app that sent a request. Version is empty when the app
-// sent none that can be read.
+// Client is what sent a request, mostly a phone app. Version is empty when the
+// app sent none that can be read, and for everything that is no app.
 type Client struct {
 	Platform string
 	Version  string
@@ -70,4 +73,20 @@ func versionPart(parts []string, index int) int {
 // IsApp reports whether a stored client name is a phone app.
 func IsApp(platform string) bool {
 	return platform == IOS || platform == Android
+}
+
+type contextKey struct{}
+
+// NewContext notes the client a request came from.
+func NewContext(ctx context.Context, client Client) context.Context {
+	return context.WithValue(ctx, contextKey{}, client)
+}
+
+// FromContext returns the client a request came from, and Other for work that
+// no web or app request started.
+func FromContext(ctx context.Context) Client {
+	if client, ok := ctx.Value(contextKey{}).(Client); ok {
+		return client
+	}
+	return Client{Platform: Other}
 }

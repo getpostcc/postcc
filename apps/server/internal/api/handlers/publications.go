@@ -291,6 +291,7 @@ type PublicationLifecycleError = publicationservice.PublicationLifecycleError
 func (h *PublicationHandler) RegisterRoutes(api huma.API) {
 	h.registerPublicationReviews(api)
 	h.registerBatchScheduling(api)
+	h.registerHeldPosts(api)
 	h.previewTextCard(api)
 	h.createPublication(api)
 	h.listPublications(api)
@@ -525,6 +526,9 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 				return nil, err
 			}
 		}
+		if titleMadeUpByOldCLI(middleware.GetUserAgent(ctx), input.Body) {
+			input.Body.Title = nil
+		}
 		userID := middleware.GetUserID(ctx)
 		if strings.TrimSpace(input.IdempotencyKey) != "" {
 			request, err := publicationIdempotencyRequest(ctx, "", "update-publication", input.IdempotencyKey)
@@ -537,13 +541,15 @@ func (h *PublicationHandler) updatePublication(api huma.API) {
 			}
 			return &PublicationOutput{Body: resp}, nil
 		}
-		if err := h.publicationApplication().Update(ctx, userID, input.PathID, input.Body); err != nil {
+		updated, err := h.publicationApplication().updateWithResponse(ctx, userID, input.PathID, input.Body)
+		if err != nil {
 			return nil, publicationMutationHTTPError(err, "failed to update publication")
 		}
 		resp, err := h.loadPublicationResponse(ctx, input.PathID, userID)
 		if err != nil {
 			return nil, err
 		}
+		resp.AccountsNotUpdated = updated.AccountsNotUpdated
 		return &PublicationOutput{Body: resp}, nil
 	})
 }
@@ -560,10 +566,12 @@ func applyPublicationScheduleUpdate(
 	if scheduledAtInput == nil && !clearSchedule {
 		// Any edit increments the publication revision. A queued publication
 		// therefore needs a new job and receipt even when its time is unchanged.
-		return false, publication.Status == models.PublicationStatusScheduled, nil
+		// One that is held has a time that passed; it waits for a new one.
+		return false, publication.Status == models.PublicationStatusScheduled && publication.HeldAt.IsZero(), nil
 	}
 
 	wasScheduled := publication.Status == models.PublicationStatusScheduled
+	publication.HeldAt = time.Time{}
 	if clearSchedule {
 		publication.ScheduledAt = time.Time{}
 		publication.ActualRunAt = time.Time{}

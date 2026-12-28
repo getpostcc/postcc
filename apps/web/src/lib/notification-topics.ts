@@ -23,10 +23,6 @@ const notificationPresentation = {
 		label: m.notifications_event_account_needs_attention,
 		icon: { kind: 'theme', role: 'user' }
 	},
-	allowance_low: {
-		label: m.notifications_event_allowance_low,
-		icon: { kind: 'theme', role: 'billing' }
-	},
 	week_unplanned: {
 		label: m.notifications_event_week_unplanned,
 		icon: { kind: 'theme', role: 'time' }
@@ -135,7 +131,6 @@ const TONES = new Map<string, NotificationTone>([
 	['publish_failed', 'error'],
 	['reply_failed', 'error'],
 	['account_needs_attention', 'warning'],
-	['allowance_low', 'warning'],
 	['critical_billing', 'warning'],
 	['post_published', 'success']
 ]);

@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/botingress"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/uptrace/bun"
 )
@@ -213,7 +214,21 @@ func (service *Service) Process(ctx context.Context, event models.BotIngressEven
 		installedAt = now
 	}
 	installedAt = service.coverageStart(ctx, chatID, chat.Type, installedAt)
-	return service.saveConnection(ctx, event.WorkspaceID, chat, installedAt, now)
+	if err := service.saveConnection(ctx, event.WorkspaceID, chat, installedAt, now); err != nil {
+		return err
+	}
+	service.noteConnected(ctx, event.ConnectionNonceID)
+	return nil
+}
+
+// noteConnected notes the step for the person who asked for the connection code.
+func (service *Service) noteConnected(ctx context.Context, nonceID string) {
+	var userID string
+	if err := service.db.NewSelect().Model((*models.BotConnectionNonce)(nil)).
+		Column("created_by_user_id").Where("id = ?", nonceID).Scan(ctx, &userID); err != nil {
+		return
+	}
+	milestones.Reach(ctx, service.db, userID, milestones.ConnectedAccount)
 }
 
 //nolint:gocyclo // Membership transition validation and bounded persistence stay at one provider boundary.

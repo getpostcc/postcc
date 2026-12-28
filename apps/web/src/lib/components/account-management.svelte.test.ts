@@ -1129,7 +1129,7 @@ it('tells a hosted member which platforms are in review and which are not open',
 		// Google's warning page is announced before anybody presses Connect.
 		await expect
 			.element(page.getByTestId('google-review-note'))
-			.toHaveTextContent('choose Advanced, then Go to getpostcc.com');
+			.toHaveTextContent('choose Advanced, then Go to PostCC');
 		// The networks that need no review are offered beside YouTube, not folded away.
 		const firstList = page.getByTestId('provider-list').getByRole('listitem').elements();
 		expect(firstList.map((row) => row.dataset.testid)).toEqual([
@@ -1295,32 +1295,19 @@ it('says when the plan has no room for another account and stops new connections
 		if (path === '/workspaces/{id}/allowance') {
 			return {
 				data: {
-					plan_id: 'free',
-					subscription_required: false,
+					plan_id: 'founder',
+					subscription_required: true,
+					standing: {
+						state: 'active',
+						can_publish: true,
+						on_sale: true,
+						cancel_at_period_end: false,
+						waiting_posts: 0,
+						missed_posts: 0
+					},
 					renews_at: '2027-01-01T00:00:00Z',
-					published_video_days: 30,
-					items: [
-						{ key: 'social_accounts', unlimited: false, limit, granted: 1, used: 2, queued: 0 }
-					]
-				},
-				response
-			};
-		}
-		if (path === '/workspaces/{id}/starter-tasks') {
-			return {
-				data: {
-					rewards: true,
-					day: 3,
-					tasks: [
-						{
-							key: 'second_platform',
-							state: 'open',
-							unlock_day: 5,
-							rewarded: false,
-							reward_pending: false,
-							reward: { limit_key: 'social_accounts', amount: 1 }
-						}
-					]
+					items: [{ key: 'social_accounts', unlimited: false, limit, used: 2 }],
+					workspaces: { unlimited: false, limit: 1, used: 1 }
 				},
 				response
 			};
@@ -1340,15 +1327,14 @@ it('says when the plan has no room for another account and stops new connections
 	await expect
 		.element(notice)
 		.toHaveTextContent(
-			/This team has 2 accounts connected; its plan includes 2\.\s*Finish the starter tasks on Home to connect more, or remove an account you no longer use\.\s*An account that stopped working can still be reconnected\./
+			/This team has 2 accounts connected; its plan includes 2\.\s*To connect another, remove an account you no longer use\.\s*An account that stopped working can still be reconnected\./
 		);
-	await expect.element(notice.getByRole('link', { name: 'See the tasks' })).toBeVisible();
 	const connect = page
 		.getByTestId('provider-card-bluesky')
 		.getByRole('button', { name: 'Connect', exact: true });
 	await expect.element(connect).toBeDisabled();
 
-	// A reward or a removed account makes room: the notice goes and the list opens.
+	// A larger plan or a removed account makes room: the notice goes and the list opens.
 	limit = 3;
 	await queryClient.invalidateQueries({ queryKey: ['workspace-allowance', workspace.id] });
 	await expect.element(notice).not.toBeInTheDocument();

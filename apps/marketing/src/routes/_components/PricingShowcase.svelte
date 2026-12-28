@@ -24,18 +24,17 @@
 			)
 			.join('. ')}.`
 	);
-	const count = (value: number) => value.toLocaleString('en-US');
-	const gigabytes = (bytes: number) => `${bytes / 1_000_000_000} GB`;
+	// A limit the catalogue leaves out is unlimited.
+	const count = (value: number | undefined) => value?.toLocaleString('en-US') ?? 'Unlimited';
+	const gigabytes = (bytes: number | undefined) =>
+		bytes === undefined ? 'Unlimited' : `${bytes / 1_000_000_000} GB`;
 	const limitRows = [
 		{ label: 'Included workspaces', value: (p: Plan) => count(p.limits.workspaces) },
 		{ label: 'Social accounts', value: (p: Plan) => count(p.limits.social_accounts) },
 		{ label: 'People, including you', value: (p: Plan) => count(p.limits.team_members) },
 		{
 			label: 'Scheduled posts / month',
-			value: (p: Plan) =>
-				p.limits.scheduled_posts_monthly === undefined
-					? 'Unlimited'
-					: count(p.limits.scheduled_posts_monthly)
+			value: (p: Plan) => count(p.limits.scheduled_posts_monthly)
 		},
 		{ label: 'Media storage', value: (p: Plan) => gigabytes(p.limits.media_bytes_stored) },
 		{

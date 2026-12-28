@@ -40,7 +40,7 @@
 	import Logo from './Logo.svelte';
 	import SidebarPlanner from './sidebar-planner.svelte';
 	import SidebarAccounts from './sidebar-accounts.svelte';
-	import SidebarAllowance from './sidebar-allowance.svelte';
+	import SidebarPlan from './sidebar-plan.svelte';
 	import SidebarUpNext from './sidebar-up-next.svelte';
 	import { planPageHref } from '#lib/plan-page.ts';
 	import AccountPreferencesMenu from './account-preferences-menu.svelte';
@@ -474,7 +474,7 @@
 
 	<Sidebar.Footer class="p-2" data-testid="sidebar-workspace-footer">
 		{#if !confined && workspaceCtx.currentWorkspace && (sidebar.isMobile || sidebar.state === 'expanded')}
-			<SidebarAllowance
+			<SidebarPlan
 				workspaceId={workspaceCtx.currentWorkspace.id}
 				{planHref}
 				onNavigate={() => sidebar.setOpenMobile(false)}

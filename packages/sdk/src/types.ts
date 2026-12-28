@@ -119,6 +119,8 @@ export interface PostVariantSegmentInput {
   settings?: PostSegmentSettings;
   media_inherited?: boolean;
   media?: PostMediaInput[];
+  /** The account's own text of a part that is gone from the post. Send it back as read; left out, the server puts it back and names the account. `false` makes the text stand for its segment. */
+  part_removed?: boolean;
 }
 
 /**
@@ -179,7 +181,9 @@ export interface UpdatePostInput {
   random_delay_minutes?: number;
   metadata?: Record<string, unknown>;
   social_set_id?: string;
+  /** All parts of the post, in order. Without `renditions`, the accounts without their own version take the change, and a part keeps what it leaves out; an empty value removes it. */
   segments?: PostSegmentInput[];
+  /** Replaces every account's version. */
   renditions?: PostVariantInput[];
 }
 
@@ -221,6 +225,8 @@ export interface PostVariantSegment {
   error_kind?: string;
   error_code?: string;
   source_overrides?: PostVariantSourceOverride[];
+  /** Text the account kept of a part that is gone from the post. It goes out where it stands. */
+  part_removed?: boolean;
 }
 
 /** A saved shared segment of a post. */
@@ -367,6 +373,8 @@ export interface Post {
   failure_dismissed_at?: string;
   scheduled_at?: string;
   actual_run_at?: string;
+  /** When the post's time came while no plan was running. Nothing of it was sent; it goes out once it gets a new time. */
+  held_at?: string;
   created_at: string;
   updated_at: string;
   renditions: PostVariant[];
@@ -374,6 +382,22 @@ export interface Post {
   collection_ids?: string[];
   /** Collections the post belongs to only through its media. */
   inherited_collection_ids?: string[];
+  /** Only in the answer to an edit. Without variants: the accounts that something in it did not reach. With variants: the accounts whose text of a removed part came back without `part_removed`. */
+  accounts_not_updated?: AccountNotUpdated[];
+}
+
+/** An account that kept what it had, because it has its own version or the post is out there already. */
+export interface AccountNotUpdated {
+  social_account_id: string;
+  target_key?: string;
+  platform: string;
+  username?: string;
+  /** `partly_published`: the changed part of the thread is out there. `unclear`: it is not clear whether the post went out there. */
+  reason: "own_version" | "published" | "partly_published" | "unclear" | (string & {});
+  /** `text`, `title`, `description`, `link`, `media` or `settings`. */
+  fields: string[];
+  /** What the account no longer sends because it went with a removed part: `poll` or `link_card`. */
+  lost?: string[];
 }
 
 /** One problem found by `posts.validate`. */

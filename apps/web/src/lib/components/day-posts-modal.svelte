@@ -21,7 +21,7 @@
 	} from '#lib/query/authorization-boundary.ts';
 	import { reconcileQueryMutation } from '#lib/query/mutation-reconciliation.ts';
 	import { activityBucketForStatus } from '#lib/publication-invalidation.ts';
-	import { publicationStatusLabel } from '#lib/publication-status.ts';
+	import { publicationLabel } from '#lib/publication-status.ts';
 	import { schedulingQueryAPI } from '#lib/query/scheduling.ts';
 	import type { components } from '#lib/api/types.js';
 	import { publicationCalendarOccurrence } from '#lib/publication-calendar.ts';
@@ -383,7 +383,7 @@
 										class={[
 											'rounded-sm px-1.5 py-0.5 text-xs font-medium capitalize',
 											getStatusColor(post.status)
-										]}>{publicationStatusLabel(post.status)}</span
+										]}>{publicationLabel(post)}</span
 									>
 									{#if destinations.length > 0}
 										<span

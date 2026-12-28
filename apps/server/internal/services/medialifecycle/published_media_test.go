@@ -16,6 +16,20 @@ func lifecycleMedia(t *testing.T, db *bun.DB, id string) models.MediaAttachment 
 	return media
 }
 
+func seedLifecyclePost(t *testing.T, db *bun.DB, id, status string, ranAt time.Time, mediaIDs ...string) {
+	t.Helper()
+	_, err := db.NewInsert().Model(&models.Publication{
+		ID: id, WorkspaceID: "workspace", CreatedByID: "user", Title: id, SourceText: id, SourceContent: id,
+		ContentProfile: models.ContentProfileShortText, Status: status, Revision: 1, MetadataJSON: "{}", ReleasePlanJSON: "{}",
+		ActualRunAt: ranAt, UpdatedAt: ranAt,
+	}).Exec(t.Context())
+	require.NoError(t, err)
+	for _, mediaID := range mediaIDs {
+		_, err = db.NewInsert().Model(&models.PublicationAsset{PublicationID: id, MediaID: mediaID}).Exec(t.Context())
+		require.NoError(t, err)
+	}
+}
+
 func TestPublishedPostKeepsItsFiles(t *testing.T) {
 	db := newVideoProjectLifecycleTestDB(t)
 	published := time.Date(2026, time.December, 1, 10, 0, 0, 0, time.UTC)

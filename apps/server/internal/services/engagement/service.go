@@ -21,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/dataretention"
+	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -1027,6 +1028,11 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 		}
 		if ownerCount != 1 {
 			return fmt.Errorf("provider comment action target does not belong to the publication workspace")
+		}
+		if sendsText(input.Action) {
+			if err := entitlements.MayPublish(txCtx, tx, input.WorkspaceID); err != nil {
+				return err
+			}
 		}
 		return enqueueProviderCommentJob(txCtx, tx, jobID, string(payload))
 	}); err != nil {

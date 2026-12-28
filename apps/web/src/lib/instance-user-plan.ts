@@ -1,4 +1,3 @@
-import { isHostedEdition } from '#lib/hosted-edition.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /**
@@ -15,11 +14,7 @@ export function planName(planID: string) {
 	return planID;
 }
 
-/**
- * One label for a user's plans. Hosted users without a paid plan are on the
- * free plan; elsewhere they simply have none.
- */
+/** One label for a user's plans. */
 export function instancePlanLabel(planIDs: readonly string[]) {
-	if (planIDs.length) return planIDs.map(planName).join(', ');
-	return isHostedEdition() ? m.plan_free_title() : m.settings_no_active_plan();
+	return planIDs.length ? planIDs.map(planName).join(', ') : m.settings_no_active_plan();
 }

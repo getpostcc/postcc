@@ -430,6 +430,7 @@ func renditionSegmentResponses(
 		out = append(out, RenditionSegmentResponse{
 			ID:                   segment.ID,
 			PublicationSegmentID: segment.PublicationSegmentID,
+			PartRemoved:          segment.PartRemoved,
 			SourceOverrides:      readRenditionSourceOverrides(segment.SourceOverridesJSON),
 			Position:             segment.Position,
 			Body:                 segment.Body,

@@ -1563,7 +1563,7 @@ test(
     const formatted = planCatalog.plans.map((plan) => ({
       ...plan,
       monthly: `$${plan.monthly_price_usd}/month`,
-      annual: `$${plan.annual_price_usd}/year`,
+      annual: `$${plan.monthly_price_usd * planCatalog.purchase_terms.yearly_months}/year`,
       storage: `${plan.limits.media_bytes_stored / 1_000_000_000} GB`,
     }));
     assert.match(
@@ -1581,7 +1581,7 @@ test(
     const exactRows = [
       [
         "Included workspaces",
-        ...formatted.map((plan) => plan.limits.workspaces.toLocaleString("en-US")),
+        ...formatted.map((plan) => plan.limits.workspaces?.toLocaleString("en-US") ?? "Unlimited"),
       ],
       [
         "Social accounts",
@@ -1596,7 +1596,9 @@ test(
       ["Media storage", ...formatted.map((plan) => plan.storage)],
       [
         "People, including you",
-        ...formatted.map((plan) => plan.limits.team_members.toLocaleString("en-US")),
+        ...formatted.map(
+          (plan) => plan.limits.team_members?.toLocaleString("en-US") ?? "Unlimited",
+        ),
       ],
     ];
     for (const row of exactRows)

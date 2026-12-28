@@ -7,13 +7,12 @@ import (
 
 // Deduplication keeps repeated background failures from producing one report
 // per retry. The first occurrence sends immediately; repeats within the
-// window aggregate into occurrence counts, and a summary is emitted when the
-// window closes or a sample threshold is crossed.
+// window only count, and one summary with the count is emitted when the window
+// closes.
 
 const (
-	dedupeWindow      = 10 * time.Minute
-	dedupeSampleEvery = 100
-	maxDedupeKeys     = 1024
+	dedupeWindow  = time.Hour
+	maxDedupeKeys = 1024
 )
 
 // DedupeKey identifies one repeatable failure. Version is part of the key so
@@ -49,8 +48,7 @@ type dedupeEntry struct {
 type DedupeDecision int
 
 const (
-	// DedupeSend delivers the report immediately (first occurrence, or a
-	// periodic sample of a hot failure).
+	// DedupeSend delivers the report immediately (first occurrence).
 	DedupeSend DedupeDecision = iota
 	// DedupeAggregate folds the occurrence into the open window's count.
 	DedupeAggregate
@@ -110,13 +108,6 @@ func (d *Deduplicator) Observe(report Report) (DedupeDecision, Report) {
 	}
 	entry.count++
 	entry.lastSeen = now
-	if entry.count%dedupeSampleEvery == 0 {
-		sample := report
-		sample.FirstSeen = entry.firstSeen
-		sample.LastSeen = now
-		sample.OccurrenceCount = entry.count
-		return DedupeSend, sample
-	}
 	return DedupeAggregate, Report{}
 }
 

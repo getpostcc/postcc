@@ -322,6 +322,11 @@ func (s *Service) validateMatchedToken(ctx context.Context, token *models.APITok
 		}
 		return nil, err
 	}
+	// Keys and connected apps of a disabled account rest. They work again once
+	// it is turned on.
+	if !user.DisabledAt.IsZero() {
+		return nil, ErrRevokedToken
+	}
 
 	if err := s.TouchLastUsedAt(ctx, token.ID); err != nil {
 		return nil, err

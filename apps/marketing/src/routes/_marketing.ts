@@ -219,8 +219,10 @@ const managedAccessSummary = `Start with a ${purchaseTerms.trial_days}-day free 
 export const managedTrialNote = `${purchaseTerms.trial_days} days free. ${dueToday} today. ${purchaseTerms.card_required ? 'Card required.' : 'No card required.'}`;
 
 const formatUSD = (value: number) => `$${value.toLocaleString('en-US')}`;
-const formatLimit = (count: number, singular: string, plural = `${singular}s`) =>
-	`${count.toLocaleString('en-US')} ${count === 1 ? singular : plural}`;
+// A limit the catalogue leaves out is unlimited.
+const formatCount = (count: number | undefined) => count?.toLocaleString('en-US') ?? 'Unlimited';
+const formatLimit = (count: number | undefined, singular: string, plural = `${singular}s`) =>
+	`${formatCount(count)} ${count === 1 ? singular : plural}`;
 
 export const plans = planCatalog.plans.map((plan) => ({
 	id: plan.id,
@@ -229,11 +231,11 @@ export const plans = planCatalog.plans.map((plan) => ({
 	annualPrice: formatUSD(plan.annual_price_usd),
 	description: plan.description,
 	bestFor: plan.best_for,
-	workspaces: plan.limits.workspaces.toLocaleString('en-US'),
-	accounts: plan.limits.social_accounts.toLocaleString('en-US'),
-	posts: plan.limits.scheduled_posts_monthly?.toLocaleString('en-US') ?? 'Unlimited',
+	workspaces: formatCount(plan.limits.workspaces),
+	accounts: formatCount(plan.limits.social_accounts),
+	posts: formatCount(plan.limits.scheduled_posts_monthly),
 	storage: `${plan.limits.media_bytes_stored / 1_000_000_000} GB`,
-	seats: plan.limits.team_members.toLocaleString('en-US'),
+	seats: formatCount(plan.limits.team_members),
 	limits: [
 		formatLimit(plan.limits.workspaces, 'workspace'),
 		formatLimit(plan.limits.social_accounts, 'social account'),
@@ -241,9 +243,7 @@ export const plans = planCatalog.plans.map((plan) => ({
 			? 'Unlimited posts'
 			: `${plan.limits.scheduled_posts_monthly.toLocaleString('en-US')} scheduled posts/month`,
 		`${plan.limits.media_bytes_stored / 1_000_000_000} GB media`,
-		plan.limits.team_members === 1
-			? '1 seat'
-			: `${plan.limits.team_members.toLocaleString('en-US')} included seats`
+		formatLimit(plan.limits.team_members, 'seat')
 	],
 	featured: plan.featured
 }));
@@ -1362,7 +1362,7 @@ export const faqs = [
 		category: 'billing',
 		question: 'Which plan should I choose?',
 		answer:
-			'Choose Solo if you work on your own, Team if others help with your content, or Agency if you manage clients. Every plan includes the same tools. Team and Agency add workspaces and more people.',
+			'Choose Starter if you work on your own, and Pro or Team if others help with your content or you manage clients. Every plan includes the same tools. The larger plans add accounts, and people and workspaces without limit.',
 		learnMore: { label: 'Find your plan', href: '/pricing' }
 	},
 	{
@@ -1432,7 +1432,7 @@ export const faqs = [
 		category: 'billing',
 		question: 'Will I pay extra for people or AI?',
 		answer:
-			'Your plan includes its listed people, workspaces, and AI writing tools. There are no AI credit packs or automatic overage charges. Each workspace has its own usage allowance. Tax is calculated at checkout.',
+			'Your plan includes its listed people, workspaces, and AI writing tools. There are no AI credit packs or automatic overage charges. Tax is calculated at checkout.',
 		learnMore: { label: 'See what is included', href: '/pricing' }
 	},
 	{
@@ -1440,7 +1440,7 @@ export const faqs = [
 		category: 'billing',
 		question: 'Can I keep each client separate?',
 		answer:
-			'Yes. Give each client their own workspace with its own accounts, posts, media and members. Plan limits for accounts, posts and storage apply to each workspace. The Agency plan includes the most workspaces.',
+			'Yes. Give each client their own workspace with its own accounts, posts, media and members. Pro and Team have workspaces and members without limit; their accounts and storage are shared by all of them.',
 		learnMore: { label: 'See OpenPost for agencies', href: '/agencies' }
 	},
 	{

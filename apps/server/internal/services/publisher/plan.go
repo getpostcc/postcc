@@ -289,6 +289,28 @@ type canonicalSource struct {
 	settings map[string]any
 }
 
+// rowSources are the shared parts as one row takes them.
+type rowSources struct {
+	parts    []models.PublicationSegment
+	byID     map[string]canonicalSource
+	settings []map[string]any
+	hasPoll  bool
+}
+
+func readRowSources(parts []models.PublicationSegment) (rowSources, error) {
+	sources := rowSources{parts: parts, byID: make(map[string]canonicalSource, len(parts))}
+	for _, part := range parts {
+		settings, err := settingx.DecodePersisted[any](part.SettingsJSON, "publication segment settings")
+		if err != nil {
+			return sources, err
+		}
+		sources.hasPoll = sources.hasPoll || settings[publicationpoll.SettingsKey] != nil
+		sources.byID[part.ID] = canonicalSource{PublicationSegment: part, settings: settings}
+		sources.settings = append(sources.settings, settings)
+	}
+	return sources, nil
+}
+
 func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows []models.RenditionSegment) error {
 	if plan.legacy {
 		plan.segments = []preparedSegment{{
@@ -307,20 +329,6 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	if err := s.db.NewSelect().Model(&canonical).Where("publication_id = ?", plan.publication.ID).Order("position ASC").Scan(ctx); err != nil {
 		return err
 	}
-	sources := make(map[string]canonicalSource, len(canonical))
-	sourceSettings := make([]map[string]any, 0, len(canonical))
-	hasPoll := false
-	for _, source := range canonical {
-		settings, err := settingx.DecodePersisted[any](source.SettingsJSON, "publication segment settings")
-		if err != nil {
-			return err
-		}
-		hasPoll = hasPoll || settings[publicationpoll.SettingsKey] != nil
-		sources[source.ID] = canonicalSource{PublicationSegment: source, settings: settings}
-		sourceSettings = append(sourceSettings, settings)
-	}
-	// A single output that carries several sources joins them into one post.
-	joinedSingle := len(rows) == 1 && len(canonical) > 1
 	plan.segments = make([]preparedSegment, len(rows))
 	for i := range rows {
 		plan.segments[i] = preparedSegment{id: rows[i].ID, row: &rows[i]}
@@ -328,6 +336,7 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 	if err := s.loadPlanMedia(ctx, plan); err != nil {
 		return err
 	}
+	parts := publicationsource.Sources(publicationsource.StoredRows(rows), canonical)
 	for i := range plan.segments {
 		segment := &plan.segments[i]
 		if segment.published() {
@@ -336,7 +345,13 @@ func (s *Service) prepareSegments(ctx context.Context, plan *deliveryPlan, rows 
 			}
 			continue
 		}
-		if err := s.resolveSegmentText(plan, segment, canonical, sources, sourceSettings, hasPoll, joinedSingle); err != nil {
+		sources, err := readRowSources(parts[i])
+		if err != nil {
+			return err
+		}
+		// A single output that carries several sources joins them into one post.
+		joinedSingle := len(rows) == 1 && len(sources.parts) > 1
+		if err := s.resolveSegmentText(plan, segment, sources.parts, sources.byID, sources.settings, sources.hasPoll, joinedSingle); err != nil {
 			return s.persistRenditionSegmentOutcome(ctx, segment.row, err)
 		}
 	}

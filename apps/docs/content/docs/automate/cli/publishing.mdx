@@ -120,7 +120,7 @@ openpost post update <post-id> --segments-file segments.json
 <details>
 <summary>Editing threads and shared media</summary>
 
-Keep the server's segment IDs when you replace an existing thread. `post create` and `post update` accept `--segments-file` too, and `-` reads standard input. Plain `--content` edits still work. An edit that would change a selected mention's identity needs structured input. `post update --media` replaces shared attachments and keeps the other thread parts and each account's own variant.
+Keep the server's segment IDs when you replace an existing thread. Without them, parts are matched by text, then by place. If an edit adds or removes parts and also rewords others, that can be unclear; when a part has media, settings, or an account's own text to lose, nothing is saved and the answer asks for the IDs. `post create` and `post update` accept `--segments-file` too, and `-` reads standard input. Plain `--content` edits still work, and leave the title alone unless you add `--title`. An edit that would change a selected mention's identity needs structured input. `post update --media` replaces shared attachments and keeps the other thread parts and each account's own variant. `post update` prints a `not updated` line for each account that kept its own version or has the post out already.
 
 </details>
 

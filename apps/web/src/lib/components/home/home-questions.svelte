@@ -14,14 +14,7 @@
 
 	type Profile = StarterTasks['profile'];
 
-	let {
-		workspaceId,
-		seatNote
-	}: {
-		workspaceId: string;
-		/** Whether choosing a team gives a member seat: the plan counts members. */
-		seatNote: boolean;
-	} = $props();
+	let { workspaceId }: { workspaceId: string } = $props();
 
 	let contentKind = $state<Profile['content_kind']>('');
 	let teamUse = $state<Profile['team_use']>('');
@@ -104,9 +97,6 @@
 			{@render choices(m.home_question_team(), teamChoices, teamUse, (value) => {
 				teamUse = teamChoices.find((choice) => choice.value === value)?.value ?? '';
 			})}
-			{#if seatNote}
-				<p class="mt-2 text-sm text-muted-foreground">{m.home_team_seat_note()}</p>
-			{/if}
 		</div>
 		{#if error}
 			<div class="md:col-span-2"><InlineNotice tone="error" message={error} /></div>

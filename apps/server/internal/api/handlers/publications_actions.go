@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/entitlements"
+	"github.com/openpost/backend/internal/services/milestones"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/openpost/backend/internal/services/publicationauth"
 	publicationservice "github.com/openpost/backend/internal/services/publications"
@@ -308,14 +309,15 @@ func (h *PublicationHandler) publishNow(api huma.API) {
 	})
 }
 
-func (h *PublicationHandler) captureActivationEvent(ctx context.Context, userID, workspaceID string, result publicationEnqueueResult) {
+func (h *PublicationHandler) captureActivationEvent(ctx context.Context, userID string, publication *models.Publication, result publicationEnqueueResult) {
+	milestones.Expect(ctx, h.db, publication.CreatedByID, milestones.Published)
 	if !result.NewlyActivated || h.telemetry == nil {
 		return
 	}
 	if err := h.telemetry.Capture(ctx, telemetry.Event{
 		Name:        telemetry.EventWorkspaceActivated,
 		DistinctID:  userID,
-		WorkspaceID: workspaceID,
+		WorkspaceID: publication.WorkspaceID,
 		UUID:        result.ActivationID,
 	}); err != nil {
 		log.Printf("Failed to enqueue Workspace Activation telemetry: %v", err)
@@ -504,6 +506,9 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 	var err error
 	persist := func(txCtx context.Context, tx bun.Tx) error {
 		if err := lockReplyTargetTx(txCtx, tx, publication.ID, rendition.ID, parentID); err != nil {
+			return err
+		}
+		if err := requirePlanToSend(txCtx, tx, publication.WorkspaceID); err != nil {
 			return err
 		}
 		if _, _, err := jobregistry.Enqueue(txCtx, tx, jobregistry.Spec{Type: jobTypePublishPublication, Payload: payloadJSON, RunAt: runAt, ID: jobID}); err != nil {

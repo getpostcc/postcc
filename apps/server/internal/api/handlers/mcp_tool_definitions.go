@@ -5,6 +5,7 @@ import (
 
 	"github.com/openpost/backend/internal/platform"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
+	publicationservice "github.com/openpost/backend/internal/services/publications"
 	"github.com/openpost/backend/internal/services/scratchpad"
 	"github.com/openpost/backend/internal/services/trackedlinks"
 )
@@ -218,11 +219,15 @@ func mcpGetPublicationTool() mcpOperationDefinition {
 func mcpUpdatePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name": mcpToolUpdatePub, "title": "Update post",
-		"description": "Edit a post's source fields or proposed schedule while preserving omitted values. Returns the updated post and does not enqueue it for publishing.",
+		"description": "Edit a post's shared text, media and source fields or its proposed schedule while preserving omitted values. Every account takes the change, except where it has its own version (set_post_variants) or the post is published already; accounts_not_updated names those, so tell the user about them. An account keeps its own text of a part you remove and still sends it, but without the part's poll or link card. Returns the updated post and does not enqueue it for publishing.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"segments":        map[string]any{"type": "array", "items": mcpAuthoringSchema[PublicationSegmentInput]()},
+				"segments": map[string]any{
+					"type":        "array",
+					"description": "Optional replacement of all shared parts of the post, in order: one for a single post, several for a thread. Give every part with its body. A part is matched to the stored one by id, else by its text or place, and keeps the title, description, url, media and settings it leaves out; an empty value removes them. Give the ids when you add or remove parts and reword others. Parts that are missing are removed.",
+					"items":       mcpAuthoringSchema[PublicationSegmentInput](),
+				},
 				"post_id":         map[string]any{"type": "string", "description": "Post ID returned by create_post or list_posts."},
 				"idempotency_key": mcpIdempotencyKeySchema(),
 				"detail":          mcpDetailSchema(),
@@ -236,7 +241,7 @@ func mcpUpdatePublicationTool() mcpOperationDefinition {
 					"type": "string", "description": "Optional replacement OpenPost content profile.",
 					"enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"},
 				},
-				"source_text": map[string]any{"type": "string", "description": "Optional replacement canonical source copy used to derive destination outputs."},
+				"source_text": map[string]any{"type": "string", "description": "Optional replacement text of the first part of the post. Use segments to change the other parts of a thread."},
 				"source_url":  map[string]any{"type": "string", "format": "uri", "description": "Optional replacement absolute source URL, such as https://example.com/launch."},
 				"goal":        map[string]any{"type": "string", "description": "Optional replacement publishing goal used as planning context."},
 				"audience":    map[string]any{"type": "string", "description": "Optional replacement audience description used as planning context."},
@@ -268,7 +273,7 @@ func mcpUpdatePublicationTool() mcpOperationDefinition {
 func mcpSetPublicationRenditionsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name": mcpToolPubRenditions, "title": "Set post variants",
-		"description": "Replace every destination output after post accounts, provider fields, media roles, or captions change. Returns the post with its complete replacement variant set.",
+		"description": "Replace every destination output after post accounts, provider fields, media roles, or captions change. Returns the post with its complete replacement variant set; accounts_not_updated names accounts whose text of a removed segment came back without part_removed.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -989,7 +994,13 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 		}, key)
 	}
 	switch toolName {
-	case mcpToolCreatePub, mcpToolGetPub, mcpToolUpdatePub, mcpToolPubRenditions, mcpToolCancelPub,
+	case mcpToolUpdatePub, mcpToolPubRenditions:
+		return mcpStructuredOutputSchema(map[string]any{
+			"post":                 mcpOpenObjectSchema(),
+			"job_id":               map[string]any{"type": "string"},
+			"accounts_not_updated": mcpArraySchema(mcpAuthoringSchema[publicationservice.AccountNotUpdated]()),
+		}, "post", "job_id")
+	case mcpToolCreatePub, mcpToolGetPub, mcpToolCancelPub,
 		mcpToolSchedulePub, mcpToolPublishPubNow, mcpToolReplyRendition, mcpToolRetryFailed, mcpToolRetryOne:
 		return mcpStructuredOutputSchema(map[string]any{
 			"post":   mcpOpenObjectSchema(),
@@ -1120,10 +1131,14 @@ func mcpToolOutputSchema(toolName string) map[string]any {
 	case mcpToolGetAllowance:
 		return mcpStructuredOutputSchema(map[string]any{
 			"plan_id":               map[string]any{"type": "string"},
+			"plan_state":            map[string]any{"type": "string"},
+			"can_publish":           map[string]any{"type": "boolean"},
 			"subscription_required": map[string]any{"type": "boolean"},
+			"ends_at":               map[string]any{"type": []string{"string", "null"}},
+			"waiting_posts":         map[string]any{"type": "integer"},
 			"renews_at":             map[string]any{"type": "string"},
 			"items":                 mcpArraySchema(mcpOpenObjectSchema()),
-		}, "plan_id", "subscription_required", "renews_at", "items")
+		}, "plan_id", "plan_state", "can_publish", "subscription_required", "waiting_posts", "renews_at", "items")
 	case mcpToolCreateMediaUpload:
 		return mcpStructuredOutputSchema(map[string]any{
 			"upload":     mcpOpenObjectSchema(),

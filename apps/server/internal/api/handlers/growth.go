@@ -177,6 +177,9 @@ func (h *GrowthHandler) follow(ctx context.Context, input *FollowGrowthInput) (*
 	actor := actorFromContext(ctx)
 	jobID, err := h.service.QueueFollow(ctx, actor, input.Body.WorkspaceID, input.RecommendationID)
 	if err != nil {
+		if refusal := planRequired(err); refusal != nil {
+			return nil, refusal
+		}
 		return nil, mapGrowthError(err)
 	}
 	out := &FollowGrowthOutput{}

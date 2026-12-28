@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,11 +24,15 @@ const (
 	defaultStartupSendTimeout = 2 * time.Second
 	maxReportBodyBytes        = 64 << 10
 	summaryTickInterval       = time.Minute
+	// deliveryTries is one a minute: Discord takes few messages at once and may
+	// be away for a while.
+	deliveryTries  = 15
+	stopSendBudget = 3 * time.Second
 )
 
 // Config is the complete diagnostics contract. Reporting is enabled by
-// default and delivers to the official OpenPost receiver unless the
-// operator overrides the receiver or disables reporting. The
+// default and delivers to the operator's own Discord channel or to the receiver
+// they name; without either nothing is sent. The
 // OPENPOST_DIAGNOSTICS_ENABLED=false environment value is a hard
 // kill-switch that wins over every other setting.
 type Config struct {
@@ -38,10 +43,12 @@ type Config struct {
 	// EnvDisabled is true when the environment explicitly disables reporting
 	// (OPENPOST_DIAGNOSTICS_ENABLED=false). It wins over Enabled.
 	EnvDisabled bool
-	// ReceiverURL is the diagnostics receiver endpoint. It defaults to the
-	// official OpenPost receiver; empty means disabled: reports are
-	// validated and dropped, never sent.
+	// ReceiverURL is the endpoint of a diagnostics receiver. PostCC has none
+	// built in, and it wins over DiscordWebhookURL.
 	ReceiverURL string
+	// DiscordWebhookURL takes the reports of this instance to its operator's
+	// own Discord channel when there is no receiver (PostCC). It is a secret.
+	DiscordWebhookURL string
 	// InstallationIDFile persists the random installation ID without the
 	// application database. Empty means the reporting decision is unknown
 	// and nothing is sent.
@@ -76,13 +83,22 @@ type Reporter struct {
 	installationID string
 	decided        bool
 	dedupe         *Deduplicator
-	queue          []Report
-	sendCount      int
-	windowStart    time.Time
-	stop           chan struct{}
-	stopped        chan struct{}
-	client         *http.Client
-	now            func() time.Time
+	queue          []queued
+	queueSize      int
+	// sendCount and peopleCount are the deliveries of this hour, all and those
+	// that came from people.
+	sendCount   int
+	peopleCount int
+	windowStart time.Time
+	peopleFlood floodGuard
+	serverFlood floodGuard
+	stop        chan struct{}
+	stopped     chan struct{}
+	// sending ends stopSendBudget after Close, with whatever is still under way.
+	sending     context.Context
+	stopSending context.CancelFunc
+	client      *http.Client
+	now         func() time.Time
 }
 
 // NewReporter resolves the reporting decision from env-level configuration
@@ -102,10 +118,13 @@ func NewReporter(config Config) *Reporter {
 	if queueSize <= 0 {
 		queueSize = defaultQueueSize
 	}
+	sending, stopSending := context.WithCancel(context.Background())
 	reporter := &Reporter{
 		config:      config,
 		dedupe:      NewDeduplicator(),
-		queue:       make([]Report, 0, queueSize),
+		queueSize:   queueSize,
+		sending:     sending,
+		stopSending: stopSending,
 		windowStart: now().UTC().Truncate(time.Hour),
 		stop:        make(chan struct{}),
 		stopped:     make(chan struct{}),
@@ -121,11 +140,13 @@ func NewReporter(config Config) *Reporter {
 // diagnostics subsystem itself cannot be constructed.
 func DisabledReporter() *Reporter {
 	reporter := &Reporter{
-		dedupe:  NewDeduplicator(),
-		stop:    make(chan struct{}),
-		stopped: make(chan struct{}),
-		now:     time.Now,
-		client:  &http.Client{Timeout: defaultSendTimeout},
+		dedupe:      NewDeduplicator(),
+		stop:        make(chan struct{}),
+		stopped:     make(chan struct{}),
+		sending:     context.Background(),
+		stopSending: func() {},
+		now:         time.Now,
+		client:      &http.Client{Timeout: defaultSendTimeout},
 	}
 	close(reporter.stopped)
 	return reporter
@@ -138,13 +159,17 @@ func (r *Reporter) reconfigureLocked() {
 		r.clearLocked()
 		return
 	}
-	if !r.config.Enabled || strings.TrimSpace(r.config.ReceiverURL) == "" {
+	if !r.config.Enabled || (strings.TrimSpace(r.config.ReceiverURL) == "" && !r.config.direct()) {
 		r.decided = false
 		r.installationID = ""
 		r.clearLocked()
 		return
 	}
 	id, err := LoadOrCreateInstallationID(r.config.InstallationIDFile)
+	if err != nil && r.config.direct() {
+		// The operator's own channel needs no lasting name for this instance.
+		id, err = NewInstallationID()
+	}
 	if err != nil {
 		// The decision cannot be established without a persisted
 		// installation ID (for example, before storage is available).
@@ -194,7 +219,7 @@ func (r *Reporter) SetEnabled(enabled bool) {
 func (r *Reporter) Report(report Report) {
 	now := r.now().UTC()
 	r.mu.Lock()
-	if !r.decided {
+	if !r.decided || r.pausedLocked(report.Surface, now) {
 		r.mu.Unlock()
 		return
 	}
@@ -224,11 +249,7 @@ func (r *Reporter) Report(report Report) {
 		r.mu.Unlock()
 		return
 	}
-	if cap(r.queue) > 0 && len(r.queue) >= cap(r.queue) {
-		r.mu.Unlock()
-		return
-	}
-	r.queue = append(r.queue, deliverable)
+	r.enqueueLocked(deliverable, now)
 	r.mu.Unlock()
 }
 
@@ -264,18 +285,19 @@ func (r *Reporter) ReportStartupFailureSync(operation, errorCode string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), defaultStartupSendTimeout)
 	defer cancel()
-	_ = postReport(ctx, r.client, strings.TrimRight(config.ReceiverURL, "/"), report)
+	_ = config.deliver(ctx, r.client, report)
 }
 
 // Flush delivers pending reports synchronously with the normal per-report
 // timeouts, stopping at the hourly cap or a ten-second budget. It exists so
-// tests can assert delivery deterministically and shutdown can make a
-// best-effort attempt; leftovers are dropped rather than retried.
+// tests can assert delivery deterministically.
 func (r *Reporter) Flush() {
-	r.sendPending(r.now().Add(10*time.Second), false)
+	r.sendPending(r.now().Add(10 * time.Second))
 }
 
-// Close stops the background sender and drops pending reports.
+// Close stops the background sender. It delivers what still waits, because it
+// is about this process and nobody else tells it, and takes stopSendBudget at
+// most.
 func (r *Reporter) Close() error {
 	r.mu.Lock()
 	select {
@@ -286,12 +308,15 @@ func (r *Reporter) Close() error {
 		close(r.stop)
 	}
 	r.mu.Unlock()
+	budget := time.AfterFunc(stopSendBudget, r.stopSending)
 	<-r.stopped
+	budget.Stop()
+	r.stopSending()
 	return nil
 }
 
 func (r *Reporter) clearLocked() {
-	r.queue = r.queue[:0]
+	r.queue = nil
 	if r.dedupe != nil {
 		r.dedupe.Reset()
 	}
@@ -304,10 +329,11 @@ func (r *Reporter) run() {
 	for {
 		select {
 		case <-r.stop:
+			r.sendPending(r.now().Add(stopSendBudget))
 			return
 		case <-ticker.C:
 			r.enqueueSummaries()
-			r.flush()
+			r.sendPending(time.Time{})
 		}
 	}
 }
@@ -326,70 +352,90 @@ func (r *Reporter) enqueueSummaries() {
 		if err := ValidateReport(summary); err != nil {
 			continue
 		}
-		if cap(r.queue) > 0 && len(r.queue) >= cap(r.queue) {
-			break
-		}
-		r.queue = append(r.queue, summary)
+		r.enqueueLocked(summary, r.now().UTC())
 	}
 	r.mu.Unlock()
 }
 
-func (r *Reporter) flush() {
-	r.sendPending(time.Time{}, true)
-}
-
-func (r *Reporter) sendPending(deadline time.Time, backoff bool) {
+// sendPending delivers what waits until the hour is used up or a delivery
+// fails; the report then goes back and the next minute tries again.
+func (r *Reporter) sendPending(deadline time.Time) {
 	for {
-		next, receiver, ok := r.dequeueForSend(deadline)
+		next, config, ok := r.dequeueForSend(deadline)
 		if !ok {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), defaultSendTimeout)
-		err := postReport(ctx, r.client, receiver, next)
+		ctx, cancel := context.WithTimeout(r.sending, defaultSendTimeout)
+		err := config.deliver(ctx, r.client, next.Report)
 		cancel()
-		if err == nil {
-			continue
-		}
-		log.Printf("diagnostics delivery failed: %v", err)
-		if backoff && !r.waitForRetryBackoff() {
+		if err != nil {
+			log.Printf("diagnostics delivery failed: %v", err)
+			r.putBack(next)
 			return
 		}
 	}
 }
 
-func (r *Reporter) dequeueForSend(deadline time.Time) (Report, string, bool) {
+func (r *Reporter) dequeueForSend(deadline time.Time) (queued, Config, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !r.decided || len(r.queue) == 0 {
-		return Report{}, "", false
+		return queued{}, Config{}, false
 	}
 	now := r.now().UTC()
 	if now.Sub(r.windowStart) >= time.Hour {
 		r.windowStart = now.Truncate(time.Hour)
-		r.sendCount = 0
+		r.sendCount, r.peopleCount = 0, 0
 	}
 	limit := r.config.SendsPerHour
 	if limit <= 0 {
 		limit = defaultSendsPerHour
 	}
 	if r.sendCount >= limit || (!deadline.IsZero() && now.After(deadline)) {
-		return Report{}, "", false
+		return queued{}, Config{}, false
 	}
-	next := r.queue[0]
-	r.queue = r.queue[1:]
+	// The server's own errors go first, and those of people take half of the
+	// hour at most, so that made-up ones never hold the server's up.
+	index := slices.IndexFunc(r.queue, func(waiting queued) bool { return !fromPeople(waiting.Surface) })
+	if index < 0 {
+		if r.peopleCount >= max(limit/2, 1) {
+			return queued{}, Config{}, false
+		}
+		index = 0
+		r.peopleCount++
+	}
+	next := r.queue[index]
+	r.queue = slices.Delete(r.queue, index, index+1)
 	r.sendCount++
-	return next, strings.TrimRight(r.config.ReceiverURL, "/"), true
+	return next, r.config, true
 }
 
-func (r *Reporter) waitForRetryBackoff() bool {
-	timer := time.NewTimer(time.Second)
-	defer timer.Stop()
-	select {
-	case <-r.stop:
-		return false
-	case <-timer.C:
-		return true
+// putBack returns a report that was not delivered to the head of the queue. It
+// does not count against the hour, and is given up after deliveryTries.
+func (r *Reporter) putBack(report queued) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.sendCount = max(r.sendCount-1, 0)
+	if fromPeople(report.Surface) {
+		r.peopleCount = max(r.peopleCount-1, 0)
 	}
+	report.tries++
+	if r.decided && report.tries < deliveryTries {
+		r.queue = slices.Insert(r.queue, 0, report)
+	}
+}
+
+// direct reports whether reports go straight to the operator's own Discord
+// channel. No public receiver has to be open for that.
+func (c Config) direct() bool {
+	return strings.TrimSpace(c.ReceiverURL) == "" && strings.TrimSpace(c.DiscordWebhookURL) != ""
+}
+
+func (c Config) deliver(ctx context.Context, client *http.Client, report Report) error {
+	if c.direct() {
+		return postDiscordReport(ctx, client, strings.TrimSpace(c.DiscordWebhookURL), report)
+	}
+	return postReport(ctx, client, strings.TrimRight(c.ReceiverURL, "/"), report)
 }
 
 // postReport delivers one envelope to the OpenPost-owned diagnostics

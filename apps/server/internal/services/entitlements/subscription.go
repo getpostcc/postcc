@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
+	"time"
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/uptrace/bun"
@@ -14,9 +16,9 @@ import (
 type SubscriptionService struct {
 	db       bun.IDB
 	fallback Service
-	// free is the plan of an organization without a usable subscription. Nil
-	// refuses such an organization instead.
-	free *PlanSnapshot
+	// withoutPlan is what an organization without a running plan can use. Nil
+	// refuses such an organization everything instead.
+	withoutPlan map[LimitKey]int64
 }
 
 func NewSubscriptionService(db *bun.DB, fallback Service) *SubscriptionService {
@@ -51,22 +53,27 @@ func (s *SubscriptionService) Check(ctx context.Context, req Request) (Decision,
 			Reason:  "active subscription required",
 		}, nil
 	}
-	return NewStaticService(PlanSnapshot{PlanID: plan.ID, Limits: plan.Limits}).Check(ctx, req)
+	decision, err := NewStaticService(PlanSnapshot{PlanID: plan.ID, Limits: plan.Limits}).Check(ctx, req)
+	if plan.None && !decision.Allowed && err == nil {
+		decision.Reason = LimitReasonWithoutPlan(req.Limit, decision.Limit)
+	}
+	return decision, err
 }
 
-// plan resolves the limits that apply to the request's organization: its
-// usable subscription, else the free plan when one is configured.
+// plan resolves the limits that apply to the request's organization: those of
+// its running plan, whoever collects the payment for it, else what is allowed
+// without one.
 func (s *SubscriptionService) plan(ctx context.Context, req Request, organizationID string) (Plan, error) {
 	sub, err := s.loadSubscription(ctx, organizationID, strings.TrimSpace(req.WorkspaceID))
-	if err == sql.ErrNoRows && strings.TrimSpace(req.UserID) != "" && s.userOwnsWorkspaceOrganization(ctx, strings.TrimSpace(req.UserID), strings.TrimSpace(req.WorkspaceID)) {
-		sub, err = s.loadActiveUserSubscription(ctx, strings.TrimSpace(req.UserID))
+	if err == nil && sub == nil && strings.TrimSpace(req.UserID) != "" && s.userOwnsWorkspaceOrganization(ctx, strings.TrimSpace(req.UserID), strings.TrimSpace(req.WorkspaceID)) {
+		sub, err = s.loadRunningUserPlan(ctx, strings.TrimSpace(req.UserID))
 	}
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil {
 		return Plan{}, fmt.Errorf("loading subscription: %w", err)
 	}
-	if err == sql.ErrNoRows || !subscriptionStatusAllowsUsage(sub.Status) {
-		if s.free != nil {
-			return s.freePlan(ctx, organizationID)
+	if sub == nil || !sub.Runs {
+		if s.withoutPlan != nil {
+			return Plan{ID: noPlanID, Limits: maps.Clone(s.withoutPlan), None: true}, nil
 		}
 		return Plan{SubscriptionRequired: true}, nil
 	}
@@ -99,23 +106,18 @@ func (s *SubscriptionService) userOwnsWorkspaceOrganization(ctx context.Context,
 	return err == nil && owned
 }
 
-func (s *SubscriptionService) loadActiveUserSubscription(ctx context.Context, userID string) (models.BillingSubscription, error) {
-	var sub models.BillingSubscription
-	err := s.db.NewSelect().
-		Model(&sub).
-		ModelTableExpr("billing_subscriptions AS bs").
-		ColumnExpr("bs.*").
-		Join("JOIN organization_members AS om ON om.organization_id = bs.organization_id").
-		Join("JOIN organizations AS o ON o.id = bs.organization_id").
-		Where("om.user_id = ?", userID).
-		Where("bs.provider IN (?)", bun.List(models.BillingGrantingProviders)).
-		Where("o.created_by = ?", userID).
-		Where("om.role IN (?)", bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin})).
-		Where("LOWER(bs.status) IN (?)", bun.List([]string{"active", "trialing"})).
-		OrderExpr("bs.updated_at DESC").
-		Limit(1).
-		Scan(ctx)
-	return sub, err
+func (s *SubscriptionService) loadRunningUserPlan(ctx context.Context, userID string) (*StoredPlan, error) {
+	now := time.Now()
+	return loadPlan(ctx, s.db, now, func(query *bun.SelectQuery) *bun.SelectQuery {
+		return query.
+			Join("JOIN organization_members AS om ON om.organization_id = billing_subscription.organization_id").
+			Join("JOIN organizations AS o ON o.id = billing_subscription.organization_id").
+			Where("om.user_id = ?", userID).
+			Where("o.created_by = ?", userID).
+			Where("om.role IN (?)", bun.List([]string{models.OrganizationRoleOwner, models.OrganizationRoleAdmin})).
+			Where("?", RunningPlan("billing_subscription", now)).
+			OrderExpr("billing_subscription.updated_at DESC")
+	})
 }
 
 func (s *SubscriptionService) resolveOrganizationID(ctx context.Context, req Request) (string, error) {
@@ -142,22 +144,17 @@ func (s *SubscriptionService) checkUnscoped(ctx context.Context, req Request) (D
 	return Decision{Allowed: false, Current: req.Current, Amount: req.Amount}, fmt.Errorf("workspace id is required")
 }
 
-func (s *SubscriptionService) loadSubscription(ctx context.Context, organizationID, workspaceID string) (models.BillingSubscription, error) {
-	var sub models.BillingSubscription
-	err := s.db.NewSelect().
-		Model(&sub).
-		Where("organization_id = ?", organizationID).
-		Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-		Scan(ctx)
-	if err == sql.ErrNoRows && workspaceID != "" {
-		err = s.db.NewSelect().
-			Model(&sub).
-			Where("workspace_id = ?", workspaceID).
-			Where("(organization_id = '' OR organization_id = ?)", organizationID).
-			Where("provider IN (?)", bun.List(models.BillingGrantingProviders)).
-			Scan(ctx)
+func (s *SubscriptionService) loadSubscription(ctx context.Context, organizationID, workspaceID string) (*StoredPlan, error) {
+	now := time.Now()
+	sub, err := LoadPlan(ctx, s.db, organizationID, now)
+	if err != nil || sub != nil || workspaceID == "" {
+		return sub, err
 	}
-	return sub, err
+	return loadPlan(ctx, s.db, now, func(query *bun.SelectQuery) *bun.SelectQuery {
+		return query.
+			Where("billing_subscription.workspace_id = ?", workspaceID).
+			Where("(billing_subscription.organization_id = '' OR billing_subscription.organization_id = ?)", organizationID)
+	})
 }
 
 func (s *SubscriptionService) organizationForWorkspace(ctx context.Context, workspaceID string) (string, error) {
@@ -180,6 +177,7 @@ func (s *SubscriptionService) organizationForWorkspace(ctx context.Context, work
 }
 
 func (s *SubscriptionService) checkUserWorkspaceLimit(ctx context.Context, req Request) (Decision, bool, error) {
+	now := time.Now()
 	var subscriptions []models.BillingSubscription
 	query := s.db.NewSelect().
 		Model(&subscriptions).
@@ -187,7 +185,7 @@ func (s *SubscriptionService) checkUserWorkspaceLimit(ctx context.Context, req R
 		ColumnExpr("bs.*").
 		Join("JOIN organization_members AS om ON om.organization_id = bs.organization_id").
 		Where("om.user_id = ?", req.UserID).
-		Where("bs.provider IN (?)", bun.List(models.BillingGrantingProviders))
+		Where("?", RunningPlan("bs", now))
 	err := query.Scan(ctx)
 	if err != nil && strings.Contains(strings.ToLower(err.Error()), "organization_members") {
 		err = s.db.NewSelect().
@@ -196,7 +194,7 @@ func (s *SubscriptionService) checkUserWorkspaceLimit(ctx context.Context, req R
 			ColumnExpr("bs.*").
 			Join("JOIN workspace_members AS wm ON wm.workspace_id = bs.workspace_id").
 			Where("wm.user_id = ? AND wm.status = ?", req.UserID, models.WorkspaceMemberStatusActive).
-			Where("bs.provider IN (?)", bun.List(models.BillingGrantingProviders)).
+			Where("?", RunningPlan("bs", now)).
 			Scan(ctx)
 	}
 	if err != nil {
@@ -206,9 +204,6 @@ func (s *SubscriptionService) checkUserWorkspaceLimit(ctx context.Context, req R
 	var maxLimit int64
 	foundLimit := false
 	for _, sub := range subscriptions {
-		if !subscriptionStatusAllowsUsage(sub.Status) {
-			continue
-		}
 		snapshot, err := parseSubscriptionSnapshot(sub.EntitlementSnapshot)
 		if err != nil {
 			return Decision{}, false, err
@@ -234,15 +229,6 @@ func (s *SubscriptionService) checkUserWorkspaceLimit(ctx context.Context, req R
 	})
 	decision, err := static.Check(ctx, req)
 	return decision, true, err
-}
-
-func subscriptionStatusAllowsUsage(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "active", "trialing":
-		return true
-	default:
-		return false
-	}
 }
 
 func parseSubscriptionSnapshot(raw string) (subscriptionSnapshot, error) {
@@ -291,6 +277,20 @@ func CheckWithDB(ctx context.Context, service Service, db bun.IDB, req Request) 
 		return bound.Check(ctx, req)
 	}
 	return service.Check(ctx, req)
+}
+
+// DescribeWithDB names the plan that applies to a Workspace, read through the
+// mutation's transaction. A service that cannot say describes no plan.
+func DescribeWithDB(ctx context.Context, service Service, db bun.IDB, workspaceID string) (Plan, error) {
+	if subscription, ok := service.(*SubscriptionService); ok {
+		bound := *subscription
+		bound.db = db
+		return bound.DescribePlan(ctx, Request{WorkspaceID: workspaceID})
+	}
+	if describer, ok := service.(PlanDescriber); ok {
+		return describer.DescribePlan(ctx, Request{WorkspaceID: workspaceID})
+	}
+	return Plan{}, nil
 }
 
 // RequiresTransactionalAdmission reports whether quota checks for service are
