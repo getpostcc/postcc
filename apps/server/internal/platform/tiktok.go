@@ -880,16 +880,10 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 	if err != nil {
 		return AccountCapabilityResult{}, err
 	}
-	privacy := make([]DestinationOption, 0, len(info.PrivacyLevelOptions))
-	for _, option := range info.PrivacyLevelOptions {
-		privacy = append(privacy, DestinationOption{Value: option, Label: tiktokPrivacyLabel(option)})
-	}
 	return AccountCapabilityResult{
-		Revision:  "tiktok-creator-info-v2",
-		PostingAs: strings.TrimSpace(info.CreatorNickname),
-		Options: map[string][]DestinationOption{
-			"tiktok_privacy_levels": privacy,
-		},
+		Revision:              "tiktok-creator-info-v2",
+		PostingAs:             strings.TrimSpace(info.CreatorNickname),
+		Options:               tiktokAudiences(info),
 		CompleteOptionSources: []string{"tiktok_privacy_levels"},
 		Constraints: map[string]interface{}{
 			"max_video_duration_seconds": info.MaxVideoDurationSec,
@@ -908,6 +902,25 @@ func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context
 		},
 		SettingOptions: settingOptions,
 	}, nil
+}
+
+// ListDestinationOptions lists who this creator can let view a post. The
+// composer asks for it when a post changes from an upload to a direct post,
+// which can be before the account's capabilities are resolved again.
+func (t *TikTokAdapter) ListDestinationOptions(ctx context.Context, accessToken string, _ DestinationOptionsInput) (map[string][]DestinationOption, error) {
+	info, err := t.loadCreatorInfo(ctx, accessToken)
+	if err != nil {
+		return nil, err
+	}
+	return tiktokAudiences(info), nil
+}
+
+func tiktokAudiences(info tiktokCreatorInfo) map[string][]DestinationOption {
+	audiences := make([]DestinationOption, 0, len(info.PrivacyLevelOptions))
+	for _, option := range info.PrivacyLevelOptions {
+		audiences = append(audiences, DestinationOption{Value: option, Label: tiktokPrivacyLabel(option)})
+	}
+	return map[string][]DestinationOption{"tiktok_privacy_levels": audiences}
 }
 
 // tiktokPostingPausedReason recognizes creator_info answers that mean this

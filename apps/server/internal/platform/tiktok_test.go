@@ -400,7 +400,8 @@ func TestTikTokCreatorInfoNamesTheCreatorAndTheirPrivacyChoices(t *testing.T) {
 		return jsonResponse(req, `{"data":{"creator_avatar_url":"https://p16.tiktokcdn.example/avatar.jpeg","creator_username":"tiktok","creator_nickname":"TikTok Official","privacy_level_options":["PUBLIC_TO_EVERYONE","MUTUAL_FOLLOW_FRIENDS","FOLLOWER_OF_CREATOR","SELF_ONLY"],"comment_disabled":false,"duet_disabled":false,"stitch_disabled":true,"max_video_post_duration_sec":300},"error":{"code":"ok","message":"","log_id":"log"}}`), nil
 	})}
 
-	result, err := NewTikTokAdapter("key", "secret", "").ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{
+	adapter := NewTikTokAdapter("key", "secret", "")
+	result, err := adapter.ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{
 		Settings: map[string]any{"content_posting_method": "DIRECT_POST"},
 	})
 	require.NoError(t, err)
@@ -415,6 +416,13 @@ func TestTikTokCreatorInfoNamesTheCreatorAndTheirPrivacyChoices(t *testing.T) {
 	require.Equal(t, map[string]bool{"duet": true, "stitch": false, "comment": true}, result.AvailableFeatures)
 	require.Equal(t, "Stitch is turned off in this account's TikTok settings.", result.FeatureUnavailableReasons["stitch"],
 		"the composer greys the choice out and needs the reason to show")
+
+	// The composer asks for this list by itself when a post changes from an
+	// upload to a direct post.
+	var provider DestinationOptionsProvider = adapter
+	lists, err := provider.ListDestinationOptions(t.Context(), "access", DestinationOptionsInput{})
+	require.NoError(t, err)
+	require.Equal(t, result.Options, lists)
 }
 
 func TestTikTokCreatorInfoPostingLimitAsksToTryLater(t *testing.T) {

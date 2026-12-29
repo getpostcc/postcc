@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `40e76cb86354` (2026-12-29). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-12-29). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (685)
+## Added (686)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -634,6 +634,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `40e76cb86354` (2026-
 - `changes/sign-up-settings.md`
 - `changes/slovak-later.md`
 - `changes/thread-goes-on.md`
+- `changes/tiktok-audience-after-upload.md`
 - `changes/tiktok-direct-post-workspaces.md`
 - `changes/tiktok-inbox-last-step.md`
 - `changes/tiktok-not-offered.md`
