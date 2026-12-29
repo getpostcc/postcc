@@ -1,9 +1,8 @@
 // Shared account monogram rule (issue #400).
 //
-// DOM-free and framework-free on purpose: the web account avatar and the
-// native avatar adapter both import this module, and the preview package and
-// the Go text-card renderer mirror the rule in their own owners. Keep it
-// dependency-free so React Native can consume it without DOM or Svelte.
+// DOM-free and framework-free on purpose: the web account avatar imports this
+// module, and the preview package and the Go text-card renderer mirror the
+// rule in their own owners.
 //
 // Rule: a name that starts with a Chinese, Japanese or Korean character shows
 // that one character, since two of them do not fit the disc on one line.

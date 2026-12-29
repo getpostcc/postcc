@@ -168,8 +168,7 @@ function checkFragmentCoverage(publishedTag) {
   );
 }
 
-// Prepares the CLI wrapper pin and Android identity the release needs and
-// commits them, so tag CI never stops on a missing bump after the tag exists.
+// Prepares the CLI wrapper pin the release needs and commits it, so tag CI never stops on a missing bump after the tag exists.
 function prepareReleaseIdentities(publishedTag, tag) {
   const { files, notes } = applyReleaseIdentities(publishedTag, tag);
   if (files.length > 0) {
@@ -190,7 +189,7 @@ function prepareReleaseIdentities(publishedTag, tag) {
 }
 // Maps changed files since baseTag to the app Playwright specs worth running
 // locally before pushing. Returns:
-// - `[]` when no web/server/E2E-relevant application files changed (e.g., mobile/CLI/scripts only)
+// - `[]` when no web/server/E2E-relevant application files changed (e.g., CLI/scripts only)
 // - `null` when shared shell/auth/layout/core-server files changed (run full core suite)
 // - `[spec, ...]` for focused feature changes (CI still runs all 6 core shards)
 function selectLocalPlaywrightSpecs(changedFiles) {
@@ -375,7 +374,7 @@ function preflight() {
 
 // A green main CI run is the release qualification for its exact SHA: it runs
 // every core gate and builds the versioned candidate image. Ship validates the
-// release inputs, prepares the CLI and Android identities, runs the affected
+// release inputs, prepares the CLI identity, runs the affected
 // checks and browser suite locally, pushes, waits for that run, then tags. An
 // existing immutable tag resumes independently of newer main commits.
 async function ship() {

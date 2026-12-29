@@ -30,10 +30,6 @@ const installWorkspace = bun("install", "--frozen-lockfile");
 const prepareDocsWorkspace = bunRun("--filter", "@openpost/docs", "prepare");
 const generateTranslations = bunRun("--filter", "@openpost/web", "generate:i18n");
 
-// Expo is a separate install. Knip loads its Metro config before the mobile source checks.
-const installMobile = bun("install", "--frozen-lockfile", { cwd: "apps/mobile" });
-const mobileCheck = bunRun("check:source", { cwd: "apps/mobile" });
-
 const checks = {
   contracts: stage("contracts", [
     bun("scripts/check-contracts.mjs"),
@@ -117,7 +113,6 @@ const checks = {
   "social-images": stage("social images", [bun("scripts/social-images/catalog.mjs", "--check")]),
   "go-reachability": stage("Go reachability", [commandStep("scripts/check-go-deadcode.sh")]),
   reachability: stage("production reachability", [
-    installMobile,
     bunX(
       "knip",
       "--config",
@@ -282,11 +277,7 @@ function verificationPlan(command) {
   const phases = [[taskStage("static checks", "check")]];
   if (local) {
     phases.unshift([format]);
-    quality.push(
-      checks["npm-packages"],
-      checks["n8n-package"],
-      stage("mobile source checks", [mobileCheck]),
-    );
+    quality.push(checks["npm-packages"], checks["n8n-package"]);
   } else {
     quality.unshift(format);
   }
@@ -370,7 +361,7 @@ function affectedPlan(selection) {
       );
     }
     for (const owner of selection.scopes) {
-      if (owner === "frontend" || owner === "marketing" || owner === "mobile") continue;
+      if (owner === "frontend" || owner === "marketing") continue;
       append(checkPlan(owner, { skipContracts: true }));
     }
 
@@ -401,12 +392,8 @@ function affectedPlan(selection) {
       );
     }
     for (const owner of selection.scopes) {
-      if (owner === "mobile") {
-        testPhase.push(stage("mobile source checks", [installMobile, mobileCheck]));
-      } else {
-        for (const items of testPlan(owner).phases) {
-          testPhase.push(...items);
-        }
+      for (const items of testPlan(owner).phases) {
+        testPhase.push(...items);
       }
     }
     if (testPhase.length) append(plan("test", "affected", [testPhase]));
@@ -536,21 +523,6 @@ function fallowPlan() {
       stage("complexity and hotspots", [
         bunX(
           "fallow",
-          "health",
-          "--report-only",
-          "--complexity",
-          ...historyArgs,
-          "--file-scores",
-          "--score",
-        ),
-      ]),
-      stage("mobile audit and health", [
-        ...(!existsSync(path.join(root, "apps/mobile/node_modules/expo")) ? [installMobile] : []),
-        bun("scripts/fallow-dead-code-gate.mjs", "--root", "apps/mobile", ...auditArgs),
-        bunX(
-          "fallow",
-          "--root",
-          "apps/mobile",
           "health",
           "--report-only",
           "--complexity",

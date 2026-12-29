@@ -5,7 +5,6 @@
 	import type { components } from '#lib/api/types.js';
 	import type { SocialAccount } from '#lib/api/client.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getAuthenticatedMediaURL } from '#lib/media-url.ts';
 	import { publicationPreviewMedia, publicationPreviewText } from '#lib/publication-preview.ts';
 	import { formatSocialAccountName } from '#lib/utils.ts';
@@ -15,6 +14,7 @@
 	import MediaPreviewImage from '#lib/components/media-preview-image.svelte';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { SvelteSet } from 'svelte/reactivity';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 	let {
@@ -144,11 +144,7 @@
 					{/each}
 					{#if destinations.length > 2}<span>+{destinations.length - 2}</span>{/if}
 				</div>
-				<Tip
-					label={new Date(publication.updated_at || publication.created_at).toLocaleString(
-						getLocaleTag()
-					)}
-				>
+				<Tip label={formatWorkspaceTime(publication.updated_at || publication.created_at)}>
 					{#snippet trigger(tipProps)}
 						<time
 							{...tipProps}
@@ -156,10 +152,10 @@
 							datetime={publication.updated_at || publication.created_at}
 							class="shrink-0"
 						>
-							{new Date(publication.updated_at || publication.created_at).toLocaleDateString(
-								getLocaleTag(),
-								{ month: 'short', day: 'numeric' }
-							)}
+							{formatWorkspaceTime(publication.updated_at || publication.created_at, {
+								month: 'short',
+								day: 'numeric'
+							})}
 						</time>
 					{/snippet}
 				</Tip>

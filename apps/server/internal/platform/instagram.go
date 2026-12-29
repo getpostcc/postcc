@@ -159,22 +159,14 @@ func (i *InstagramAdapter) GenerateAuthURL(state string) (string, map[string]str
 	if i.instagramLogin {
 		return i.instagramLoginAuthURL(state), nil
 	}
+	if i.configID != "" {
+		return metaConfiguredLoginURL(i.graphVersion, i.clientID, i.redirectURI, i.configID, state), nil
+	}
 	params := url.Values{}
 	params.Set(oauthParamClientID, i.clientID)
 	params.Set(oauthParamRedirectURI, i.redirectURI)
 	params.Set("response_type", oauthResponseType)
 	params.Set("state", state)
-	if i.configID != "" {
-		// Meta forces newer apps onto Facebook Login for Business
-		// configurations: the configuration's config_id replaces the
-		// scope list in the dialog, and auth_type has no meaning there.
-		// The code exchange stays the shared oauth/access_token endpoint.
-		// System-user configurations default to another response type,
-		// so Meta only honours response_type=code with the override.
-		params.Set("config_id", i.configID)
-		params.Set("override_default_response_type", "true")
-		return facebookOAuthBaseURL + "/" + i.graphVersion + "/dialog/oauth?" + params.Encode(), nil
-	}
 	scopes := i.scopes
 	if len(scopes) == 0 {
 		scopes = instagramScopes()

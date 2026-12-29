@@ -50,3 +50,8 @@ The app keeps `youtube.svg`.
 | `lemmy.svg`         | [Simple Icons: Lemmy](https://simpleicons.org/?q=lemmy) (fill normalized to `currentColor`)                                                                              |
 | `piefed.svg`        | [PieFed icon](https://codeberg.org/rimu/pyfedi/src/branch/main/app/static/images/piefed_logo_icon_t_256x256.svg) (fills normalized to `currentColor`, metadata stripped) |
 | `devnull.svg`       | [dev/null favicon](https://dev-null.sh/favicon.svg) (fills normalized to `currentColor`, style block and metadata stripped)                                              |
+| `dribbble.svg`      | [Simple Icons: Dribbble](https://simpleicons.org/?q=dribbble) (fill normalized to `currentColor`)                                                                        |
+| `kick.svg`          | [Simple Icons: Kick](https://simpleicons.org/?q=kick) (fill normalized to `currentColor`)                                                                                |
+| `tumblr.svg`        | [Simple Icons: Tumblr](https://simpleicons.org/?q=tumblr) (fill normalized to `currentColor`)                                                                            |
+| `twitch.svg`        | [Simple Icons: Twitch](https://simpleicons.org/?q=twitch) (fill normalized to `currentColor`)                                                                            |
+| `whop.svg`          | [Whop developer documentation](https://whop.com/static/docs/api-icons/v1/whop-avatar-orange.svg) (margin cropped, fill normalized to `currentColor`)                     |

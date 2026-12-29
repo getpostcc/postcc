@@ -6,7 +6,6 @@
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/assets/**",
-        "!$TURBO_ROOT$/assets/social/**",
         "$TURBO_ROOT$/apps/web/openapi.json",
         "$TURBO_ROOT$/apps/docs/.generated/**",
         "$TURBO_ROOT$/apps/docs/public/openapi.json",

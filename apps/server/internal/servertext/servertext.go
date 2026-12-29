@@ -71,13 +71,6 @@ func load() {
 	}
 }
 
-// Has reports whether language has a catalogue.
-func Has(language string) bool {
-	loadOnce.Do(load)
-	_, found := catalogues[language]
-	return found
-}
-
 // Translate returns text in language, or text unchanged when the language has
 // no catalogue or the catalogue does not know the text.
 func Translate(language, text string) string {

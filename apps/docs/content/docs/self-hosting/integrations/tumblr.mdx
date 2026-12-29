@@ -1,0 +1,102 @@
+---
+title: Tumblr
+description: Publish text, photos and videos to a Tumblr blog with your own Tumblr app.
+icon: tumblr
+---
+
+Connect with a Tumblr OAuth app. One sign-in covers every blog of that Tumblr account.
+
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Tumblr account, and access to its [application page](https://www.tumblr.com/oauth/apps)
+
+</BeforeYouStart>
+
+## Configure the Tumblr app
+
+<Steps>
+  <Step title="Create the app.">
+
+Open Tumblr's [application page](https://www.tumblr.com/oauth/apps) and choose **Register application**. Tumblr asks that neither the app name nor its icon uses Tumblr's marks.
+
+  </Step>
+  <Step title="Add the callback URL.">
+
+Enter it as both the default callback URL and the OAuth2 redirect URL, with your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/tumblr/callback
+```
+
+  </Step>
+  <Step title="Copy the credentials.">
+
+Copy the OAuth consumer key and secret. OpenPost requests `basic`, `write` and `offline_access`.
+
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+
+The Settings form does not offer Tumblr, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+
+```json
+[
+  {
+    "provider": "tumblr",
+    "client_id": "your-oauth-consumer-key",
+    "client_secret": "your-client-secret"
+  }
+]
+```
+
+  </Step>
+  <Step title="Restart OpenPost, then open Accounts and connect.">
+
+Choose **Tumblr** and sign in with the account you want to use.
+
+  </Step>
+  <Step title="Send a test.">
+
+Choose a blog in the platform settings, or leave it empty for the main blog. Set **Publish as** to **Private** for a test nobody else sees.
+
+  </Step>
+</Steps>
+
+## Publish
+
+Posts take up to 30 pictures of 10 MB each, or one MP4 video of up to 500 MB and 10 minutes. A title, tags and a source link are optional. **Publish as** sends the post out at once, adds it to the blog's Tumblr queue, saves a Tumblr draft or keeps it private.
+
+Tumblr allows each account 250 posts, 250 pictures and 20 videos (60 minutes in total) a day, and each app 1,000 calls an hour and 5,000 a day. Its [API agreement](https://www.tumblr.com/docs/en/api_agreement) limits stored Tumblr content to three days and asks for the words "Powered by Tumblr" wherever that content is shown.
+
+## Troubleshoot
+
+### A post fails with a limit message
+
+The Tumblr account has used up its posts, pictures or videos for the day. Try again the next day.
+
+### Every connection fails after a busy hour
+
+The app has reached its hourly or daily number of calls. Tumblr raises the limit for an app on request.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

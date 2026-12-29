@@ -225,6 +225,9 @@ type Config struct {
 	DisableTikTokDisplayAPI  bool
 	DisableTikTokDirectPost  bool
 	DisableTikTokInboxUpload bool
+	// TikTokDirectPostWorkspaces, when set, limits TikTok Direct Post to these
+	// workspace IDs; the others send to the TikTok inbox.
+	TikTokDirectPostWorkspaces []string
 
 	ProviderApps                  []platform.AppConfig
 	ConnectorsFile                string
@@ -490,6 +493,7 @@ func Load() *Config {
 		DisableTikTokDisplayAPI:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DISPLAY_API"),
 		DisableTikTokDirectPost:       getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_DIRECT_POST"),
 		DisableTikTokInboxUpload:      getEnvBoolWithAliases(false, "OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD"),
+		TikTokDirectPostWorkspaces:    parseStringList(getEnvDefault("OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES", "")),
 		DisabledProviders:             parseStringList(getEnvDefault("OPENPOST_DISABLED_PROVIDERS", "")),
 		ProviderCertificationEnforced: getEnvBoolWithAliases(false, "OPENPOST_PROVIDER_CERTIFICATION_ENFORCED"),
 		ProviderCertificationWaived:   parseStringList(strings.ToLower(getEnvDefault("OPENPOST_PROVIDER_CERTIFICATION_WAIVED", ""))),
@@ -734,6 +738,11 @@ func providerRedirectURI(cfg *Config, provider string) string {
 		"linkedin":       cfg.LinkedInRedirectURI,
 		"threads":        cfg.ThreadsRedirectURI,
 		"tiktok":         oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/tiktok/callback"),
+		"dribbble":       oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/dribbble/callback"),
+		"kick":           oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/kick/callback"),
+		"twitch":         oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/twitch/callback"),
+		"whop":           oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/whop/callback"),
+		"tumblr":         oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/tumblr/callback"),
 		"youtube":        oauthRedirectFromFrontend("", "", cfg.FrontendURL, "/api/v1/accounts/youtube/callback"),
 	}
 	return redirects[provider]
@@ -1143,6 +1152,9 @@ func (c *Config) ValidateManagedSettings() error {
 	}
 	if c.DisableTikTokDirectPost && c.DisableTikTokInboxUpload {
 		return fmt.Errorf("OPENPOST_DISABLE_TIKTOK_DIRECT_POST and OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD cannot both be true; TikTok needs at least one posting mode")
+	}
+	if len(c.TikTokDirectPostWorkspaces) > 0 && c.DisableTikTokInboxUpload {
+		return fmt.Errorf("OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES needs TikTok inbox upload for the other workspaces; unset OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD")
 	}
 	return nil
 }

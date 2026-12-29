@@ -46,7 +46,7 @@
     reddit: CommunityPage,
     lemmy: CommunityPage,
     piefed: CommunityPage,
-  } satisfies Record<PreviewPlatform, Component<PageShellProps>>;
+  } satisfies Partial<Record<PreviewPlatform, Component<PageShellProps>>>;
 
   interface Props {
     model: PreviewModel;
@@ -60,7 +60,8 @@
   providePreviewLabels(() => labels);
   const t = previewLabels();
   const platformName = $derived(platformNames[model.platform]);
-  const Shell = $derived(model.platform === "unsupported" ? undefined : pages[model.platform]);
+  // A platform without a page of its own shows its card on an empty page.
+  const Shell = $derived(Object.hasOwn(pages, model.platform) ? pages[model.platform as keyof typeof pages] : undefined);
 </script>
 
 <div

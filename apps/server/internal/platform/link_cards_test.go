@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -157,5 +158,46 @@ func TestParseOpenGraphMetadataImageAndSiteName(t *testing.T) {
 			require.Equal(t, tc.wantImage, got.ImageURL)
 			require.Equal(t, tc.wantSite, got.SiteName)
 		})
+	}
+}
+
+// The post itself and the link card have to agree on where an address ends:
+// Chinese text and punctuation follow it without a space.
+func TestAddressesEndBeforeTheTextThatFollows(t *testing.T) {
+	t.Parallel()
+	const page, titled = "https://example.com/a", "https://example.com/Go_(game)"
+	for text, address := range map[string]string{
+		"看这篇 https://example.com/a，然后告诉我":         page,
+		"看这篇 https://example.com/a。然后告诉我":         page,
+		"（见 https://example.com/a）后面还有字":          page,
+		"《https://example.com/a》后面还有字":            page,
+		"看这篇https://example.com/a然后告诉我":           page,
+		"看 https://example.com/Go_(game)，很好":      titled,
+		"(see https://example.com/Go_(game))":     titled,
+		"[read this](https://example.com/a).":     page,
+		"Read 'https://example.com/a', then talk": page,
+	} {
+		require.Equal(t, address, DetectFirstURL(text), text)
+
+		facets := buildBlueskyFacets(text, nil)
+		require.Len(t, facets, 1, text)
+		require.Equal(t, blueskyFacet(strings.Index(text, address), strings.Index(text, address)+len(address), map[string]string{
+			bskyRecordTypeField: "app.bsky.richtext.facet#link", "uri": address,
+		}), facets[0], text)
+
+		links := tumblrLinks(text, 1)
+		require.Len(t, links, 1, text)
+		require.Equal(t, address, links[0]["url"], text)
+		require.Equal(t, address, string([]rune(text)[links[0]["start"].(int):links[0]["end"].(int)]), text)
+	}
+	// Other alphabets put a space after an address, so their letters stay in it.
+	for text, address := range map[string]string{
+		"Le menu : https://example.com/café?x=1.":  "https://example.com/café?x=1",
+		"Смотри https://example.com/статья!":       "https://example.com/статья",
+		"انظر https://example.com/صفحة، ثم أخبرني": "https://example.com/صفحة",
+		"דף https://example.com/דף.":               "https://example.com/דף",
+	} {
+		require.Equal(t, address, DetectFirstURL(text), text)
+		require.Equal(t, address, tumblrLinks(text, 1)[0]["url"], text)
 	}
 }

@@ -2,7 +2,11 @@
 // provider; the browser only shows Paddle's payment form for the order the
 // server opened.
 import type { CheckoutSettings, Paddle, PaddleEventData } from '@paddle/paddle-js';
-import { billingCheckoutConfigQueryOptions, billingQueryKeys } from '@openpost/query-catalog';
+import {
+	billingCheckoutConfigQueryOptions,
+	billingQueryKeys,
+	planOfferQueryOptions
+} from '@openpost/query-catalog';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import { apiProblem } from '#lib/errors.ts';
@@ -13,6 +17,7 @@ import { billingQueryAPI, invalidateBillingDependencies } from '#lib/query/billi
 import { queryClient } from '#lib/query/client.ts';
 import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 import { forgetSend, keptSend } from './kept-send.ts';
+import { planDialog } from './plan-dialog-state.svelte.ts';
 import type { PlanOrder } from './plans.ts';
 
 export type Checkout = components['schemas']['BillingURLResponse'];
@@ -28,6 +33,19 @@ export async function startCheckout(workspaceId: string, order: PlanOrder): Prom
 			body: { workspace_id: workspaceId, plan_id: order.plan, billing_period: order.period }
 		})
 	);
+}
+
+/** Opens the plan dialog for a link that starts a plan. While no plan is sold it stays shut. */
+export async function offerPlans(order?: PlanOrder): Promise<void> {
+	try {
+		if (!workspaceCtx.currentWorkspace) await workspaceCtx.initialize();
+		const workspaceId = workspaceCtx.currentWorkspace?.id ?? '';
+		const offer = await queryClient.fetchQuery(planOfferQueryOptions(billingQueryAPI, workspaceId));
+		if (!offer.on_sale) return;
+	} catch {
+		// The dialog asks again, and says what went wrong.
+	}
+	planDialog.show(order);
 }
 
 export type CheckoutAnswer = components['schemas']['ConsumeBillingCheckoutReturnOutputBody'];

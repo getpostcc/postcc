@@ -23,6 +23,7 @@
 	import * as Select from '@openpost/ui/components/select';
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { toUserMessage } from '#lib/errors.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type NotificationMute = components['schemas']['Mute'];
 	interface MuteMutationView {
@@ -131,14 +132,7 @@
 	}
 
 	function muteEndLabel(endsAt: string) {
-		return new Intl.DateTimeFormat(undefined, {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit',
-			timeZoneName: 'short'
-		}).format(new Date(endsAt));
+		return formatWorkspaceTime(endsAt);
 	}
 
 	async function createMute() {

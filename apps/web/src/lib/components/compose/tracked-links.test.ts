@@ -38,6 +38,20 @@ describe('URL occurrences', () => {
 		expect(firstComposerURL('no links')).toBe('');
 	});
 
+	it.each([
+		['看这篇 https://example.com/a，然后告诉我', 'https://example.com/a'],
+		['看这篇 https://example.com/a。然后告诉我', 'https://example.com/a'],
+		['（见 https://example.com/a）后面还有字', 'https://example.com/a'],
+		['《https://example.com/a》后面还有字', 'https://example.com/a'],
+		['看这篇https://example.com/a然后告诉我', 'https://example.com/a'],
+		['看 https://example.com/Go_(game)，很好', 'https://example.com/Go_(game)'],
+		['(see https://example.com/Go_(game))', 'https://example.com/Go_(game)'],
+		['Le menu : https://example.com/café?x=1.', 'https://example.com/café?x=1'],
+		['انظر https://example.com/صفحة، ثم أخبرني', 'https://example.com/صفحة']
+	])('picks the link card address in %s', (text, address) => {
+		expect(firstComposerURL(text)).toBe(address);
+	});
+
 	it('leaves Arabic and CJK sentence punctuation outside but keeps it inside a URL', () => {
 		const urls = (text: string) => composerURLs(text).map(({ url }) => url);
 		expect(

@@ -1,0 +1,100 @@
+---
+title: Whop
+description: Post in the forums and chats of your own Whop business with your own Whop app.
+icon: whop
+---
+
+OpenPost posts in the forums and community chats of a Whop business you run. It cannot list products and does not touch payments.
+
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Whop business with at least one forum or community chat, and access to its [developer page](https://whop.com/dashboard/developer)
+
+</BeforeYouStart>
+
+## Configure the Whop app
+
+<Steps>
+  <Step title="Create the app.">
+
+On the [developer page](https://whop.com/dashboard/developer) of your business, create an app. It does not need to be published in the Whop app store.
+
+  </Step>
+  <Step title="Add the callback URL.">
+
+Add it on the app's **OAuth** tab, with your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/whop/callback
+```
+
+  </Step>
+  <Step title="Copy the credentials.">
+
+Copy the app ID (`app_…`) and the client secret. On the **OAuth** tab allow `openid`, `profile`, `email`, `company:basic:read`, `forum:read`, `forum:post:create`, `chat:read` and `chat:message:create`. On the **Permissions** tab add `oauth:token_exchange`, without which Whop refuses the client secret.
+
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+
+The Settings form does not offer Whop, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+
+```json
+[
+  {
+    "provider": "whop",
+    "client_id": "app_your-app-id",
+    "client_secret": "your-client-secret"
+  }
+]
+```
+
+  </Step>
+  <Step title="Restart OpenPost, then open Accounts and connect.">
+
+Choose **Whop** and sign in with the account you want to use.
+
+  </Step>
+  <Step title="Send a test.">
+
+Use a forum or chat only your team can open. **Forum** or **Chat** in the platform settings lists the ones of your business.
+
+  </Step>
+</Steps>
+
+## Publish
+
+Choose **Forum** or **Chat**, then the one to post in. A forum post takes up to 20,000 characters, an optional title and can be pinned. A chat message takes up to 5,000 characters. Both take up to 10 pictures of 10 MB each. Videos are not supported yet.
+
+## Troubleshoot
+
+### Whop refuses the connection after sign-in
+
+Check that the app has the `oauth:token_exchange` permission and that every scope above is allowed.
+
+### No forum or chat is listed
+
+The connected person must belong to the business and be allowed to see the forum or chat, and the business needs a forum or chat app. Reconnect after adding one.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

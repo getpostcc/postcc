@@ -3,6 +3,7 @@ package providerwrite
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -64,6 +65,37 @@ func TestAmbiguousWriteIsTerminalWithoutReconciliation(t *testing.T) {
 	require.Equal(t, StatusAmbiguous, attempt.Status)
 	require.Equal(t, string(platform.PublishRetryNever), attempt.RetrySafety)
 	require.Empty(t, attempt.SafeErrorCode)
+}
+
+// The request broke off because of our own file, so nothing arrived.
+func TestAWriteWhoseOwnFileBrokeOffIsSentAgain(t *testing.T) {
+	db := newProviderWriteTestDB(t)
+	service := New(db)
+	input := providerWriteTestInput(t, "torn-file")
+	broken := true
+	send := func(_ context.Context, control *Control) (platform.PublishResult, error) {
+		prepared := platform.PublishResult{ProviderState: "create_post", RetrySafety: platform.PublishRetryNever}
+		require.NoError(t, control.Begin(prepared))
+		if broken {
+			return prepared, fmt.Errorf("tumblr post: %w", &platform.LocalMediaError{Err: io.ErrUnexpectedEOF})
+		}
+		return platform.AcceptedPublishResult("external-1"), nil
+	}
+
+	_, err := service.Execute(t.Context(), input, send, nil)
+	var local *platform.LocalMediaError
+	require.ErrorAs(t, err, &local)
+	require.False(t, IsAmbiguous(err))
+	attempt := latestProviderWriteAttempt(t, db, input.OperationID)
+	require.Equal(t, StatusDefiniteFailure, attempt.Status)
+	require.Equal(t, string(platform.PublishSubmissionNotSent), attempt.SubmissionState)
+	require.Equal(t, string(platform.PublishRetrySafe), attempt.RetrySafety)
+	require.Equal(t, "local_media", attempt.SafeErrorClass)
+
+	broken = false
+	result, err := service.Execute(t.Context(), input, send, nil)
+	require.NoError(t, err)
+	require.Equal(t, "external-1", result.ExternalID)
 }
 
 func TestIdempotentRetryRepeatsTheKeyAndTheTimeOfTheOperation(t *testing.T) {

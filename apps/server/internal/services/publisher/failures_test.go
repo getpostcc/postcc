@@ -40,6 +40,7 @@ func TestClassifyFailureUsesStableTaxonomyAndRetryPolicy(t *testing.T) {
 		{"media terminal", &platform.MediaUploadError{RetryClassification: platform.MediaRetryTerminal, Err: errors.New("processing failed")}, FailureProviderProcessing, false, FailureActionEdit, ""},
 		{"Pinterest ambiguous creation", &platform.HTTPError{StatusCode: 400, Code: "pinterest:create_timeout:21"}, FailureProviderProcessing, false, FailureActionProvider, "Check Pinterest"},
 		{"Pinterest temporary refusal", &platform.HTTPError{StatusCode: 400, Code: "pinterest:temporarily_refused:1"}, FailureProviderServer, true, FailureActionRetry, ""},
+		{"Pinterest personal account", &platform.HTTPError{StatusCode: 403, Code: platform.PinterestPersonalAccountCode}, FailurePermission, false, FailureActionReconnect, "business account"},
 		{"LinkedIn duplicate", &platform.HTTPError{StatusCode: 422, Code: "linkedin:duplicate_content"}, FailureDuplicateContent, false, FailureActionEdit, "Check LinkedIn"},
 		{"Threads invalid attachment", &platform.HTTPError{StatusCode: 400, Code: "meta:invalid_link_attachment:4279047", Subcode: "4279047"}, FailureValidation, false, FailureActionEdit, "invalid link attachment"},
 		{"Threads carousel media download", fmt.Errorf("threads %w", &platform.MediaItemError{Index: 7, Operation: platform.MediaItemCreateContainer, Err: &platform.HTTPError{StatusCode: 400, Code: "meta:media_download_failed:1:2207052", Subcode: "2207052"}}), FailureProviderProcessing, false, FailureActionRetry, "could not download carousel item 7"},

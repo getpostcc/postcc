@@ -25,12 +25,7 @@ export const expectedReleaseAssets = Object.freeze([
     `openpost-mcp-${os}-${architecture}${extension}`,
     `openpost-mcp-${os}-${architecture}${extension}.sha256`,
   ]),
-  "openpost-app-android.apk",
 ]);
-
-export const coreReleaseAssets = Object.freeze(
-  expectedReleaseAssets.filter((name) => name !== "openpost-app-android.apk"),
-);
 
 function normalizeNotes(value) {
   return String(value ?? "")
@@ -67,14 +62,10 @@ export function validateRelease(release, options) {
   }
 
   const expected = new Set(
-    (options.core === true ? coreReleaseAssets : expectedReleaseAssets).filter(
+    expectedReleaseAssets.filter(
       (name) => options.cli !== false || !/^openpost-(cli|mcp)-/.test(name),
     ),
   );
-  // The core check runs while the parallel Android job may already have
-  // uploaded the APK, so unknown means outside the full set, not outside the
-  // required subset. Missing-asset enforcement below stays scoped to the
-  // required subset.
   const known = new Set(expectedReleaseAssets);
   const seen = new Set();
   for (const asset of release.assets) {
@@ -107,7 +98,7 @@ function option(name) {
 async function main() {
   if (process.argv[2] !== "verify") {
     throw new Error(
-      "usage: release-assets.mjs verify --release-json FILE --tag TAG --notes-file FILE [--complete] [--core] [--published] [--no-cli]",
+      "usage: release-assets.mjs verify --release-json FILE --tag TAG --notes-file FILE [--complete] [--published] [--no-cli]",
     );
   }
   const releaseJSON = option("--release-json");
@@ -120,18 +111,16 @@ async function main() {
     readFile(releaseJSON, "utf8"),
     readFile(notesFile, "utf8"),
   ]);
-  const core = process.argv.includes("--core");
   const problems = validateRelease(JSON.parse(releaseSource), {
     tag,
     notes,
-    complete: process.argv.includes("--complete") || core,
-    core,
+    complete: process.argv.includes("--complete"),
     cli: !process.argv.includes("--no-cli"),
     published: process.argv.includes("--published"),
   });
   if (problems.length > 0) throw new Error(problems.join("; "));
   console.log(
-    `Verified ${process.argv.includes("--published") ? "published" : "draft"} release ${tag} with ${core ? "core" : process.argv.includes("--complete") ? "all" : "only expected"} assets.`,
+    `Verified ${process.argv.includes("--published") ? "published" : "draft"} release ${tag} with ${process.argv.includes("--complete") ? "all" : "only expected"} assets.`,
   );
 }
 

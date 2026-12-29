@@ -6,6 +6,7 @@
   import FacebookPreview from "./FacebookPreview.svelte";
   import InstagramPreview from "./InstagramPreview.svelte";
   import LinkedInPreview from "./LinkedInPreview.svelte";
+  import ChannelPreview, { isChannelPlatform } from "./ChannelPreview.svelte";
   import CommunityPreview from "./CommunityPreview.svelte";
   import MicroPreview from "./MicroPreview.svelte";
   import { platformNames, type PreviewModel, type PreviewScheme } from "./model";
@@ -139,6 +140,8 @@
     <DiscordPreview {model} {compact} />
   {:else if model.platform === "telegram"}
     <TelegramPreview {model} {compact} />
+  {:else if isChannelPlatform(model.platform)}
+    <ChannelPreview {model} platform={model.platform} {compact} />
   {/if}
 </div>
 

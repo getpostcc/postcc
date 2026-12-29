@@ -262,7 +262,11 @@
 								</span>
 							</label>
 							{#if setting.control === 'select' || setting.control === 'remote_picker' || setting.type === 'select'}
-								<div class={inlineSingleField ? 'w-full sm:w-auto sm:min-w-52 sm:shrink-0' : ''}>
+								<div
+									class={inlineSingleField
+										? 'w-full sm:w-auto sm:max-w-full sm:min-w-52 sm:shrink-0'
+										: ''}
+								>
 									<AppSelect
 										id="required-{account.id}-{setting.key}"
 										value={valueAsString(account.id, setting.key)}

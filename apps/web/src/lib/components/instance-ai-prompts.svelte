@@ -13,7 +13,6 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { Label } from '@openpost/ui/components/label';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
@@ -30,6 +29,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Prompt = components['schemas']['AIPromptResponse'];
 	type PromptsResponse = components['schemas']['AIPromptsResponse'];
@@ -127,10 +127,7 @@
 	}
 
 	function formatDate(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	async function load() {

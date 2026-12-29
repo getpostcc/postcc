@@ -23,6 +23,7 @@
 	import { prepareImageAIRequest, applyImageAIResult } from '../ai-images';
 	import { useImageEditor } from '../editor.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import IconTooltip from './icon-tooltip.svelte';
 
 	let {
@@ -422,7 +423,7 @@
 									</div>
 									{#if selected.error_message}<InlineNotice
 											tone={selected.state === 'saving' ? 'info' : 'warning'}
-											message={selected.error_message}
+											message={serverText(selected.error_message)}
 										/>{/if}
 									{#if previewID}<img
 											src={getAuthenticatedMediaURL(`/media/${previewID}`)}

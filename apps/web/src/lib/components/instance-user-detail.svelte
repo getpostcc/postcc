@@ -16,6 +16,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { adminQueryAPI } from '#lib/query/admin.ts';
 	import { planUsageAmount } from '#lib/settings/plan-usage.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Props = ComponentProps<typeof InstanceUserActionCell>;
 
@@ -69,7 +70,7 @@
 		if (!value) return '—';
 		const date = new Date(value);
 		if (Number.isNaN(date.getTime())) return '—';
-		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'medium' }).format(date);
+		return formatWorkspaceTime(date, { dateStyle: 'medium' });
 	}
 </script>
 

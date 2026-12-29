@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import Disclosure from '../disclosure.svelte';
 	import type { AIPlatformStrategy } from './ai-build-metadata';
@@ -89,7 +90,7 @@
 				</p>
 				{#if destination.warnings?.length}
 					<p class="mt-1 text-amber-700 dark:text-amber-300">
-						{destination.warnings.join(' ')}
+						{destination.warnings.map(serverText).join(' ')}
 					</p>
 				{/if}
 			</div>

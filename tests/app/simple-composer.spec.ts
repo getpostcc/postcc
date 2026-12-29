@@ -1856,6 +1856,12 @@ test.describe("simple publish page on a phone", () => {
     const auth = await registerUser(request, `simple-label-${randomUUID()}@example.com`);
     const empty = await createWorkspace(request, auth.token, "No account");
     const workspace = await createWorkspace(request, auth.token, "One account");
+    // Another zone than this device's stands beside the time, and this one has the longest name.
+    const zone = await request.patch(`/api/v1/workspaces/${workspace.id}/settings`, {
+      headers: { Authorization: `Bearer ${auth.token}` },
+      data: { timezone: "Asia/Kolkata" },
+    });
+    expect(zone.ok()).toBe(true);
     const account = randomUUID();
     execute(
       `INSERT INTO social_accounts (id,workspace_id,slug,platform,account_id,account_username,access_token_encrypted,is_active) VALUES ('${account}','${workspace.id}','label-${account}','bluesky','${account}','studio','\\x00',true);`,
@@ -1863,7 +1869,7 @@ test.describe("simple publish page on a phone", () => {
     await answerForBluesky(page, account);
     await authenticatePage(page, auth.token, { interfaceMode: "simple" });
     const at = new Date(Date.now() + 300 * 24 * 60 * 60 * 1000);
-    at.setUTCHours(23, 45, 0, 0);
+    at.setUTCHours(18, 15, 0, 0); // 23:45 in the workspace
     const post = await createPublication(request, auth.token, workspace.id, "Late in the year.", {
       social_account_ids: [account],
       scheduled_at: at.toISOString(),

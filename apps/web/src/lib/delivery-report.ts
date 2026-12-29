@@ -2,6 +2,7 @@ import type { components } from '#lib/api/types.js';
 import { deliveryState } from '#lib/delivery-outcome.ts';
 import { deliveryStateLabel } from '#lib/delivery-presentation.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { serverText } from '#lib/server-text.svelte.ts';
 
 type Destination = NonNullable<components['schemas']['PublicationResponse']['renditions']>[number];
 
@@ -36,7 +37,7 @@ export function buildDeliveryReport(
 			`${m.common_status()}: ${deliveryStateLabel(deliveryState(destination))}`
 		);
 		if (destination.error_message) {
-			lines.push(`${m.activity_report_reason()}: ${destination.error_message}`);
+			lines.push(`${m.activity_report_reason()}: ${serverText(destination.error_message)}`);
 		}
 		const kind = delivery?.error_kind || destination.error_kind;
 		const code = delivery?.error_code || destination.error_code;

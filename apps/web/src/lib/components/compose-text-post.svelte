@@ -304,6 +304,7 @@
 		SocialSet,
 		ValidationIssue
 	} from './compose/composer-host';
+	import { foreignZone, formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	interface Props {
 		initialToolDraft?: PreparedToolDraft | null;
@@ -4807,7 +4808,9 @@
 	function formatScheduleLabel(day: CalendarDate, time: string | null): string {
 		const now = workspaceClock(scheduleTimezoneLabel).date;
 		const diffDays = day.compare(now);
-		const timeSuffix = time ? ` ${formatWallClockTime(time)}` : '';
+		const at = time ? workspaceScheduleToISO(day, time, scheduleTimezoneLabel) : undefined;
+		const zone = at ? foreignZone(at, scheduleTimezoneLabel) : '';
+		const timeSuffix = time ? ` ${formatWallClockTime(time)}${zone && ` ${zone}`}` : '';
 
 		if (diffDays === 0) return `${m.common_today()}${timeSuffix}`;
 		if (diffDays === 1) return `${m.common_tomorrow()}${timeSuffix}`;
@@ -4890,10 +4893,19 @@
 		return formatScheduleLabel(date, time);
 	});
 
+	const titledNetworks = new Set([
+		'dribbble',
+		'lemmy',
+		'peertube',
+		'piefed',
+		'pinterest',
+		'reddit',
+		'youtube'
+	]);
+
 	function nativePreviewTitle(account: SocialAccount): string | undefined {
 		const provider = getPlatformKey(account.platform);
-		if (!['youtube', 'peertube', 'pinterest', 'lemmy', 'piefed', 'reddit'].includes(provider))
-			return undefined;
+		if (!titledNetworks.has(provider)) return undefined;
 		const values = settingsForAccount(account);
 		return String(
 			values.title ||
@@ -6471,6 +6483,9 @@
 			scheduleBlockedReason={scheduleDisabledReason}
 			scheduleLabel={selectedDate && selectedTime ? formatScheduledDisplay() : ''}
 			queueSlot={planSlotLabel}
+			timesNameZone={[getScheduledAt(), planChoice.slot?.at].some(
+				(at) => at && foreignZone(at, scheduleTimezoneLabel)
+			)}
 			plans={planChoice.options}
 			planId={planChoice.planId}
 			onPlanChange={(id) => (planChoice.planId = id)}
@@ -6753,7 +6768,7 @@
 							{#if requestedChanges.decided_at}<time
 									class="text-xs opacity-80"
 									datetime={requestedChanges.decided_at}
-									>{new Date(requestedChanges.decided_at).toLocaleString()}</time
+									>{formatWorkspaceTime(requestedChanges.decided_at)}</time
 								>{/if}
 							{#snippet actions()}
 								<Button variant="ghost" size="sm" onclick={openClientReview}

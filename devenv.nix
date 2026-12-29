@@ -37,10 +37,10 @@ in
   env.GOTOOLCHAIN = "auto";
 
   # PostgreSQL 17 (contrib ships citext, pg_trgm and unaccent) is the only
-  # database OpenPost supports, so it runs with every `devenv up`. The
-  # `openpost` role is a superuser: Go tests clone a template database per test
-  # (CREATE DATABASE) and one helper needs `session_replication_role`. `openpost`
-  # is the admin database for tests; `openpost_dev` is the dev server's database.
+  # database OpenPost supports, so it runs with every `devenv up`. It holds
+  # `openpost_dev`, the dev server's database; `openpost` only creates the role.
+  # Tests never use this server: they create and drop databases all day and run
+  # with fsync off, so `scripts/test-postgres.mjs` starts another one for them.
   # The role attributes apply when the data directory is first created; delete
   # .devenv/state/postgres to re-initialize an older one.
   services.postgres = {
@@ -62,7 +62,6 @@ in
     ];
     initialScript = "ALTER ROLE openpost SUPERUSER CREATEDB;";
   };
-  env.OPENPOST_TEST_POSTGRES_URL = "postgres://openpost:openpost@127.0.0.1:${toString config.env.PGPORT}/openpost?sslmode=disable";
 
   process.proxy.enable = true;
   processes = {
@@ -99,8 +98,8 @@ in
     };
   };
 
-  # `devenv up --profile hosted` adds S3-compatible storage next to the default
-  # PostgreSQL. Then run `bash scripts/test-hosted-data-plane.sh`.
+  # `devenv up --profile hosted -d rustfs` runs S3-compatible storage. Then run
+  # `bash scripts/test-hosted-data-plane.sh`, which starts the test PostgreSQL.
   profiles.hosted.module =
     { config, ... }:
     {

@@ -114,6 +114,8 @@
 		scheduleLabel: string;
 		/** The chosen posting plan's next free time when it is known. */
 		queueSlot: string;
+		/** Whether a zone stands beside those times, because this device's clock reads differently. */
+		timesNameZone: boolean;
 		plans: { id: string; name: string }[];
 		planId: string;
 		onPlanChange: (id: string) => void;
@@ -211,6 +213,7 @@
 		scheduleBlockedReason,
 		scheduleLabel,
 		queueSlot,
+		timesNameZone,
 		plans,
 		planId,
 		onPlanChange,
@@ -1312,8 +1315,15 @@
 							/>
 						</span>
 					{/if}
-					<!-- In a narrow bar a long label takes two lines, which fit the height the button always has. -->
-					<span class={['@max-4xl/bar:text-balance', busy && 'opacity-0']}>{primaryLabel}</span>
+					<!-- In a narrow bar a long label takes two lines, which fit the height the button always has.
+						With a zone beside the time it needs smaller type for that. -->
+					<span
+						class={[
+							'@max-4xl/bar:text-balance',
+							timesNameZone && mode !== 'now' && '@max-4xl/bar:text-[12px]',
+							busy && 'opacity-0'
+						]}>{primaryLabel}</span
+					>
 				</Button>
 			{:else}
 				<div class="min-w-0 flex-1 basis-64 text-sm text-muted-foreground">{@render notices()}</div>

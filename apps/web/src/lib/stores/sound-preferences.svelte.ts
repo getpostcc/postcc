@@ -9,7 +9,7 @@ import {
 	type SoundName,
 	type ThemeName
 } from 'cuelume';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 const STORAGE_KEY = 'openpost:interface-sounds';
 
 export const INTERFACE_SOUND_THEMES = ['signature', 'velvet', 'crisp'] as const;
@@ -35,7 +35,7 @@ export const DEFAULT_INTERFACE_SOUND_SETTINGS: InterfaceSoundSettings = {
 };
 
 const storedSettingsSchema = z.object({
-	version: z.literal(1).optional(),
+	version: z.optional(z.literal(1)),
 	enabled: z.boolean(),
 	volume: z.number(),
 	theme: z.enum(INTERFACE_SOUND_THEMES)

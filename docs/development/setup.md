@@ -75,12 +75,11 @@ executables such as esbuild can start.
 Use `devenv up -d` for the Devenv proxy and its separate PostgreSQL 17
 service. Find the app hostname with `devenv eval processes.frontend.proxy.hostname`.
 The proxy needs Devenv 2.4 or newer and can request sudo on Linux to bind port 80.
-The app uses `openpost_dev` and tests use the `openpost` admin database.
-These services keep their own data separate from `bun dev`. Stop them with
-`devenv down`.
+The app uses `openpost_dev`. Tests do not use this server; they start their own
+(see [Testing](testing.md)). These services keep their own data separate from
+`bun dev`. Stop them with `devenv down`.
 
-`devenv up --profile hosted -d postgres rustfs` adds S3-compatible storage to
-the default PostgreSQL. Run
+`devenv up --profile hosted -d rustfs` runs S3-compatible storage. Run
 `devenv --profile hosted shell -- bash scripts/test-hosted-data-plane.sh` for the
 same migration, queue and object-storage tests CI runs, then `devenv down`.
 
@@ -112,8 +111,8 @@ tasks delete entries untouched for 14 days.
 
 Frontend Turbo entries omit the immutable editor model and audio trees. A cache
 restore links the current tracked files into the complete frontend artifact
-before Go packaging, and generated SvelteKit, Go embed, and Android trees share
-those files when the filesystem supports hard links. CI keeps its Turbo cache
+before Go packaging, and generated SvelteKit and Go embed trees share those
+files when the filesystem supports hard links. CI keeps its Turbo cache
 ephemeral because exact-run source-map uploads must still execute, and jobs that
 do not build the application omit the large editor trees from their partial
 checkout. Use `docker-cache-status` and `docker-cache-prune` to inspect Docker

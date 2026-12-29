@@ -38,6 +38,9 @@ type FacebookAdapter struct {
 	// scopes narrows the authorization request to the permissions the
 	// operator's app is approved for; empty asks for all of facebookScopes.
 	scopes []string
+	// configID names a Facebook Login for Business configuration, which then
+	// holds the permissions instead of scopes.
+	configID string
 }
 
 func NewFacebookAdapter(clientID, clientSecret, redirectURI string) *FacebookAdapter {
@@ -69,6 +72,9 @@ func (f *FacebookAdapter) graphURL(path string) string {
 }
 
 func (f *FacebookAdapter) GenerateAuthURL(state string) (string, map[string]string) {
+	if f.configID != "" {
+		return metaConfiguredLoginURL(f.graphVersion, f.clientID, f.redirectURI, f.configID, state), nil
+	}
 	params := url.Values{}
 	params.Set(oauthParamClientID, f.clientID)
 	params.Set(oauthParamRedirectURI, f.redirectURI)
@@ -83,8 +89,34 @@ func (f *FacebookAdapter) GenerateAuthURL(state string) (string, map[string]stri
 	return facebookOAuthBaseURL + "/" + f.graphVersion + "/dialog/oauth?" + params.Encode(), nil
 }
 
+// metaConfiguredLoginURL opens the dialog of a Facebook Login for Business
+// configuration. Meta forces newer apps onto these: the configuration's
+// config_id replaces the scope list, and auth_type has no meaning there.
+// System-user configurations default to another response type, so Meta only
+// honours response_type=code with the override.
+// https://developers.facebook.com/docs/facebook-login/facebook-login-for-business
+func metaConfiguredLoginURL(graphVersion, clientID, redirectURI, configID, state string) string {
+	params := url.Values{}
+	params.Set(oauthParamClientID, clientID)
+	params.Set(oauthParamRedirectURI, redirectURI)
+	params.Set("response_type", oauthResponseType)
+	params.Set("override_default_response_type", "true")
+	params.Set("config_id", configID)
+	params.Set("state", state)
+	return facebookOAuthBaseURL + "/" + graphVersion + "/dialog/oauth?" + params.Encode()
+}
+
 func (f *FacebookAdapter) ExchangeCode(ctx context.Context, code string, _ map[string]string) (*TokenResult, error) {
-	token, err := exchangeMetaAuthCode(ctx, f.graphURL, f.clientID, f.clientSecret, f.redirectURI, "facebook", code)
+	token, err := exchangeMetaCode(ctx, f.graphURL, f.clientID, f.clientSecret, f.redirectURI, "facebook", code)
+	if err != nil {
+		return nil, err
+	}
+	if f.configID != "" {
+		if err := f.requireConfiguredUserToken(ctx, token.AccessToken); err != nil {
+			return nil, err
+		}
+	}
+	token, err = exchangeMetaLongLivedToken(ctx, f.graphURL, f.clientID, f.clientSecret, "facebook", token.AccessToken)
 	if err != nil {
 		return nil, err
 	}
@@ -95,12 +127,21 @@ func (f *FacebookAdapter) ExchangeCode(ctx context.Context, code string, _ map[s
 	return tokenWithGrantedScopes(token, scopes), nil
 }
 
-func exchangeMetaAuthCode(ctx context.Context, graphURL func(string) string, clientID, clientSecret, redirectURI, providerName, code string) (*TokenResult, error) {
-	token, err := exchangeMetaCode(ctx, graphURL, clientID, clientSecret, redirectURI, providerName, code)
+// requireConfiguredUserToken accepts only a configuration that issues user
+// access tokens. Pages are found through the person who signed in, and a
+// system-user token stands for a business instead.
+func (f *FacebookAdapter) requireConfiguredUserToken(ctx context.Context, accessToken string) error {
+	inspected, err := inspectMetaToken(ctx, f.graphURL, f.clientID, f.clientSecret, "facebook configured login", accessToken)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return exchangeMetaLongLivedToken(ctx, graphURL, clientID, clientSecret, providerName, token.AccessToken)
+	if !inspected.IsValid || inspected.AppID != f.clientID {
+		return fmt.Errorf("facebook configured login token is invalid for this app")
+	}
+	if inspected.Type != "USER" {
+		return fmt.Errorf("facebook login configuration must issue user access tokens, not %q", inspected.Type)
+	}
+	return nil
 }
 
 // exchangeMetaCode redeems an authorization code without converting the

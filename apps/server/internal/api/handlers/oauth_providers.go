@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/config"
+	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publishingconnections"
@@ -179,8 +180,34 @@ func (h *OAuthHandler) ListProviders(api huma.API) {
 			}
 			infos = append(infos, h.connectorProviderAvailability(input.WorkspaceID)...)
 		}
+		if h.hosted {
+			var err error
+			infos, err = h.withoutHostedUnsupported(ctx, input.WorkspaceID, infos)
+			if err != nil {
+				return nil, huma.Error500InternalServerError("failed to load connected accounts")
+			}
+		}
 		return &ListProvidersOutput{Body: infos}, nil
 	})
+}
+
+// withoutHostedUnsupported drops what leftOutOfHostedCatalog hides. Without a
+// workspace nobody knows which accounts are meant, so only the person counts.
+func (h *OAuthHandler) withoutHostedUnsupported(ctx context.Context, workspace string, infos []ProviderInfo) ([]ProviderInfo, error) {
+	var connected []string
+	if workspace != "" {
+		if err := h.db.NewSelect().Model((*models.SocialAccount)(nil)).
+			ColumnExpr("DISTINCT platform").
+			Where("workspace_id = ?", workspace).
+			Where("is_active = ?", true).
+			Scan(ctx, &connected); err != nil {
+			return nil, err
+		}
+	}
+	return slices.DeleteFunc(infos, func(info ProviderInfo) bool {
+		connectable := info.Readiness.Connectable || info.ZernioAvailable || info.InstallationID != ""
+		return leftOutOfHostedCatalog(info.Platform, connectable, slices.Contains(connected, info.Platform))
+	}), nil
 }
 
 func (h *OAuthHandler) providerAvailability(contexts ...context.Context) []ProviderInfo {

@@ -17,7 +17,6 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import { writeClipboardText } from '#lib/clipboard.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { developerDocsURL } from '#lib/product-site.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { readQueryErrorMessage } from '#lib/query/error-message.ts';
@@ -31,6 +30,7 @@
 	} from '#lib/query/workspace-webhooks.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let { workspaceId, workspaceName }: { workspaceId: string; workspaceName: string } = $props();
 
@@ -105,10 +105,7 @@
 	}
 
 	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	type DeliveryResult = { label: string; good: boolean };

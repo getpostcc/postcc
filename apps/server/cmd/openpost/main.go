@@ -628,6 +628,7 @@ func main() {
 		DisableTikTokDisplayAPI:       cfg.DisableTikTokDisplayAPI,
 		DisableTikTokDirectPost:       cfg.DisableTikTokDirectPost,
 		DisableTikTokInboxUpload:      cfg.DisableTikTokInboxUpload,
+		TikTokDirectPostWorkspaces:    cfg.TikTokDirectPostWorkspaces,
 	})
 	if err != nil {
 		fatalfWithDiagnostics(diagnosticsReporter, "failed to build provider app registry: %v", err)

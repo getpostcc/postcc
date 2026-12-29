@@ -61,6 +61,12 @@ Direct messages, Comments and replies, and Grow are not available for TikTok. An
 
 OpenPost requests both posting scopes by default. Set `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true` to stop requesting `video.upload` and offer only Direct Post, or `OPENPOST_DISABLE_TIKTOK_DIRECT_POST=true` to stop requesting `video.publish` and offer only Upload. Setting both is rejected at startup and when saving instance settings. The capability resolver lists only the enabled posting method, marks destinations saved with a disabled method as unavailable, publication validation reports `setting_option_unavailable`, and the adapter refuses the disabled method before calling TikTok. Reconnect accounts after changing the scopes.
 
+## Direct Post for some workspaces only
+
+Set `OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES` to a comma-separated list of workspace IDs to keep Direct Post to those workspaces. Every other workspace is offered only Upload. This suits the time in which TikTok reviews the app: the reviewers' workspace can show Direct Post while everybody else sends to the inbox. The variable is empty by default, which leaves Direct Post open to every workspace.
+
+The OAuth scopes stay the same, so nobody has to reconnect when the list changes. A post that was scheduled with Direct Post in a workspace that is not on the list is refused before OpenPost calls TikTok, and the post asks for Upload. The list needs inbox upload, so it cannot be combined with `OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD=true`; the server does not start with both. TikTok accounts connected through a publishing connection are not affected.
+
 ## Without Display API approval
 
 Apps without Display API approval can still connect and publish with `user.info.basic` and the scopes of the enabled posting modes (`video.publish`, `video.upload`). Set `OPENPOST_DISABLE_TIKTOK_DISPLAY_API=true` so OAuth requests only those scopes. OpenPost still reads the basic TikTok identity, including its display name and avatar; the username field, analytics, and public video ID reconciliation need Display API scopes. Without those scopes, analytics report the missing permissions and completed Direct Post videos keep the provider publish ID when OpenPost cannot reconcile a public video ID.

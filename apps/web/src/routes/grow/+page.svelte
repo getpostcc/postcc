@@ -42,7 +42,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	import { Button } from '@openpost/ui/components/button';
 	import * as Select from '@openpost/ui/components/select';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatSocialAccountName, getPlatformName } from '#lib/utils.ts';
 	import {
 		compatibleAccounts,
@@ -64,6 +63,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	} from '#lib/growth-helpers.ts';
 	import { captureTelemetryEvent } from '@openpost/telemetry';
 	import { isFeatureEffective, staleGrowReasonDetail } from '#lib/feature-disabled.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let selectedAccountID = $state<string | null>(null);
 	let items = $state.raw<RecommendationView[]>([]);
@@ -87,7 +87,6 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	let appliedGrowthScope = '';
 	const growthPollingInterval = 5000;
 
-	const localeTag = $derived(getLocaleTag());
 	const workspaceID = $derived(workspaceCtx.currentWorkspace?.id ?? '');
 	const queryAccountID = $derived(
 		selectionWorkspaceID === workspaceID ? (selectedAccountID ?? '') : ''
@@ -637,16 +636,7 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 	}
 
 	function formatDate(dateStr: string): string {
-		try {
-			const d = new Date(dateStr);
-			if (Number.isNaN(d.getTime())) return dateStr;
-			return new Intl.DateTimeFormat(localeTag, {
-				dateStyle: 'medium',
-				timeStyle: 'short'
-			}).format(d);
-		} catch {
-			return dateStr;
-		}
+		return formatWorkspaceTime(dateStr) || dateStr;
 	}
 
 	function accountName(account: SocialAccount): string {

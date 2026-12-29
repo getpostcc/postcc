@@ -27,6 +27,7 @@
 		workspaceScheduleFromISO,
 		workspaceScheduleToISO
 	} from './compose/schedule-timezone';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 	let {
 		publicationIds,
 		workspaceId,
@@ -231,11 +232,7 @@
 		persist();
 	}
 	function formatDate(value: string) {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: 'medium',
-			timeStyle: 'short',
-			timeZone: timezone
-		}).format(new Date(value));
+		return formatWorkspaceTime(value, undefined, { timeZone: timezone });
 	}
 </script>
 

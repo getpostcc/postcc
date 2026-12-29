@@ -20,7 +20,7 @@ Scan reports remain in the GitHub Actions run for 14 days. They include lower-se
 
 Tag CI builds both release images with the tag and full Git SHA. The release workflow downloads the multi-architecture index and both platform digests from that successful CI run, checks each image's OCI labels, and promotes the index without rebuilding. Production must report the same tag and SHA at `/api/v1/version` and pass `/api/v1/ready`.
 
-GitHub release assets contain installable binaries and the signed Android APK. Internal build metadata and scan reports stay in Actions.
+GitHub release assets contain installable binaries. Internal build metadata and scan reports stay in Actions.
 
 ## Health and readiness
 

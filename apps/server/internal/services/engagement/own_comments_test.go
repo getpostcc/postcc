@@ -97,6 +97,14 @@ func TestPersistEngagementCommentsExcludesOwnRepliesAndDedupesNotifications(t *t
 	require.NoError(t, err)
 	require.Equal(t, int64(1), notifCount, "only one engagement notification should be emitted")
 
+	// Every later sync sees the same reply; the time it was first seen stays.
+	require.NoError(t, s.persistEngagementComments(t.Context(), rendition, account, publication, comments, now.Add(time.Minute)))
+	require.NoError(t, s.persistEngagementComments(t.Context(), rendition, account, publication, comments, now.Add(5*time.Minute)))
+	var answered models.EngagementItem
+	require.NoError(t, s.db.NewSelect().Model(&answered).Where("id = ?", items[0].ID).Scan(t.Context()))
+	require.True(t, answered.RepliedAt.Equal(now.Add(time.Minute)), "replied at %s", answered.RepliedAt)
+	require.True(t, answered.AutomationStoppedAt.Equal(now.Add(time.Minute)), "stopped at %s", answered.AutomationStoppedAt)
+
 	// Archive and mark the fan comment as read, then sync again 10 minutes later.
 	read, archived := true, true
 	require.NoError(t, s.SetEngagementState(t.Context(), Actor{UserID: "u"}, "w", []string{items[0].ID}, StateChange{Read: &read, Archived: &archived}))

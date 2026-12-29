@@ -11,7 +11,6 @@
 	import type { components } from '#lib/api/types.js';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		isKnownNotificationTopic,
 		notificationTopicIcon,
@@ -33,6 +32,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { relativeClock } from '../inbox-shared.svelte.ts';
 	import * as Tabs from '@openpost/ui/components/tabs';
+	import { formatWorkspaceTime, workspaceDay, workspaceDaysBetween } from '#lib/workspace-time.ts';
 
 	type NotificationAction = NonNullable<Notification['actions']>[number];
 	type ReadFilter = 'all' | 'unread' | 'read';
@@ -209,7 +209,7 @@
 		const difference = calendarDayDifference(date);
 		if (difference === 0) return 'today';
 		if (difference === 1) return 'yesterday';
-		return `date-${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+		return `date-${workspaceDay(date)}`;
 	}
 
 	function dateGroupLabel(date: Date): string {
@@ -217,14 +217,11 @@
 		const difference = calendarDayDifference(date);
 		if (difference === 0) return m.common_today();
 		if (difference === 1) return m.notifications_group_yesterday();
-		return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'full' }).format(date);
+		return formatWorkspaceTime(date, { dateStyle: 'full' });
 	}
 
 	function calendarDayDifference(date: Date): number {
-		const now = new Date();
-		const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-		const target = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-		return Math.round((today - target) / 86_400_000);
+		return workspaceDaysBetween(date, Date.now());
 	}
 </script>
 

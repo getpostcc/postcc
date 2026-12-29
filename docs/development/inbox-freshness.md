@@ -4,9 +4,9 @@ This page explains the server and client owners for Chats and Comments. Provider
 
 ## Keep reads inside the shared query owner
 
-Web and native consume stored data through `@openpost/query-catalog`. Opening a list or chat never calls the social provider directly. The canonical message page includes its conversation metadata, saved pagination cursor, and whether upstream history is available. Comment detail returns its item and known parent chain through `engagementDetailQueryOptions`.
+The web app consumes stored data through `@openpost/query-catalog`. Opening a list or chat never calls the social provider directly. The canonical message page includes its conversation metadata, saved pagination cursor, and whether upstream history is available. Comment detail returns its item and known parent chain through `engagementDetailQueryOptions`.
 
-`startInboxUpdates` runs only while its caller is foreground, online, and displaying Inbox. It sends activity heartbeats every 20 seconds and reads `/inbox/changes` with a maximum 25-second wait. The caller cancels it on identity, Workspace, view, connectivity, or visibility changes. Native also follows app state and screen focus. Responses from a prior identity cannot update the new identity's cache.
+`startInboxUpdates` runs only while its caller is foreground, online, and displaying Inbox. It sends activity heartbeats every 20 seconds and reads `/inbox/changes` with a maximum 25-second wait. The caller cancels it on identity, Workspace, view, connectivity, or visibility changes. Responses from a prior identity cannot update the new identity's cache.
 
 The runner cancels older in-flight message reads before applying committed events, so a late snapshot cannot overwrite a newer update. Cold reads restart after the observed commit. The runner patches known message IDs across cached pages, removes merged echo IDs, and updates open-chat conversation metadata. Server-filtered list membership is invalidated through the same query keys. Unseen historical messages do not append to the newest page. A history completion marker refreshes pagination while preserving cached rows. Incoming content must not steal scroll position from someone reading older messages.
 
@@ -36,8 +36,6 @@ Provider callbacks persist receipts before acknowledgement and enqueue an immedi
 
 ## Preserve one user operation across retries
 
-Native keeps drafts editable offline, disables Send and retry, and checks connectivity again before dispatch. Reconnection refreshes stored reads and enables the action, but never submits a saved draft. A definite disconnect during local admission restores the unsent draft.
-
 The client saves a random `client_operation_id` before submitting a DM or public reply. Admission binds it to the actor, Workspace and conversation or comment, plus a hash of the submitted content. An identical replay returns the original message or job. Reusing the ID with different content returns a conflict. Two intentional messages with identical text have different operation IDs.
 
 DM provider writes keep a stable fence based on the canonical local message ID. An echo received before the send response converges by remote message ID while retaining that local ID. The client reconciles optimistic rows using `client_operation_id`. Provider acceptance establishes Sent; it does not invent typing, delivery, or read state. Mastodon reply targets are captured at admission, so later incoming messages do not retarget a retry or change its provider-write fingerprint. Send finalization honors remote deletion identities even when deletion precedes the response or echo; it preserves the accepted receipt while redacting the canonical message.
@@ -54,4 +52,4 @@ The focused tests cover request replay, echo races, unread/archive behavior, sta
 devenv shell -- bash -c 'cd apps/server && go test ./internal/services/messaging ./internal/services/engagement ./internal/services/inboxchanges ./internal/services/providerinbox ./internal/services/oauth2messaging ./internal/queue ./internal/services/encryptionrotation'
 ```
 
-Set `OPENPOST_TEST_POSTGRES_URL` to a disposable local PostgreSQL database for tests that create isolated temporary schemas. Native screenshots use the maintained sample entry and flow in `apps/mobile/tests/screenshots/`; they prove rendering and interaction with sample data, not a live provider round trip. Mobile push notifications and encrypted XChat are outside this implementation.
+Set `OPENPOST_TEST_POSTGRES_URL` to a disposable local PostgreSQL database for tests that create isolated temporary schemas. Mobile push notifications and encrypted XChat are outside this implementation.

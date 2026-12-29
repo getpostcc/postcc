@@ -21,6 +21,7 @@ type destinationOptionsTestAdapter struct {
 	input       platform.DestinationOptionsInput
 	searchInput platform.PublishingOptionsInput
 	token       string
+	searchErr   error
 }
 
 func (a *destinationOptionsTestAdapter) ListDestinationOptions(_ context.Context, accessToken string, input platform.DestinationOptionsInput) (map[string][]platform.DestinationOption, error) {
@@ -34,6 +35,9 @@ func (a *destinationOptionsTestAdapter) ListDestinationOptions(_ context.Context
 func (a *destinationOptionsTestAdapter) SearchPublishingOptions(_ context.Context, accessToken string, input platform.PublishingOptionsInput) (platform.PublishingOptionsPage, error) {
 	a.token = accessToken
 	a.searchInput = input
+	if a.searchErr != nil {
+		return platform.PublishingOptionsPage{}, a.searchErr
+	}
 	return platform.PublishingOptionsPage{
 		Options:    []platform.DestinationOption{{Value: "playlist-2", Label: "Lisbon launches"}},
 		NextCursor: "next-page",
@@ -111,4 +115,39 @@ func TestThreadsLocationOptionsRequireLocationTaggingScope(t *testing.T) {
 	require.Contains(t, rec.Body.String(), "Reconnect this Threads account")
 	require.Empty(t, tokenSource.accountID)
 	require.Empty(t, adapter.token)
+}
+
+// The page shows the detail of a 400, and only its own fallback for a 502.
+func TestPinterestBoardsOfAPersonalAccountExplainTheRefusal(t *testing.T) {
+	t.Parallel()
+	db := testdb.New(t)
+	ctx := context.Background()
+	seedFKWorkspace(t, db, "ws-1", "", "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(ctx)
+	require.NoError(t, err)
+	_, err = db.NewInsert().Model(&models.SocialAccount{
+		ID: "pinterest-1", WorkspaceID: "ws-1", Slug: "pinterest-main", Platform: "pinterest",
+		AccountID: "maker", AccessTokenEnc: []byte("encrypted"), IsActive: true,
+	}).Exec(ctx)
+	require.NoError(t, err)
+
+	adapter := &destinationOptionsTestAdapter{}
+	e := echo.New()
+	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
+	NewDestinationOptionsHandler(db, testAuthenticator{}, map[string]platform.Adapter{"pinterest": adapter}, &destinationOptionsTokenSource{}).RegisterRoutes(api)
+	boards := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/accounts/pinterest-1/publishing-options/pinterest_boards", nil)
+		req.Header.Set("Authorization", "Bearer web-token")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+
+	adapter.searchErr = &platform.HTTPError{StatusCode: http.StatusForbidden, Code: platform.PinterestPersonalAccountCode}
+	rec := boards()
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), platform.PinterestPersonalAccountMessage)
+
+	adapter.searchErr = &platform.HTTPError{StatusCode: http.StatusForbidden, Code: "7"}
+	require.Equal(t, http.StatusBadGateway, boards().Code)
 }

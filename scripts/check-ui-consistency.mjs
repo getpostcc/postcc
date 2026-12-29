@@ -109,18 +109,6 @@ export function findDoubleMirroredIcons(repoRoot) {
 function main() {
   const repoRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
   const violations = findNativeFormControlViolations(repoRoot);
-  const nativeTextViolations = [];
-  for (const file of sourceFiles(resolve(repoRoot, "apps/mobile/src/app"), {
-    extensions: new Set([".tsx"]),
-    skipDirectoryNames: ["node_modules"],
-  })) {
-    const source = readFileSync(file, "utf8");
-    for (const match of source.matchAll(/import\s*\{([^}]+)\}\s*from\s*["']react-native["']/gu)) {
-      if (match[1].split(",").some((name) => /^Text(?:\s+as\s+\w+)?$/u.test(name.trim()))) {
-        nativeTextViolations.push(relative(repoRoot, file));
-      }
-    }
-  }
   const directionViolations = findPhysicalDirectionClasses(repoRoot);
   for (const violation of findDoubleMirroredIcons(repoRoot)) {
     directionViolations.push(violation);
@@ -134,15 +122,10 @@ function main() {
     );
   }
   if (directionViolations.length > 0) process.exitCode = 1;
-  if (
-    directionViolations.length > 0 &&
-    violations.length === 0 &&
-    nativeTextViolations.length === 0
-  )
-    return;
-  if (violations.length === 0 && nativeTextViolations.length === 0) {
+  if (directionViolations.length > 0 && violations.length === 0) return;
+  if (violations.length === 0) {
     process.stdout.write(
-      "ui-consistency: shared form primitives, native text and logical direction utilities cover page controls\n",
+      "ui-consistency: shared form primitives and logical direction utilities cover page controls\n",
     );
     return;
   }
@@ -152,11 +135,6 @@ function main() {
   );
   for (const violation of violations) {
     process.stderr.write(`- ${violation.file}:${violation.line} native <${violation.control}>\n`);
-  }
-  for (const file of nativeTextViolations) {
-    process.stderr.write(
-      `- ${file} use NativeText for Dynamic Type instead of react-native Text\n`,
-    );
   }
   process.exitCode = 1;
 }

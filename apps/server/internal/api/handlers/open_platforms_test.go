@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -135,14 +137,36 @@ func TestBootstrapNamesTheOpenPlatformsBeforeAnybodySignsIn(t *testing.T) {
 // connect. One that is added there alone would never reach the phone app.
 func TestTheHostedPlatformsAreThoseOfTheWebApp(t *testing.T) {
 	t.Parallel()
+	require.ElementsMatch(t, webPlatformSet(t, "hostedPlatforms"), hostedPlatforms)
+}
+
+// A platform nobody has sent a real post through yet is not named to anybody,
+// and the hosted service lets only its own people connect it.
+func TestPlatformsNotTriedYetAreLeftOutAndLimited(t *testing.T) {
+	t.Parallel()
+	unsupported := webPlatformSet(t, "hostedUnsupported")
+	require.ElementsMatch(t, unsupported, slices.Collect(maps.Keys(hostedUnsupported)))
+
+	deployment, err := os.ReadFile("../../../../../deploy/postcc-cloudflare/wrangler.jsonc")
+	require.NoError(t, err)
+	setting := regexp.MustCompile(`"OPENPOST_LIMITED_PROVIDERS": "([a-z,]+)"`).FindSubmatch(deployment)
+	require.NotNil(t, setting)
+	limited := strings.Split(string(setting[1]), ",")
+	require.Subset(t, limited, unsupported)
+	require.NoError(t, providerreadiness.ValidateLimitedProviders(limited))
+}
+
+// webPlatformSet reads a set of platform names from the web app's source.
+func webPlatformSet(t *testing.T, name string) []string {
+	t.Helper()
 	source, err := os.ReadFile("../../../../web/src/lib/components/account-presentation.ts")
 	require.NoError(t, err)
-	set := regexp.MustCompile(`(?s)const hostedPlatforms = new Set\(\[(.*?)\]\)`).FindSubmatch(source)
+	set := regexp.MustCompile(`(?s)const ` + name + ` = new Set\(\[(.*?)\]\)`).FindSubmatch(source)
 	require.NotNil(t, set)
 	quoted := regexp.MustCompile(`'([a-z]+)'`).FindAllSubmatch(set[1], -1)
 	names := make([]string, 0, len(quoted))
 	for _, name := range quoted {
 		names = append(names, string(name[1]))
 	}
-	require.ElementsMatch(t, names, hostedPlatforms)
+	return names
 }

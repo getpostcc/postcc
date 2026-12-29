@@ -61,3 +61,13 @@ func rejectScopes(app AppConfig) error {
 	}
 	return fmt.Errorf("%s provider app does not support scopes", app.Provider)
 }
+
+// rejectScopesBesideConfiguration fails when an app names both a Facebook
+// Login for Business configuration and a scope list: the configuration holds
+// the permissions, and a list beside it would be silently ignored.
+func rejectScopesBesideConfiguration(app AppConfig) error {
+	if app.ConfigID == "" || len(app.Scopes) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%s provider app with config_id takes its permissions from that configuration, not scopes", app.Provider)
+}

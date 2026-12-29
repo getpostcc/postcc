@@ -107,6 +107,8 @@ func (s *Service) EnqueuePendingAnalysis(ctx context.Context) error {
 		Column("id").
 		Where("(mime_type LIKE 'video/%' OR mime_type LIKE 'audio/%')").
 		Where("processing_status != ?", "uploading").
+		// An upload that failed left its row and no file to analyze.
+		Where("NOT (file_hash LIKE ? AND processing_status = ?)", "pending:%", statusFailed).
 		WhereGroup(" AND ", func(query *bun.SelectQuery) *bun.SelectQuery {
 			return query.
 				Where("analysis_status = ?", statusPending).

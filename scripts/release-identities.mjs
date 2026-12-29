@@ -1,23 +1,19 @@
 #!/usr/bin/env bun
-// Release identities that must change with the source: the npm CLI wrapper
-// pins the GitHub release it downloads, and the Android build must advance when
-// a mobile input changed. Both follow from `git diff` alone, so `release ship`
-// prepares them before it pushes and tag CI only re-checks them. Checking them
-// first on tag CI used to burn the tag and cost a new patch release.
+// The release identity that must change with the source: the npm CLI wrapper
+// pins the GitHub release it downloads. It follows from `git diff` alone, so
+// `release ship` prepares it before it pushes and tag CI only re-checks it.
+// Checking it first on tag CI used to burn the tag and cost a new patch release.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readMobileIdentity, requireReleaseMobileIdentity } from "./mobile-release.mjs";
-import { distributionPlan, mobileChanged } from "./release-distribution-plan.mjs";
+import { distributionPlan } from "./release-distribution-plan.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const files = {
   cliPackage: "packages/cli/package.json",
   cliVersion: "packages/cli/src/version.ts",
-  mobileConfig: "apps/mobile/app.json",
-  mobilePackage: "apps/mobile/package.json",
 };
 
 function bumpPatch(version) {
@@ -69,36 +65,6 @@ export function planReleaseIdentities({ paths, tag, read, readPrevious }) {
       notes.push(`CLI wrapper ${version} pins ${tag}`);
     }
   }
-  if (mobileChanged(paths)) {
-    const configText = read(files.mobileConfig);
-    const packageText = read(files.mobilePackage);
-    const current = readMobileIdentity(JSON.parse(configText), JSON.parse(packageText));
-    const previous = readMobileIdentity(JSON.parse(readPrevious(files.mobileConfig)));
-    if (current.version_code <= previous.version_code) {
-      const version = bumpPatch(previous.version_name);
-      const code = previous.version_code + 1;
-      let config = replaceOnce(
-        configText,
-        /"version": "[^"]+"/u,
-        `"version": "${version}"`,
-        files.mobileConfig,
-      );
-      config = replaceOnce(
-        config,
-        /"versionCode": \d+/u,
-        `"versionCode": ${code}`,
-        files.mobileConfig,
-      );
-      edits[files.mobileConfig] = config;
-      edits[files.mobilePackage] = replaceOnce(
-        packageText,
-        /"version": "[^"]+"/u,
-        `"version": "${version}"`,
-        files.mobilePackage,
-      );
-      notes.push(`Android ${version} (${code})`);
-    }
-  }
   return { edits, notes };
 }
 
@@ -108,16 +74,6 @@ export function requireReleaseIdentities({ paths, tag, read, readPrevious }) {
   if (Object.keys(edits).length > 0) {
     throw new Error(
       `${tag} needs release identities that are not committed: ${notes.join("; ")}. Run \`bun run release -- ship\`, which prepares them before tagging.`,
-    );
-  }
-  if (mobileChanged(paths) && readPrevious(files.mobileConfig)) {
-    requireReleaseMobileIdentity(
-      readMobileIdentity(
-        JSON.parse(read(files.mobileConfig)),
-        JSON.parse(read(files.mobilePackage)),
-      ),
-      readMobileIdentity(JSON.parse(readPrevious(files.mobileConfig))),
-      true,
     );
   }
 }

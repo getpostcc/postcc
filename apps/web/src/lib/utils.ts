@@ -10,10 +10,7 @@ export {
  * Canonical platform-key owner for the web client. `getPlatformKey` trims,
  * case-folds, strips any `:instance` suffix, and resolves legacy aliases
  * (`twitter` → `x`, `gmb` → `googlebusiness`); every other key passes through
- * unchanged. Mobile mirrors these semantics in `platformKey`
- * (`apps/mobile/src/lib/format.ts`) because the native bundle cannot import
- * this module; keep the two in sync. The proposed long-term home for both is
- * `@openpost/platform-text`, which both apps already consume for limits.
+ * unchanged.
  */
 const PLATFORM_KEY_ALIASES = {
 	twitter: 'x',
@@ -87,6 +84,16 @@ export function getPlatformName(platform: string): string {
 			return 'Reddit';
 		case 'googlebusiness':
 			return 'Google Business';
+		case 'dribbble':
+			return 'Dribbble';
+		case 'kick':
+			return 'Kick';
+		case 'tumblr':
+			return 'Tumblr';
+		case 'twitch':
+			return 'Twitch';
+		case 'whop':
+			return 'Whop';
 		default:
 			return platform.split(':')[0];
 	}
@@ -154,9 +161,7 @@ export function getStatusColor(status: string): string {
 }
 
 /** Brand-chip tokens per canonical platform key. Values are the established
- * Tailwind classes; add a token here rather than a new ad-hoc class.
- * Native mirrors this table as hex in `platformColor`
- * (`apps/mobile/src/lib/format.ts`). */
+ * Tailwind classes; add a token here rather than a new ad-hoc class. */
 export const PLATFORM_COLORS = {
 	x: 'bg-black',
 	mastodon: 'bg-indigo-500',
@@ -179,7 +184,12 @@ export const PLATFORM_COLORS = {
 	whatsapp: 'bg-green-600',
 	snapchat: 'bg-yellow-400',
 	telegram: 'bg-sky-500',
-	googlebusiness: 'bg-blue-600'
+	googlebusiness: 'bg-blue-600',
+	dribbble: 'bg-pink-600',
+	kick: 'bg-green-700',
+	tumblr: 'bg-slate-800',
+	twitch: 'bg-purple-600',
+	whop: 'bg-orange-600'
 } as const;
 
 export const PLATFORM_COLOR_FALLBACK = 'bg-gray-500';

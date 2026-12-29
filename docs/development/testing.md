@@ -21,7 +21,7 @@ shared compile cache. Formatting and Go lint still scan their complete requested
 scope. Use `TURBO_FORCE=true bun run check -- frontend` only when diagnosing
 cache behavior, not as the normal feedback loop.
 
-Ordinary pushes use the installed changed-file syntax and formatting hook. Before a release, `bun run preflight` runs the shared local checks: formatting first, then generated/type/policy checks, lint, package and mobile source checks, Go tests, repository regressions, and workspace tests. Workspace tests include Vitest's Chromium component suites. The separate Playwright E2E suites, race checks, platform builds remain CI gates. See [Releases](./releases.md) for the complete local and CI boundaries.
+Ordinary pushes use the installed changed-file syntax and formatting hook. Before a release, `bun run preflight` runs the shared local checks: formatting first, then generated/type/policy checks, lint, package source checks, Go tests, repository regressions, and workspace tests. Workspace tests include Vitest's Chromium component suites. The separate Playwright E2E suites, race checks, platform builds remain CI gates. See [Releases](./releases.md) for the complete local and CI boundaries.
 
 For a small change, start with the owning test file and scoped check. A cache hit for an unchanged whole workspace does not predict the time after a source edit. Report changed-code timings separately from cached reruns, and measure deployment after local preparation.
 
@@ -35,9 +35,9 @@ bun run check:affected --base origin/main
 
 Without `--base`, the command includes unstaged, staged and non-ignored untracked paths. With `--base REV`, it also includes committed changes since the merge-base of that local revision and `HEAD`. It never fetches the base. Ambiguous names fail even when Git warnings are disabled; use an explicit name such as `refs/heads/main` to select a particular ref. Use `--base` after committing so the branch changes remain selected. A clean no-base run selects no work and does not validate `HEAD`. Conflicts, invalid revisions and invalid or duplicate flags fail before checks start.
 
-The command checks syntax and formatting for selected existing files, then runs the maintained whole-module or workspace check/test scopes for ordinary server, CLI, web, marketing and docs changes. Standalone mobile runs `check:source` once. Deletions select their former owner, and renames select both owners. Shared packages/assets, configuration, delivery and unknown paths use full preflight after the same selected-path syntax, formatting and whitespace checks. Web library or message changes also use full preflight because marketing imports the web library through its `#lib/*` subpath import. Browser tests retain their maintained runner and production-mode cases.
+The command checks syntax and formatting for selected existing files, then runs the maintained whole-module or workspace check/test scopes for ordinary server, CLI, web, marketing and docs changes. Deletions select their former owner, and renames select both owners. Shared packages/assets, configuration, delivery and unknown paths use full preflight after the same selected-path syntax, formatting and whitespace checks. Web library or message changes also use full preflight because marketing imports the web library through its `#lib/*` subpath import. Browser tests retain their maintained runner and production-mode cases.
 
-`--plan` reads Git and source manifests and prints the paths, base revisions, selected commands, structured steps, fallback reasons and omitted gates without executing checks. Affected step details include the execution directory, declared argument array and environment overrides, including the executor lock override. Inherited environment values are never printed. Argument arrays precede runtime Turbo cache routing; nested tasks show their root runner command. Other commands retain their existing plan shape. A selected run omits aggregate repository policy, unrelated checks/tests, lint except where a maintained check or mobile gate runs it incidentally, the full dead-code sweep and package payload verification. Both selected runs and full-preflight fallbacks print the remaining omissions, including Playwright E2E, security scans, Go race/integration checks, production builds/container smoke and platform packaging. Local results never create release proof. Full release preparation still uses the unchanged preflight described in [Releases](./releases.md). There is no five-minute guarantee for a changed workspace.
+`--plan` reads Git and source manifests and prints the paths, base revisions, selected commands, structured steps, fallback reasons and omitted gates without executing checks. Affected step details include the execution directory, declared argument array and environment overrides, including the executor lock override. Inherited environment values are never printed. Argument arrays precede runtime Turbo cache routing; nested tasks show their root runner command. Other commands retain their existing plan shape. A selected run omits aggregate repository policy, unrelated checks/tests, lint except where a maintained check runs it incidentally, the full dead-code sweep and package payload verification. Both selected runs and full-preflight fallbacks print the remaining omissions, including Playwright E2E, security scans, Go race/integration checks, production builds/container smoke and platform packaging. Local results never create release proof. Full release preparation still uses the unchanged preflight described in [Releases](./releases.md). There is no five-minute guarantee for a changed workspace.
 
 Targeted commands are available for faster iteration:
 
@@ -70,7 +70,10 @@ export OPENPOST_TEST_POSTGRES_URL="$(bun scripts/test-postgres.mjs url)"
 ```
 
 App and capture suites use `psql` to recreate `openpost_e2e_<OPENPOST_APP_E2E_PORT>`
-on the test server. Give concurrent runs different ports. Seed browser fixtures
+on the test server and drop it when the run ends. Set
+`OPENPOST_APP_E2E_KEEP_DATABASE=1` to look at it afterwards. A run that is killed
+leaves its database until the next run on the same port. Go tests drop what an
+earlier killed run left. Give concurrent runs different ports. Seed browser fixtures
 through `execute()` in `tests/app/database.ts`. Stop the checkout test server
 with `bun scripts/test-postgres.mjs stop` when you no longer need it.
 

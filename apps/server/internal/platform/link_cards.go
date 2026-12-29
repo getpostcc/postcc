@@ -21,7 +21,12 @@ var (
 	errLinkPreviewStatus = errors.New("link preview returned a non-success status")
 )
 
-var linkURLPattern = regexp.MustCompile(`https?://[^\s<>"'\]]+`)
+// linkURLPattern runs a web address in post text to the first character no
+// address needs. Chinese, Japanese, Korean and Thai text follows an address
+// without a space, so it ends one, and so does its punctuation. Letters of
+// alphabets that put spaces between words may stand in an address as typed,
+// like "/café". Keep in step with CARD_URL_PATTERN in the web composer-links.ts.
+var linkURLPattern = regexp.MustCompile(`https?://[!#-&(-;=?-\\^-~\p{M}\p{Latin}\p{Cyrillic}\p{Greek}\p{Arabic}\p{Hebrew}\p{Devanagari}]+`)
 
 // DetectFirstURL returns the first http(s) URL embedded in post text. Empty
 // means the text carries no link card candidate.
@@ -42,18 +47,16 @@ func DetectFirstURL(text string) string {
 // URL, so ".../Go_(programming_language)" keeps its parentheses while the
 // ")" that closes "(see https://example.com/x)" is not part of the link.
 func trimURLTail(candidate string) string {
-	for candidate != "" {
-		last := candidate[len(candidate)-1]
-		switch {
-		case strings.IndexByte(".,;:!?]}", last) >= 0:
-			candidate = candidate[:len(candidate)-1]
-		case last == ')' && strings.Count(candidate, ")") > strings.Count(candidate, "("):
-			candidate = candidate[:len(candidate)-1]
-		default:
+	for {
+		trimmed := strings.TrimRight(candidate, ".,;:!?\"']}۔")
+		if strings.HasSuffix(trimmed, ")") && strings.Count(trimmed, ")") > strings.Count(trimmed, "(") {
+			trimmed = trimmed[:len(trimmed)-1]
+		}
+		if trimmed == candidate {
 			return candidate
 		}
+		candidate = trimmed
 	}
-	return candidate
 }
 
 // EffectiveLinkURL prefers an explicit native link setting and falls back to

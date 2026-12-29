@@ -39,7 +39,7 @@ func ownershipEmailIn(language, organizationName string) (string, string, bool) 
 	if language != "zh" {
 		return "", "", false
 	}
-	return "组织所有权提名", fmt.Sprintf("请在过期前查看「%s」的所有权提名，并接受或拒绝。", organizationName), true
+	return "有人请你接任组织所有者", fmt.Sprintf("有人请你接任「%s」的所有者。请在过期前接受或拒绝。", organizationName), true
 }
 
 // invitationLanguage picks the language of an invitation email: the invited

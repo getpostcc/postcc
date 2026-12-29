@@ -90,3 +90,28 @@ func TestGoogleBusinessOfferAndEventCapabilityValidation(t *testing.T) {
 		require.NotEqual(t, "error", issue.Severity, "unexpected error on valid offer: %+v", issue)
 	}
 }
+
+func TestGoogleBusinessButtonAndTimes(t *testing.T) {
+	codes := func(settings map[string]any) []string {
+		settings["location_id"] = "loc-1"
+		found := []string{}
+		for _, issue := range Validate(ProviderGoogleBusiness, models.ContentProfileShortText, "Open late", "", "", nil, settings) {
+			if issue.Severity == "error" {
+				found = append(found, issue.Code)
+			}
+		}
+		return found
+	}
+	require.Equal(t, []string{"googlebusiness_action_url_required"}, codes(map[string]any{"call_to_action": "book"}))
+	require.Empty(t, codes(map[string]any{"call_to_action": "book", "action_url": "https://example.com/book"}))
+	require.Empty(t, codes(map[string]any{"call_to_action": "call"}), "a Call button takes no link")
+
+	event := func(end string) map[string]any {
+		return map[string]any{
+			"topic_type": "event", "event_title": "Late night", "event_start_date": "2026-12-10",
+			"event_start_time": "18:00", "event_end_time": end,
+		}
+	}
+	require.Equal(t, []string{"googlebusiness_event_end_time_before_start"}, codes(event("09:00")))
+	require.Empty(t, codes(event("23:00")))
+}

@@ -74,13 +74,3 @@ Research checked on 2026-10-10 informed the design, rather than supplying univer
 Reuse wording when it works. Adapt for actual voice, audience, limits, or media constraints. Never fabricate evidence to make a claim stronger. Fictional artifacts should read as jokes and use visible parody framing when plausible correspondence could be mistaken for real evidence.
 
 Structural tests and successful live generation establish operation, not better humor or higher reach. Evaluate changes against representative ideas and approved voices, with blind author review. Track source fidelity, voice fit, meaningful alternatives, panel-role correctness, readable visuals, caption/visual fit, required edits, latency, and cost. Allow rejection of both the old and new result sets. No measured publishability uplift is claimed.
-
-## Native mobile
-
-The native `/ideate` screen uses the same durable four-option Builder, decision model, account capabilities, and voice defaults. Open it from Quick Capture or the Workspace menu. Attachments default to private context; the author explicitly allows each one to appear in a post. Voice and extra context stay behind a disclosure.
-
-Results are four plain cards, with the proposed text and visual rather than platform preview shells. Different account wording is available in a compact disclosure. The displayed caption and visual come from the same destination. A failed secondary visual has a visible retry action. Source videos appear as labelled attachments.
-
-Meme PNGs use the existing server renderer. Messages, group chats, receipts, and status pages use native SVG rendering and export the displayed artifact as a PNG. Selection uploads only the chosen option's visuals, retains each editable recipe, and calls the same option commit endpoint. It opens an ordinary draft and never publishes automatically. Native draft saves preserve destination formats, explicit empty captions, segment settings, and media. Adding a matching real asset satisfies the stored requirement without deleting it.
-
-The latest build ID is restored from device storage scoped to the server, actor, and Workspace. A fresh Quick Capture handoff takes precedence. Generation continues through server jobs when the app closes; foregrounding resumes inspection. In-flight responses and selection are fenced against identity changes. Native screenshot fixtures remain outside the shipping entry.

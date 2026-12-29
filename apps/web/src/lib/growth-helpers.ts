@@ -45,20 +45,6 @@ export function formatCount(value: number, locale = 'en-US'): string {
 	return new Intl.NumberFormat(locale).format(value);
 }
 
-export function formatLastUpdated(dateStr: string | null | undefined, locale = 'en-US'): string {
-	if (!dateStr) return '';
-	try {
-		const d = new Date(dateStr);
-		if (Number.isNaN(d.getTime())) return '';
-		return new Intl.DateTimeFormat(locale, {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(d);
-	} catch {
-		return '';
-	}
-}
-
 function followBackPotential(rec: RecommendationView): number {
 	if (rec.follows_viewer) return 1_000;
 

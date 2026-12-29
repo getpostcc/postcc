@@ -2754,6 +2754,7 @@
 	"late_post_sent": "Príspevok sa o chvíľu zverejní. Medzi príspevkami jedného účtu je aspoň 5 minút.",
 	"late_post_cancelled": "Príspevok sa nezverejnil. Je späť medzi konceptmi.",
 	"late_post_unanswered": "Účet bol znova prepojený viac ako 24 hodín po plánovanom čase a nikto nerozhodol, či sa má príspevok ešte zverejniť. Nezverejnil sa. Stále ho môžete zverejniť teraz.",
+	"local_media_unreadable": "Jeden zo súborov tohto príspevku sa nepodarilo prečítať, preto sa príspevok nezverejnil. Pokus sa automaticky zopakuje. Ak to bude naďalej zlyhávať, nahrajte súbor znova.",
 	"late_post_home": "Zverejniť tieto príspevky ešte teraz?",
 	"notifications_late_one_title": "Zverejniť tento príspevok ešte na {account}?",
 	"notifications_late_many_title": "Zverejniť tieto príspevky ešte na {account}?",
@@ -2869,5 +2870,10 @@
 	"instance_user_came_directly": "Priamy vstup",
 	"instance_user_came_unknown": "Nezaznamenané",
 	"auth_account_disabled": "Tento účet je vypnutý. Ak ho chcete znova používať, napíšte na {email}.",
-	"workspace_owner_disabled": "Účet vlastníka tohto pracovného priestoru je vypnutý, preto sa nedá nič odoslať. Koncepty zostávajú uložené."
+	"workspace_owner_disabled": "Účet vlastníka tohto pracovného priestoru je vypnutý, preto sa nedá nič odoslať. Koncepty zostávajú uložené.",
+	"accounts_oauth_dribbble_cannot_upload": "Tento účet Dribbble zatiaľ nemôže nahrávať shoty. Dribbble to povoľuje iba účtom dizajnérov a tímov. Zapnite nahrávanie v Dribbble a pripojte ho znova.",
+	"accounts_connects_tumblr": "Otvorí prihlasovaciu stránku Tumblr. Príspevky sa zverejnia na vašich blogoch Tumblr. Powered by Tumblr.",
+	"accounts_connects_live_chat": "Otvorí prihlasovaciu stránku {platform}. Posiela správy do chatu vášho kanála alebo zmení názov vysielania. Videá nezverejňuje.",
+	"accounts_connects_whop": "Otvorí prihlasovaciu stránku Whop. Príspevky sa zverejnia vo fórach a chatoch vašej firmy na Whop.",
+	"accounts_connects_dribbble": "Otvorí prihlasovaciu stránku Dribbble. Potrebujete účet dizajnéra alebo tímu, ktorý môže nahrávať shoty."
 }

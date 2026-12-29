@@ -13,6 +13,7 @@
 	} from '#lib/video-editor/cloud/project-repository.ts';
 	import CloudRevisionDetails from './cloud-revision-details.svelte';
 	import type { Project } from '#lib/video-editor/project/types.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let {
 		open = $bindable(false),
@@ -241,7 +242,7 @@
 									/>{/if}
 							</details>
 							<p class="mt-1 text-xs text-muted-foreground">
-								{new Date(conflict.createdAt).toLocaleString()}
+								{formatWorkspaceTime(conflict.createdAt)}
 							</p>
 							<div class="mt-3 flex flex-wrap gap-2">
 								<Button size="sm" onclick={() => void useConflict(conflict.id)} disabled={working}>
@@ -285,7 +286,7 @@
 									<div class="min-w-0">
 										<p class="truncate text-sm font-medium">{revisionLabel(revision)}</p>
 										<p class="text-xs text-muted-foreground">
-											{new Date(revision.createdAt).toLocaleString()}
+											{formatWorkspaceTime(revision.createdAt)}
 										</p>
 									</div>
 									<div class="flex flex-wrap justify-end gap-1">

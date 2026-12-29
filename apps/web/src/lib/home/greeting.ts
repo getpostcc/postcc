@@ -1,8 +1,8 @@
 // The start page's heading, shared by the page and the frame that holds its place while it loads.
-import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
-/** Greets by the viewer's clock and names the day. */
+/** Greets by the viewer's clock and names the workspace's day, the one the week below starts on. */
 export function homeGreeting(
 	user: { display_name?: string; email?: string } | null | undefined,
 	now: Date
@@ -17,7 +17,7 @@ export function homeGreeting(
 				: m.home_greeting_evening;
 	return {
 		title: greet({ name }),
-		date: now.toLocaleDateString(getLocaleTag(), {
+		date: formatWorkspaceTime(now, {
 			month: 'long',
 			day: 'numeric',
 			weekday: 'long'

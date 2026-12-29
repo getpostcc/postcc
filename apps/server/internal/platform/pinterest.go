@@ -490,6 +490,9 @@ func (p *PinterestAdapter) ValidatePublishingTarget(ctx context.Context, accessT
 		return fmt.Errorf("pinterest authorization no longer belongs to the connected account")
 	}
 	board, err := p.getBoard(ctx, accessToken, boardID)
+	if IsPinterestPersonalAccountError(err) {
+		board, err = p.findListedBoard(ctx, accessToken, boardID)
+	}
 	if err != nil {
 		return fmt.Errorf("validate pinterest board: %w", err)
 	}
@@ -1278,6 +1281,11 @@ func (p *PinterestAdapter) ReconcilePublish(ctx context.Context, accessToken, _ 
 	}
 	body, err := DoRequest(ctx, http.MethodGet, p.apiBaseURL+"/pins/"+url.PathEscape(pinID), nil, bearerHeaders(accessToken))
 	if err != nil {
+		if IsPinterestPersonalAccountError(normalizePinterestReadError(err)) {
+			// Pinterest returned this id when it created the Pin and only
+			// refuses to show it again.
+			return publishedPinterestPinResult(pinID), nil
+		}
 		var providerErr *HTTPError
 		if errors.As(err, &providerErr) {
 			if providerErr.StatusCode == http.StatusNotFound {
@@ -1304,11 +1312,15 @@ func (p *PinterestAdapter) ReconcilePublish(ctx context.Context, accessToken, _ 
 	if response.ID != pinID {
 		return pendingPinterestPinResult(pinID), fmt.Errorf("pinterest video Pin reconciliation returned a mismatched id")
 	}
+	return publishedPinterestPinResult(pinID), nil
+}
+
+func publishedPinterestPinResult(pinID string) PublishResult {
 	result := AcceptedPublishResult(pinID)
 	result.ProviderState = "published"
 	result.ProviderReference = pinterestPinReferencePrefix + pinID
 	result.ExternalURL = "https://www.pinterest.com/pin/" + pinID + "/"
-	return result, nil
+	return result
 }
 
 type pinterestBoard struct {
@@ -1373,7 +1385,7 @@ func (p *PinterestAdapter) listAllBoards(ctx context.Context, accessToken string
 func (p *PinterestAdapter) getBoard(ctx context.Context, accessToken, boardID string) (pinterestBoard, error) {
 	body, err := DoRequest(ctx, http.MethodGet, p.apiBaseURL+"/boards/"+url.PathEscape(boardID), nil, bearerHeaders(accessToken))
 	if err != nil {
-		return pinterestBoard{}, err
+		return pinterestBoard{}, normalizePinterestReadError(err)
 	}
 	var board pinterestBoard
 	if err := json.Unmarshal(body, &board); err != nil {
@@ -1383,6 +1395,22 @@ func (p *PinterestAdapter) getBoard(ctx context.Context, accessToken, boardID st
 		return pinterestBoard{}, fmt.Errorf("pinterest board response is missing an id")
 	}
 	return board, nil
+}
+
+// findListedBoard looks a board up in the account's own list. Pinterest names
+// reading one board, not listing them, among the requests it refuses for
+// personal accounts.
+func (p *PinterestAdapter) findListedBoard(ctx context.Context, accessToken, boardID string) (pinterestBoard, error) {
+	boards, err := p.listAllBoards(ctx, accessToken)
+	if err != nil {
+		return pinterestBoard{}, err
+	}
+	for _, board := range boards {
+		if board.ID == boardID {
+			return board, nil
+		}
+	}
+	return pinterestBoard{}, fmt.Errorf("pinterest board is not in the connected account's list")
 }
 
 func (p *PinterestAdapter) listSectionsPage(ctx context.Context, accessToken, boardID, bookmark string, limit int) (pinterestPage[pinterestSection], error) {
@@ -1419,7 +1447,7 @@ func (p *PinterestAdapter) listAllSections(ctx context.Context, accessToken, boa
 func pinterestGetPage[T any](ctx context.Context, accessToken, endpoint, label string) (pinterestPage[T], error) {
 	body, err := DoRequest(ctx, http.MethodGet, endpoint, nil, bearerHeaders(accessToken))
 	if err != nil {
-		return pinterestPage[T]{}, fmt.Errorf("pinterest %s: %w", label, err)
+		return pinterestPage[T]{}, fmt.Errorf("pinterest %s: %w", label, normalizePinterestReadError(err))
 	}
 	var page pinterestPage[T]
 	if err := json.Unmarshal(body, &page); err != nil {
@@ -1488,6 +1516,30 @@ func paginatePinterestOptions(options []DestinationOption, search, cursor string
 		page.NextCursor = strconv.Itoa(end)
 	}
 	return page
+}
+
+// PinterestPersonalAccountCode marks a board or Pin that Pinterest does not
+// show to this app because the account is not a business account. Apps
+// registered since 2026-09-14 need Pinterest's authorization for those.
+// https://developers.pinterest.com/docs/key-concepts/access-tiers/
+const PinterestPersonalAccountCode = "pinterest:personal_account"
+
+// PinterestPersonalAccountMessage tells the person what to do about it.
+const PinterestPersonalAccountMessage = "Pinterest does not let PostCC read the boards of this personal account. Switch it to a free business account on Pinterest, reconnect it here, then choose a board."
+
+// IsPinterestPersonalAccountError reports a read refused for that reason.
+func IsPinterestPersonalAccountError(err error) bool {
+	var providerErr *HTTPError
+	return errors.As(err, &providerErr) && providerErr.Code == PinterestPersonalAccountCode
+}
+
+func normalizePinterestReadError(err error) error {
+	var providerErr *HTTPError
+	if errors.As(err, &providerErr) && providerErr.StatusCode == http.StatusForbidden &&
+		(providerErr.Code == "PINNER_DATA_ACCESS_DENIED" || providerErr.Code == "6410") {
+		providerErr.Code = PinterestPersonalAccountCode
+	}
+	return err
 }
 
 func normalizePinterestPinCreateError(err error) error {

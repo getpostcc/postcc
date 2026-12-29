@@ -15,7 +15,6 @@
     "capture:film": "OPENPOST_CAPTURE_FILMS=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19481} playwright test --config tests/capture/playwright.config.ts tests/capture/films.spec.ts --output tmp/films/results --workers=1 --retries=0",
     "capture:cli-demo": "OPENPOST_CAPTURE_FILMS=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19481} playwright test --config tests/capture/playwright.config.ts tests/capture/cli-demos.spec.ts --output tmp/films/results --workers=1 --retries=0",
     "capture:product-demos": "OPENPOST_CAPTURE_DEMOS=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19281} playwright test --config tests/capture/playwright.config.ts tests/capture/product-demos.spec.ts --output tmp/product-demos/results --workers=1 && bun scripts/encode-product-demos.mjs",
-    "render:launch-film": "bun apps/marketing/launch-film/render.mjs",
     "capture:stills": "OPENPOST_TEST_POSTGRES_URL=${OPENPOST_TEST_POSTGRES_URL:-$(bun scripts/test-postgres.mjs url)} OPENPOST_UPDATE_PRODUCT_SCREENSHOTS=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19181} playwright test --config tests/capture/playwright.config.ts tests/capture/product-screenshots.spec.ts --workers=1",
     "capture:site-features": "OPENPOST_TEST_POSTGRES_URL=${OPENPOST_TEST_POSTGRES_URL:-$(bun scripts/test-postgres.mjs url)} OPENPOST_CAPTURE_SITE=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19381} playwright test --config tests/capture/playwright.config.ts tests/capture/site-features.spec.ts tests/capture/site-publish.spec.ts --workers=1 --retries=0",
     "capture:ux-review": "OPENPOST_TEST_POSTGRES_URL=${OPENPOST_TEST_POSTGRES_URL:-$(bun scripts/test-postgres.mjs url)} OPENPOST_CAPTURE_UX=1 OPENPOST_APP_E2E_PORT=${OPENPOST_APP_E2E_PORT:-19481} playwright test --config tests/capture/playwright.config.ts tests/capture/ux-review.spec.ts --workers=1 --retries=0",
@@ -33,7 +32,6 @@
     "format": "bun scripts/tasks.mjs format",
     "format:check": "bun scripts/tasks.mjs format:check",
     "fallow": "bun scripts/tasks.mjs fallow",
-    "generate:social-assets": "bun assets/social/openpost/source/generate.mjs",
     "lint": "bun scripts/tasks.mjs lint",
     "postinstall": "bun x turbo run build --filter @openpost/ui",
     "release": "bun scripts/release.mjs",
@@ -41,7 +39,6 @@
     "test:backend:pkg": "go test -tags dev",
     "test:file": "bun test",
     "verify": "bun scripts/tasks.mjs verify",
-    "capture:mobile-screenshots": "bun scripts/capture-mobile-screenshots.mjs",
     "preflight": "bun scripts/tasks.mjs preflight",
     "_test:public-build": "bun test ./tests/build/generate-agent-surfaces.test.mjs"
   },

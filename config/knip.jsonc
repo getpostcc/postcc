@@ -57,10 +57,6 @@
       // Vite plugin is not needed for file-level reachability.
       "vite": false,
     },
-    "apps/mobile": {
-      "entry": ["src/app/**/*.{ts,tsx}!"],
-      "project": ["src/**/*.{ts,tsx}!", "!src/**/*.{test,spec}.{ts,tsx}!"],
-    },
     "apps/docs": {
       "entry": [
         "app/**/{page,layout,route,sitemap}.{ts,tsx}!",

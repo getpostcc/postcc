@@ -1,4 +1,5 @@
 import { getLocaleTag } from '#lib/i18n.ts';
+import { formatWorkspaceTime, workspaceDay } from '#lib/workspace-time.ts';
 
 /** Relative time up to a week ("2 hours ago"), then a short calendar date. */
 export function formatRelativeTime(value: string | number | Date, now = Date.now()): string {
@@ -10,9 +11,9 @@ export function formatRelativeTime(value: string | number | Date, now = Date.now
 	if (elapsedSeconds < 3600) return relative.format(-Math.round(elapsedSeconds / 60), 'minute');
 	if (elapsedSeconds < 86400) return relative.format(-Math.round(elapsedSeconds / 3600), 'hour');
 	if (elapsedSeconds < 604800) return relative.format(-Math.round(elapsedSeconds / 86400), 'day');
-	return timestamp.toLocaleDateString(getLocaleTag(), {
+	return formatWorkspaceTime(timestamp, {
 		month: 'short',
 		day: 'numeric',
-		year: timestamp.getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric'
+		year: workspaceDay(timestamp).year === workspaceDay(now).year ? undefined : 'numeric'
 	});
 }

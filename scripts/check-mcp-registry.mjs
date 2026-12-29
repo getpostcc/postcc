@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const stableVersionPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
-export function validateMCPRegistryOwnership({ manifest, listings, docs }) {
+export function validateMCPRegistryOwnership({ manifest, docs }) {
   if (manifest?.name !== "io.github.rodrgds/openpost") {
     throw new Error("config/mcp/server.json must retain the published OpenPost MCP name");
   }
@@ -23,18 +23,6 @@ export function validateMCPRegistryOwnership({ manifest, listings, docs }) {
     throw new Error("config/mcp/server.json must describe the canonical managed MCP endpoint");
   }
 
-  const escapedName = manifest.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const listingMatch = new RegExp("Published as `" + escapedName + "` version `([^`]+)`").exec(
-    listings,
-  );
-  if (!listingMatch) {
-    throw new Error("launch-kit listing must record the published MCP version");
-  }
-  if (listingMatch[1] !== manifest.version) {
-    throw new Error(
-      `config/mcp/server.json version ${manifest.version} does not match the launch listing ${listingMatch[1]}`,
-    );
-  }
   if (!docs.includes("## Registry listing version and compatibility")) {
     throw new Error("MCP docs must define registry version ownership");
   }
@@ -43,9 +31,8 @@ export function validateMCPRegistryOwnership({ manifest, listings, docs }) {
 
 export function checkMCPRegistryOwnership(root = repositoryRoot) {
   const manifest = JSON.parse(readFileSync(path.join(root, "config/mcp/server.json"), "utf8"));
-  const listings = readFileSync(path.join(root, "docs/launch-kit/listings.md"), "utf8");
   const docs = readFileSync(path.join(root, "docs/development/mcp.md"), "utf8");
-  return validateMCPRegistryOwnership({ manifest, listings, docs });
+  return validateMCPRegistryOwnership({ manifest, docs });
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

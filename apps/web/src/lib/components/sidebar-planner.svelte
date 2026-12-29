@@ -1,6 +1,5 @@
 <script lang="ts">
 	import TruncatedText from '#lib/components/truncated-text.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { formatRelativeTime } from '#lib/format-relative-time.ts';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
@@ -43,6 +42,7 @@
 	import PlanDraftDialog from '#lib/calendar/plan-draft-dialog.svelte';
 	import { draftDrag } from '#lib/calendar/draft-drag.svelte.ts';
 	import { DRAFT_DRAG_TYPE, type PlannableDraft } from '#lib/calendar/draft-plan.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let { onNavigate }: { onNavigate: (href: string) => void } = $props();
 
@@ -426,13 +426,16 @@
 													{#if draft.scheduledAt}
 														<ThemeIcon role="calendar" class="size-3 shrink-0" />
 														<time datetime={draft.scheduledAt}
-															>{new Date(draft.scheduledAt).toLocaleString(getLocaleTag(), {
-																month: 'short',
-																day: 'numeric',
-																hour: 'numeric',
-																minute: '2-digit',
-																timeZone: planTimeZone
-															})}</time
+															>{formatWorkspaceTime(
+																draft.scheduledAt,
+																{
+																	month: 'short',
+																	day: 'numeric',
+																	hour: 'numeric',
+																	minute: '2-digit'
+																},
+																{ timeZone: planTimeZone }
+															)}</time
 														>
 													{:else}<span>{formatRelativeTime(draft.createdAt)}</span>{/if}
 													{#if draft.isThread}

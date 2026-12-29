@@ -6,7 +6,6 @@
 -->
 <script lang="ts">
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Popover from '@openpost/ui/components/popover';
 	import { Tip } from '@openpost/ui/components/tooltip';
@@ -17,6 +16,7 @@
 	import { mediaTaskMeta, mediaTaskStageLabel } from '#lib/video-editor/media/media-task-labels.ts';
 	import { timelineStore } from '#lib/video-editor/timeline/stores/timeline-store.svelte.ts';
 	import { getEditorShell } from '#lib/video-editor/shell/editor-shell.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	const shell = getEditorShell();
 	const { dialogs } = shell;
@@ -107,9 +107,7 @@
 		editorSession.lastSavedAt === null
 			? ''
 			: m.video_editor_status_last_saved({
-					time: new Intl.DateTimeFormat(getLocale(), { timeStyle: 'short' }).format(
-						editorSession.lastSavedAt
-					)
+					time: formatWorkspaceTime(editorSession.lastSavedAt, { timeStyle: 'short' })
 				})
 	);
 

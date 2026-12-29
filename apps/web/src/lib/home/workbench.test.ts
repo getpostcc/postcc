@@ -2,27 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
 	failureReason,
 	failureRecovery,
-	localDateKey,
 	platformNames,
 	goalChoice,
 	goalFromChoice,
 	upcomingDays
 } from './workbench.ts';
 
-// Local times, so the expectations hold in whatever zone the suite runs.
-const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute);
-
-describe('localDateKey', () => {
-	it('pads month and day', () => {
-		expect(localDateKey(new Date(2027, 0, 5, 23, 30))).toBe('2027-01-05');
-	});
-});
+// The workspace is in Shanghai, eight hours ahead of UTC.
+const zone = 'Asia/Shanghai';
+const at = (day: number, hour: number, minute = 0) =>
+	new Date(Date.UTC(2026, 11, day, hour - 8, minute));
 
 describe('upcomingDays', () => {
 	const post = (id: string, when?: Date) => ({ id, scheduled_at: when?.toISOString() });
 
 	it('lists seven days from today and keeps the empty ones', () => {
-		const days = upcomingDays([], at(29, 15));
+		const days = upcomingDays([], at(29, 15), zone);
 		expect(days.map((day) => day.key)).toEqual([
 			'2026-12-29',
 			'2026-12-30',
@@ -32,11 +27,12 @@ describe('upcomingDays', () => {
 			'2027-01-03',
 			'2027-01-04'
 		]);
+		expect(days[3].date.toISOString()).toBe('2027-01-01T00:00:00.000Z');
 		expect(days.map((day) => day.offset)).toEqual([0, 1, 2, 3, 4, 5, 6]);
 		expect(days.every((day) => day.posts.length === 0)).toBe(true);
 	});
 
-	it('puts each post on its local day in time order', () => {
+	it('puts each post on its day in the workspace’s zone, in time order', () => {
 		const days = upcomingDays(
 			[
 				post('late', at(18, 21)),
@@ -45,7 +41,8 @@ describe('upcomingDays', () => {
 				post('last-day', at(23, 23, 59)),
 				post('unscheduled')
 			],
-			at(17, 15)
+			at(17, 15),
+			zone
 		);
 		expect(days[0].posts.map((item) => item.id)).toEqual(['today-passed']);
 		expect(days[1].posts.map((item) => item.id)).toEqual(['early', 'late']);
@@ -55,7 +52,8 @@ describe('upcomingDays', () => {
 	it('leaves out posts before today and after the window', () => {
 		const days = upcomingDays(
 			[post('yesterday', at(16, 23, 59)), post('next-week', at(24, 0))],
-			at(17, 15)
+			at(17, 15),
+			zone
 		);
 		expect(days.flatMap((day) => day.posts)).toEqual([]);
 	});

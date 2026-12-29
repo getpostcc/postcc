@@ -23,6 +23,7 @@ import {
 	retryPublicationBuild
 } from '#lib/post-builder/client.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { serverText } from '#lib/server-text.svelte.ts';
 import {
 	type AIMemeRecommendationCandidate,
 	type AIMemeRecommendationCopy
@@ -378,7 +379,7 @@ export class ComposerAIBuilder {
 		this.aiApplyPending
 			? m.compose_ai_progress_conflict()
 			: this.aiActiveBuild?.state === 'failed'
-				? this.aiActiveBuild.error_message || m.compose_ai_progress_stopped()
+				? serverText(this.aiActiveBuild.error_message ?? '') || m.compose_ai_progress_stopped()
 				: this.aiActiveBuild?.state === 'ready'
 					? m.compose_ai_progress_ready()
 					: m.compose_ai_progress_resumable()
@@ -776,7 +777,7 @@ export class ComposerAIBuilder {
 			return;
 		}
 		if (build.state === 'failed') {
-			this.postBuilderError = build.error_message || m.compose_ai_build_failed();
+			this.postBuilderError = serverText(build.error_message ?? '') || m.compose_ai_build_failed();
 			soundPreferences.play('error');
 			return;
 		}

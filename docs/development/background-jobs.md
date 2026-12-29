@@ -34,6 +34,12 @@ Every attempt runs with its kind's deadline (`jobregistry.Timeout`, 10 minutes b
 
 Each lane's maintenance loop runs beside the lane and recovers that lane's jobs whose lease is older than `jobregistry.StaleProcessingAge` (15 minutes), every 30 seconds. Ordinary jobs return to `pending` without incrementing attempts, ambiguous provider writes fail instead of repeating, and publication jobs recover through `services/publishrecovery`, which startup migration also uses. A publication job that cannot be recovered safely is failed with a visible reason instead of blocking other recovery. Job payload workspace scoping uses database-portable JSON expressions so the same queue paths work on SQLite and Postgres.
 
+## Account checks
+
+`scheduled_account_preflight` runs every 15 minutes and does three things: it checks the accounts of posts planned for the next two hours, it follows the accounts that posts wait for, and it validates tokens for networks that ask for it.
+
+A network that wants every stored token validated regularly, used or not, implements `platform.AccessTokenValidator`; Twitch does. Its accounts are checked 40 to 55 minutes after their last good check, so within the hour, by the same check planned posts get. A token answered with `401` is refreshed once. If the refresh is refused as well, the account is marked for reconnection. A network that does not answer changes nothing: the run stops asking it and the next run continues with the accounts that were left out.
+
 ## Posts that wait for a reconnected account
 
 A scheduled destination whose account must be signed in again does not fail. `services/reconnectwait` keeps it scheduled for up to seven days, sets `renditions.reconnect_wait_at` and moves its publish job to the end of that time. Only destinations that have sent nothing wait. "Post now" never waits, because the person is there to reconnect.

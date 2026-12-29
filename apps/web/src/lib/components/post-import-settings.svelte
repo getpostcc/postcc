@@ -13,6 +13,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverText } from '#lib/server-text.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let {
 		workspaceID,
@@ -136,7 +137,7 @@
 						<p class="line-clamp-2 text-sm font-medium">{post.title || post.text}</p>
 					{/if}
 					<p class="text-xs text-muted-foreground">
-						{new Date(post.published_at).toLocaleDateString()}
+						{formatWorkspaceTime(post.published_at, { dateStyle: 'medium' })}
 					</p>
 				</li>
 			{/each}
@@ -183,7 +184,7 @@
 			</p>
 		{/if}
 		{#if data.failure_message}
-			<p class="text-xs text-destructive" role="status">{data.failure_message}</p>
+			<p class="text-xs text-destructive" role="status">{serverText(data.failure_message)}</p>
 		{/if}
 	</div>
 	{@render postList(posts, nextCursor ?? data.next_cursor)}

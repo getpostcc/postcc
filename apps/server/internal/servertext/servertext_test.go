@@ -37,9 +37,6 @@ func TestCataloguesMatchTheWebAppAndCompile(t *testing.T) {
 }
 
 func TestTranslatePutsServerTextInTheReadersLanguage(t *testing.T) {
-	require.True(t, Has("zh"))
-	require.False(t, Has("de"))
-
 	require.Equal(t, "公开范围", Translate("zh", "Privacy"))
 	// A sentence built around a setting name translates the name too.
 	require.Equal(t, "请选择分类", Translate("zh", "Category is required"))

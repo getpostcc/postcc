@@ -97,8 +97,8 @@ test.describe("phone", () => {
     const notice = page.getByTestId("missing-extras");
     await expect(notice).toContainText("PostCC has used most of what YouTube allows it in a day");
     // Both times are the workspace's, wherever the browser is.
-    await expect(notice).toContainText(/adds this by itself after Jan 5, 2099, 8:20\sAM/);
-    await expect(page.getByText(/^Dec 1, 2026, 10:05\sAM$/).first()).toBeVisible();
+    await expect(notice).toContainText(/adds this by itself after Jan 5, 2099, 8:20\sAM UTC/);
+    await expect(page.getByText(/Dec 1, 2026, 10:05\sAM UTC$/).first()).toBeVisible();
     await expect(notice.getByRole("button")).toHaveCount(0);
     await expect(notice).toBeInViewport();
   });

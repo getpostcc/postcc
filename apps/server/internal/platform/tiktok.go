@@ -10,6 +10,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,9 @@ type TikTokAdapter struct {
 	redirectURI  string
 	scopes       []string
 	capabilities TikTokScopeCapabilities
+	// directPostWorkspaces limits Direct Post to these workspaces; the others
+	// send to the inbox. Empty leaves it open to every workspace.
+	directPostWorkspaces []string
 }
 
 func NewTikTokAdapter(clientKey, clientSecret, redirectURI string) *TikTokAdapter {
@@ -307,6 +311,11 @@ func (t *TikTokAdapter) UploadMediaWithMetadata(ctx context.Context, accessToken
 }
 
 func (t *TikTokAdapter) Publish(ctx context.Context, accessToken, _ string, req *PublishRequest) (PublishResult, error) {
+	// A post scheduled before the workspace was left out is refused before the
+	// write starts, so it is known not to have been sent.
+	if t.directPostRefused(req.WorkspaceID, req.Settings) {
+		return PublishResult{}, TikTokDirectPostUnavailable
+	}
 	result, err := executePublishWrite(req, "submit_post", func() (string, error) {
 		return t.publish(ctx, accessToken, req)
 	})
@@ -795,11 +804,20 @@ func (t *TikTokAdapter) loadCreatorInfo(ctx context.Context, accessToken string)
 // or inbox upload.
 const tiktokPostingMethodSetting = "content_posting_method"
 
+func (t *TikTokAdapter) directPostOpenTo(workspaceID string) bool {
+	return len(t.directPostWorkspaces) == 0 || slices.Contains(t.directPostWorkspaces, workspaceID)
+}
+
+func (t *TikTokAdapter) directPostRefused(workspaceID string, settings map[string]interface{}) bool {
+	method, err := tiktokPostingMethod(settings)
+	return err == nil && method == providerlimits.TikTokPostingMethodDirectPost && !t.directPostOpenTo(workspaceID)
+}
+
 // postingMethods lists the composer posting methods this installation's
-// TikTok scopes allow, in catalogue order.
-func (t *TikTokAdapter) postingMethods() []string {
+// TikTok scopes and the workspace allow, in catalogue order.
+func (t *TikTokAdapter) postingMethods(workspaceID string) []string {
 	methods := make([]string, 0, 2)
-	if t.capabilities.DirectPost {
+	if t.capabilities.DirectPost && t.directPostOpenTo(workspaceID) {
 		methods = append(methods, "DIRECT_POST")
 	}
 	if t.capabilities.InboxUpload {
@@ -831,12 +849,16 @@ func (t *TikTokAdapter) AccountCapabilityKeyInput(input AccountCapabilityInput) 
 	if providerlimits.IsTikTokUploadMode(input.Settings) {
 		mode = "upload"
 	}
-	return mode + "|" + strings.Join(t.postingMethods(), ",")
+	return mode + "|" + strings.Join(t.postingMethods(input.WorkspaceID), ",")
 }
 
 func (t *TikTokAdapter) ResolveAccountPublishingCapabilities(ctx context.Context, accessToken string, input AccountCapabilityInput) (AccountCapabilityResult, error) {
-	settingOptions := map[string][]string{tiktokPostingMethodSetting: t.postingMethods()}
-	if reason := t.postingModeUnavailableReason(input.Settings); reason != "" {
+	settingOptions := map[string][]string{tiktokPostingMethodSetting: t.postingMethods(input.WorkspaceID)}
+	reason := t.postingModeUnavailableReason(input.Settings)
+	if reason == "" && t.directPostRefused(input.WorkspaceID, input.Settings) {
+		reason = TikTokDirectPostUnavailable.Error()
+	}
+	if reason != "" {
 		return AccountCapabilityResult{
 			Revision:          "tiktok-posting-mode-v1",
 			UnavailableReason: reason,

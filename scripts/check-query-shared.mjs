@@ -3,12 +3,6 @@ import { extname, resolve } from "node:path";
 
 export const sourceExtensions = new Set([".svelte", ".ts", ".tsx"]);
 export const webQueryAdapterPrefix = "apps/web/src/lib/query/";
-export const mobileQueryAdapters = new Set([
-  "apps/mobile/src/lib/app-bootstrap.ts",
-  "apps/mobile/src/lib/query-api.ts",
-  "apps/mobile/src/lib/inbox/api.ts",
-  "apps/mobile/src/lib/mention-lookup.ts",
-]);
 
 export function sourceFiles(directory, options = {}) {
   const extensions = options.extensions ?? sourceExtensions;
@@ -32,5 +26,5 @@ export function lineAt(source, index) {
 }
 
 export function isQueryAdapter(repoPath) {
-  return repoPath.startsWith(webQueryAdapterPrefix) || mobileQueryAdapters.has(repoPath);
+  return repoPath.startsWith(webQueryAdapterPrefix);
 }

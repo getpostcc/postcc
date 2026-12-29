@@ -22,6 +22,10 @@ func (tokens preflightTokens) GetValidAccessToken(context.Context, string) (stri
 	return "access-token", tokens.err
 }
 
+func (tokens preflightTokens) ForceRefreshAccessToken(context.Context, string) (string, error) {
+	return "", fmt.Errorf("only a network that validates tokens asks for a new one")
+}
+
 type preflightAdapter struct {
 	platform.Adapter
 	err   error

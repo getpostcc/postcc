@@ -14,7 +14,6 @@ import {
 } from '@openpost/query-catalog';
 import { resolveAppPath } from '#lib/app-path.ts';
 import { publicationStatusLabel } from '#lib/publication-status.ts';
-import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { queryAPI } from '#lib/query/api.ts';
 import { createQueries } from '@tanstack/svelte-query';
@@ -27,6 +26,7 @@ import {
 	type PalettePost,
 	type PostItemOptions
 } from './post-commands';
+import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 const searchMinLength = 2;
 const searchDebounceMs = 200;
@@ -45,12 +45,11 @@ const draftFetchLimit = 10;
 const statusLabel = publicationStatusLabel;
 
 function formatDate(value: string): string {
-	return new Date(value).toLocaleString(getLocaleTag(), {
+	return formatWorkspaceTime(value, {
 		month: 'short',
 		day: 'numeric',
 		hour: 'numeric',
-		minute: '2-digit',
-		timeZone: workspaceCtx.settings.timezone || 'UTC'
+		minute: '2-digit'
 	});
 }
 

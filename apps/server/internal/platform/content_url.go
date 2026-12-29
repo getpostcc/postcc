@@ -53,8 +53,9 @@ func DeterministicContentURL(provider, _ string, username, instanceURL, external
 		return devNullContentURL(username, externalID)
 	case "facebook":
 		return facebookContentURL(externalID)
+	default:
+		return oauthNetworkContentURL(provider, externalID)
 	}
-	return ""
 }
 
 // DiscordWebhookMessageURL opens a message a webhook sent. The webhook answers

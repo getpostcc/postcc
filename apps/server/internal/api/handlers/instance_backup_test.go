@@ -93,7 +93,7 @@ func TestInstanceBackupExportAndStagedRestore(t *testing.T) {
 	export := server.do(t, http.MethodGet, "/api/v1/admin/backup/export", nil, "")
 	require.Equal(t, http.StatusOK, export.Code, export.Body.String())
 	require.Equal(t, "application/zip", export.Header().Get("Content-Type"))
-	require.Contains(t, export.Header().Get("Content-Disposition"), "openpost-backup-")
+	require.Contains(t, export.Header().Get("Content-Disposition"), "postcc-backup-")
 	archive, err := zip.NewReader(bytes.NewReader(export.Body.Bytes()), int64(export.Body.Len()))
 	require.NoError(t, err)
 	names := make([]string, 0, len(archive.File))

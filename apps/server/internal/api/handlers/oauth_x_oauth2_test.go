@@ -36,15 +36,20 @@ func (a *recordingXCallbackAdapter) ExchangeCode(_ context.Context, code string,
 
 func newXOAuth2TestEcho(t *testing.T, db *bun.DB, adapter platform.Adapter, register func(*OAuthHandler, huma.API)) *echo.Echo {
 	t.Helper()
+	return newPKCETestEcho(t, db, adapter, platform.AppConfig{Provider: "x", ClientID: "x-app", OAuth2ClientID: "x-oauth2-client"}, register)
+}
+
+func newPKCETestEcho(t *testing.T, db *bun.DB, adapter platform.Adapter, app platform.AppConfig, register func(*OAuthHandler, huma.API)) *echo.Echo {
+	t.Helper()
 	e := echo.New()
 	api := humaecho.NewV4WithGroup(e, e.Group("/api/v1"), huma.DefaultConfig("Test", "1.0.0"))
 	handler := NewOAuthHandler(db, crypto.NewTokenEncryptor("0123456789abcdef0123456789abcdef"), map[string]platform.Adapter{
-		"x": adapter,
+		app.Provider: adapter,
 	}, testAuthenticator{}, false, "https://app.openpost.test")
 	handler.SetProviderReadiness(oauthConnectionReadiness(
 		t,
 		&oauthReadinessLedger{control: providerreadiness.RuntimeControlStateEnabled, approved: true},
-		platform.AppConfig{Provider: "x", ClientID: "x-app", OAuth2ClientID: "x-oauth2-client"},
+		app,
 	))
 	register(handler, api)
 	return e
@@ -97,4 +102,43 @@ func TestXOAuth2ConnectRoundTripsEncryptedPKCEVerifier(t *testing.T) {
 	require.False(t, strings.Contains(stored.Payload, verifier), "the verifier must not be stored in plaintext")
 	digest := sha256.Sum256([]byte(verifier))
 	require.Equal(t, challenge, base64.RawURLEncoding.EncodeToString(digest[:]))
+}
+
+// Kick refuses a sign-in without PKCE, so the plain address stays empty.
+func TestKickConnectRoundTripsEncryptedPKCEVerifier(t *testing.T) {
+	t.Parallel()
+
+	db := testdb.New(t)
+	seedOAuthTestWorkspace(t, db)
+	seedHandlerUsers(t, db, "user-1")
+	_, err := db.NewInsert().Model(&models.WorkspaceMember{WorkspaceID: "ws-1", UserID: "user-1", Role: models.WorkspaceRoleAdmin}).Exec(t.Context())
+	require.NoError(t, err)
+	app := platform.AppConfig{
+		Provider: "kick", ClientID: "kick-app", ClientSecret: "kick-secret",
+		RedirectURI: "https://app.openpost.test/api/v1/accounts/kick/callback",
+	}
+
+	start := newPKCETestEcho(t, db, platform.NewKickAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), app, func(h *OAuthHandler, api huma.API) { h.GetAuthURL(api) })
+	resp := oauthSelectionRequest(t, start, http.MethodGet, "/api/v1/accounts/kick/auth-url?workspace_id=ws-1", nil, true)
+	require.Equal(t, http.StatusOK, resp.Code, resp.Body.String())
+	var body struct {
+		URL string `json:"url"`
+	}
+	require.NoError(t, json.Unmarshal(resp.Body.Bytes(), &body))
+	authURL, err := url.Parse(body.URL)
+	require.NoError(t, err)
+	require.Equal(t, "id.kick.com", authURL.Host)
+	query := authURL.Query()
+	require.Equal(t, "S256", query.Get("code_challenge_method"))
+	require.Equal(t, app.RedirectURI, query.Get("redirect_uri"))
+
+	recorder := &recordingXCallbackAdapter{}
+	finish := newPKCETestEcho(t, db, recorder, app, func(h *OAuthHandler, api huma.API) { h.Callback(api) })
+	callback := oauthSelectionRequest(t, finish, http.MethodGet, "/api/v1/accounts/kick/callback?code=provider-code&state="+url.QueryEscape(query.Get("state")), nil, true)
+	require.Equal(t, http.StatusTemporaryRedirect, callback.Code)
+	require.NotContains(t, callback.Header().Get("Location"), "oauth_status=failed", callback.Header().Get("Location"))
+
+	require.Equal(t, "provider-code", recorder.code)
+	digest := sha256.Sum256([]byte(recorder.extra["code_verifier"]))
+	require.Equal(t, query.Get("code_challenge"), base64.RawURLEncoding.EncodeToString(digest[:]))
 }

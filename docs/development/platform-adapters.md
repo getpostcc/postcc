@@ -112,6 +112,14 @@ Provider copy that must appear verbatim goes in `Capability.Notices`, placed nex
 - [ ] Add provider docs
 - [ ] Add tests or a manual test checklist
 
+## Before a platform opens to customers (PostCC)
+
+Check these against the real platform with a test account, after the code is merged and before the platform leaves the limited list:
+
+- [ ] An account can be disconnected after its token expired and after the owner removed the app at the platform. `RevokeAuthorization` returns `ErrAuthorizationAlreadyInvalid` for a credential that is already dead; any other error reads as an outage and keeps the account connected.
+- [ ] The platform's own rules for holding a token are met. Twitch, for example, wants [every token validated at least once an hour](https://dev.twitch.tv/docs/authentication/validate-tokens/) and may block an app that does not do it.
+- [ ] A web address that is followed directly by Chinese punctuation or text (`https://example.com/a，然后…`) becomes a link that ends before the punctuation, in the post itself and on the link card. An adapter that marks links itself uses `linkURLPattern` and `trimURLTail` from `link_cards.go`; `TestAddressesEndBeforeTheTextThatFollows` holds the cases.
+
 ## Removing an account (PostCC)
 
 Removing an account, or the authorization several accounts share, deletes what was read from it on every platform. `dataretention.RequestRemovedAccountPurge` records the request in `account_data_removals` (migration 9007) inside the removal transaction, and `dataretention.PurgeRemovedAccounts` deletes at once: statistics, growth suggestions, imported posts, comments, conversations with their messages, bot events, unprocessed provider inbox receipts, the cached account photo and the deprecated credential copies on the account row. Notifications and digest lines that quote a comment or a message lose the quote.

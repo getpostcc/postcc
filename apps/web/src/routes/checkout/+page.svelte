@@ -22,11 +22,11 @@
 	import {
 		checkoutStatus,
 		loadPaddle,
+		offerPlans,
 		openPaddleOverlay,
 		refreshPlan,
 		refusedText
 	} from '#lib/plan/checkout.ts';
-	import { planDialog } from '#lib/plan/plan-dialog-state.svelte.ts';
 	import { productSite } from '#lib/product-site.ts';
 	import { safeSameOriginRedirect } from '#lib/redirects.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
@@ -117,7 +117,7 @@
 		const plan = hostedPlanFromSearchParams(page.url.searchParams);
 		const period = billingPeriodFromSearchParams(page.url.searchParams) || 'monthly';
 		await goto(resolveAppPath(safeSameOriginRedirect(page.url, '/home')), { replaceState: true });
-		planDialog.show(plan ? { plan, period } : undefined);
+		await offerPlans(plan ? { plan, period } : undefined);
 	}
 
 	onMount(() => {

@@ -4,9 +4,8 @@
 .env.*
 !.env.example
 *.env
-# PostCC preview: the settings prepared for a cutover, and a machine's own compose override.
+# Settings files left from the retired PostCC preview, and a machine's own compose override.
 deploy/postcc/preview.env.*
-!deploy/postcc/preview.env.example
 deploy/postcc/*.local.yml
 deploy/postcc-cloudflare/.assets/
 deploy/postcc-cloudflare/wrangler.filled.jsonc
@@ -59,7 +58,6 @@ apps/docs/public/assets/*
 apps/docs/public/assets/screenshots/*
 !apps/docs/public/assets/screenshots/.gitkeep
 !apps/docs/public/assets/screenshots/*.png
-apps/docs/public/assets/screenshots/mobile-gallery-*.png
 apps/docs/public/openapi.json
 apps/docs/public/og/
 apps/docs/.generated/openapi.json

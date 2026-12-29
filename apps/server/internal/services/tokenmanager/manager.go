@@ -552,7 +552,12 @@ func (tm *TokenManager) notifyGrant(ctx context.Context, grantID string) {
 }
 
 func isTransientRefreshError(err error) bool {
-	if errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return true
+	}
+	// The provider never answered, so it did not refuse the credential.
+	var transportErr *platform.TransportError
+	if errors.As(err, &transportErr) {
 		return true
 	}
 	var providerErr *platform.HTTPError

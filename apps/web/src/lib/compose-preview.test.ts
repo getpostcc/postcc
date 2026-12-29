@@ -40,6 +40,19 @@ describe('composer preview mapping', () => {
 		expect(model.format).toBe('post');
 	});
 
+	it('shows stream info as the title of the stream, not as a chat message', () => {
+		const preview = (messageType: string) =>
+			buildComposerPreview({
+				account: { ...account, platform: 'twitch' },
+				mode: 'post',
+				destinationSettings: { message_type: messageType },
+				segments: [{ id: 'one', text: 'Friday build stream' }]
+			});
+
+		expect(preview('stream_info').streamTitle).toBe(true);
+		expect(preview('chat').streamTitle).toBeUndefined();
+	});
+
 	it('preserves a cleared first-segment attachment override', () => {
 		const model = buildComposerPreview({
 			account,

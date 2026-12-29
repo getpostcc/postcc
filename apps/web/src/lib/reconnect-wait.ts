@@ -5,7 +5,7 @@
 import type { components } from '#lib/api/types.js';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 type Rendition = Pick<
 	components['schemas']['RenditionResponse'],
@@ -14,11 +14,7 @@ type Rendition = Pick<
 
 /** In the workspace's timezone, like the time the post is planned for. */
 export function formatWaitUntil(until: string): string {
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		dateStyle: 'medium',
-		timeStyle: 'short',
-		timeZone: workspaceCtx.settings.timezone || 'UTC'
-	}).format(new Date(until));
+	return formatWorkspaceTime(until);
 }
 
 const DAY_MS = 86_400_000;

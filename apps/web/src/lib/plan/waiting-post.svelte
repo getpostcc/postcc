@@ -8,13 +8,13 @@
 	import { publicationDetailQueryOptions } from '@openpost/query-catalog';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { mediaThumbnailURL } from '#lib/media-thumbnail.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationPreviewMedia, publicationPreviewText } from '#lib/publication-preview.ts';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { getPlatformColor } from '#lib/utils.ts';
 	import { planDialog } from './plan-dialog-state.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let { workspaceId, compact = false }: { workspaceId: string; compact?: boolean } = $props();
 
@@ -30,14 +30,12 @@
 		...new Set((publication?.renditions ?? []).map((rendition) => rendition.platform))
 	]);
 	const time = $derived(
-		publication?.scheduled_at
-			? new Intl.DateTimeFormat(getLocaleTag(), {
-					month: 'long',
-					day: 'numeric',
-					hour: '2-digit',
-					minute: '2-digit'
-				}).format(new Date(publication.scheduled_at))
-			: ''
+		formatWorkspaceTime(publication?.scheduled_at, {
+			month: 'long',
+			day: 'numeric',
+			hour: '2-digit',
+			minute: '2-digit'
+		})
 	);
 	const promise = $derived.by(() => {
 		if (sending?.kind === 'reply') {

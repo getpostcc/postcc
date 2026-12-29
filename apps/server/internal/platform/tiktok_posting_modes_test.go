@@ -57,6 +57,61 @@ func TestTikTokRegistryRejectsDisablingBothPostingModes(t *testing.T) {
 	require.ErrorContains(t, err, "Direct Post or inbox upload")
 }
 
+func TestTikTokRegistryNeedsInboxUploadWhenDirectPostIsLimited(t *testing.T) {
+	app := AppConfig{Provider: "tiktok", ClientID: "tiktok-key", ClientSecret: "tiktok-secret", RedirectURI: "https://app.test/callback"}
+	_, _, err := BuildAdapterRegistry([]AppConfig{app}, RegistryOptions{DisableTikTokInboxUpload: true, TikTokDirectPostWorkspaces: []string{"ws-review"}})
+	require.ErrorContains(t, err, "needs inbox upload enabled")
+}
+
+func TestTikTokDirectPostLimitedToSomeWorkspaces(t *testing.T) {
+	failOnTikTokProviderIO(t)
+	limited := tiktokRegistryAdapter(t, RegistryOptions{TikTokDirectPostWorkspaces: []string{"ws-review"}})
+	open := tiktokRegistryAdapter(t, RegistryOptions{})
+	require.Equal(t, open.RequestedScopes(), limited.RequestedScopes(), "nobody has to reconnect when the list changes")
+
+	direct := map[string]any{"content_posting_method": "DIRECT_POST"}
+	for _, workspace := range []string{"ws-other", ""} {
+		result, err := limited.ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{WorkspaceID: workspace, Settings: direct})
+		require.NoError(t, err)
+		require.Equal(t, TikTokDirectPostUnavailable.Error(), result.UnavailableReason)
+		require.Equal(t, map[string][]string{"content_posting_method": {"UPLOAD"}}, result.SettingOptions)
+	}
+
+	upload, err := limited.ResolveAccountPublishingCapabilities(t.Context(), "access", AccountCapabilityInput{
+		WorkspaceID: "ws-other", Settings: map[string]any{"content_posting_method": "UPLOAD"},
+	})
+	require.NoError(t, err)
+	require.Empty(t, upload.UnavailableReason)
+	require.Equal(t, []string{"UPLOAD"}, upload.SettingOptions["content_posting_method"])
+
+	require.Equal(t, []string{"DIRECT_POST", "UPLOAD"}, limited.postingMethods("ws-review"))
+	require.Equal(t, []string{"DIRECT_POST", "UPLOAD"}, open.postingMethods("ws-other"))
+	require.NotEqual(t,
+		limited.AccountCapabilityKeyInput(AccountCapabilityInput{WorkspaceID: "ws-review", Settings: direct}),
+		limited.AccountCapabilityKeyInput(AccountCapabilityInput{WorkspaceID: "ws-other", Settings: direct}))
+}
+
+// A post scheduled with Direct Post before its workspace was left off the list
+// must be known as not sent, so it is refused before the write begins.
+func TestTikTokRefusesScheduledDirectPostBeforeTheWriteBegins(t *testing.T) {
+	failOnTikTokProviderIO(t)
+	limited := tiktokRegistryAdapter(t, RegistryOptions{TikTokDirectPostWorkspaces: []string{"ws-review"}})
+	began := 0
+	request := func(workspace string) *PublishRequest {
+		req := &PublishRequest{WorkspaceID: workspace, Settings: map[string]any{"content_posting_method": "DIRECT_POST"}}
+		req.SetWriteFence(func(PublishResult) error { began++; return nil }, func(PublishResult) error { return nil })
+		return req
+	}
+
+	_, err := limited.Publish(t.Context(), "access", "open-1", request("ws-other"))
+	require.ErrorIs(t, err, TikTokDirectPostUnavailable)
+	require.Zero(t, began)
+
+	_, err = limited.Publish(t.Context(), "access", "open-1", request("ws-review"))
+	require.ErrorContains(t, err, "requires media URLs")
+	require.Equal(t, 1, began)
+}
+
 func TestTikTokAdapterWithoutPostingModeFallsBackToBoth(t *testing.T) {
 	adapter := NewTikTokAdapterWithCapabilities("key", "secret", "", TikTokScopeCapabilities{})
 	require.Equal(t, []string{"user.info.basic", "video.publish", "video.upload"}, adapter.RequestedScopes())

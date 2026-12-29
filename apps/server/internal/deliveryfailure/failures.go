@@ -69,6 +69,15 @@ func NotAnswered() Failure {
 	}
 }
 
+// mediaNotRead is the failure of a post whose own file broke off while it was
+// sent. The app words it in every language.
+func mediaNotRead() Failure {
+	return Failure{
+		Kind: KindUnknown, Code: "local_media_unreadable", Action: ActionRetry, Retryable: true,
+		Message: "One of this post's files could not be read, so the post did not go out. It is tried again automatically. If that keeps failing, upload the file again.",
+	}
+}
+
 type Failure struct {
 	Subcode    string
 	TraceID    string
@@ -144,7 +153,8 @@ func isNetworkFailure(err error) bool {
 // classifyCredentialFailure keeps a transient token-endpoint failure retryable.
 // Every other failure to obtain a credential requires reconnecting the account.
 func classifyCredentialFailure(cause error) Failure {
-	if isNetworkFailure(cause) || errors.Is(cause, context.Canceled) {
+	var transport *platform.TransportError
+	if errors.As(cause, &transport) || isNetworkFailure(cause) || errors.Is(cause, context.Canceled) {
 		return failureForKind(KindNetwork, "", 0, 0)
 	}
 	if failure, ok := classifyProviderHTTPFailure(cause); ok &&
@@ -175,6 +185,10 @@ func classifyLocalFailure(err error) (Failure, bool) {
 		}
 		failure.Message = required.Error()
 		return failure, true
+	}
+	var media *platform.LocalMediaError
+	if errors.As(err, &media) {
+		return mediaNotRead(), true
 	}
 	var credential CredentialCauseError
 	if errors.As(err, &credential) {
@@ -275,6 +289,10 @@ var providerFailureOverrides = map[string]providerFailureOverride{
 		message: "This Pinterest account cannot publish to the selected board. Choose another board or reconnect the account if its access changed.",
 		action:  ActionEdit,
 	},
+	platform.PinterestPersonalAccountCode: {
+		message: platform.PinterestPersonalAccountMessage,
+		action:  ActionReconnect,
+	},
 	"youtube:thumbnail_channel_verification_required": {
 		message: "YouTube published the video but requires channel phone verification before it accepts a custom thumbnail. Verify the channel at youtube.com/verify, then set the thumbnail manually or retry it.",
 		action:  ActionProvider,
@@ -328,6 +346,9 @@ func classifyProviderSpecificFailure(err error, providerErr *platform.HTTPError)
 		failure.Retryable = false
 		failure.Action = ActionEdit
 		failure.Message = "LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing."
+		return failure, true
+	}
+	if failure, ok := classifyNetworkRefusal(providerErr); ok {
 		return failure, true
 	}
 	return classifyMetaFailure(err, providerErr)

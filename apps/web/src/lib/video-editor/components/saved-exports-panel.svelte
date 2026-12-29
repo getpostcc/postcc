@@ -17,6 +17,7 @@
 	} from '../workspace-fs/exports';
 	import { createLogger } from '@openpost/editor-shared/workspace';
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	const logger = createLogger('SavedExports');
 
@@ -75,10 +76,7 @@
 
 	function formatDate(timestamp: number): string {
 		if (timestamp <= 0) return '';
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(timestamp);
+		return formatWorkspaceTime(timestamp);
 	}
 
 	async function load(trigger: LoadTrigger = { projectId, refreshKey }): Promise<void> {

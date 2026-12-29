@@ -56,8 +56,7 @@ var (
 // TextLength returns the provider's effective length for a post body.
 // X normalizes text to NFC, shortens every URL to 23 characters, weights
 // selected Unicode ranges as one character, and weights the rest as two.
-// Bluesky counts grapheme clusters, the unit its 300-character post limit
-// uses, Mastodon counts every link as 23 characters and every remote mention
+// Bluesky and Kick count grapheme clusters, the unit of their limits, Mastodon counts every link as 23 characters and every remote mention
 // as its username. Threads counts each grapheme as one character, except a
 // grapheme that is an emoji (see isThreadsEmoji), which
 // counts as its UTF-8 byte length. YouTube descriptions count UTF-8 bytes.
@@ -66,7 +65,7 @@ func TextLength(provider, text string) int {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
 	case "x":
 		return xWeightedTextLength(norm.NFC.String(text))
-	case "bluesky":
+	case "bluesky", "kick":
 		return uniseg.GraphemeClusterCount(text)
 	case "mastodon":
 		return utf8.RuneCountInString(mastodonCountableText(text))
@@ -84,7 +83,7 @@ func TextLength(provider, text string) int {
 // from a plain Unicode code-point count (such as JSON Schema maxLength).
 func UsesNonCodePointTextLength(provider string) bool {
 	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "x", "bluesky", "mastodon", "youtube", "threads", "tiktok":
+	case "x", "bluesky", "mastodon", "youtube", "threads", "tiktok", "kick":
 		return true
 	default:
 		return false

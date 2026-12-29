@@ -1,6 +1,7 @@
 <script lang="ts">
 	import * as Popover from '@openpost/ui/components/popover';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import {
 		formatMediaBitrate,
 		formatMediaBytes,
@@ -97,7 +98,11 @@
 					{m.media_source()}
 				</dt>
 				<dd class="min-w-0 text-end font-medium break-words">
-					{[media.attribution.author, media.attribution.provider, media.attribution.license]
+					{[
+						media.attribution.author,
+						serverText(media.attribution.provider),
+						media.attribution.license
+					]
 						.filter(Boolean)
 						.join(' · ')}
 				</dd>

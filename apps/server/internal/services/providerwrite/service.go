@@ -479,6 +479,13 @@ func (s *Service) persistSendFailure(
 	if sendErr == nil {
 		sendErr = errors.New("provider returned an unknown submission state")
 	}
+	var local *platform.LocalMediaError
+	if errors.As(sendErr, &local) {
+		if err := s.persistDefiniteFailure(ctx, attempt, platform.PublishSubmissionNotSent, platform.PublishRetrySafe, sendErr); err != nil {
+			return platform.PublishResult{}, err
+		}
+		return platform.PublishResult{}, sendErr
+	}
 	if result.SubmissionState == platform.PublishSubmissionRejected || definitelyRejected(sendErr) {
 		if err := s.persistDefiniteFailure(ctx, attempt, platform.PublishSubmissionRejected, platform.PublishRetrySafe, sendErr); err != nil {
 			return platform.PublishResult{}, err
@@ -1091,6 +1098,10 @@ func safeError(err error) (string, string, int) {
 			code += ":subcode:" + providerErr.Subcode
 		}
 		return class, safeShortValue(code, 96), providerErr.StatusCode
+	}
+	var local *platform.LocalMediaError
+	if errors.As(err, &local) {
+		return "local_media", "", 0
 	}
 	var outcome *OutcomeError
 	if errors.As(err, &outcome) {

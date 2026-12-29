@@ -52,7 +52,7 @@
     "topic.new_message": "新消息",
     "topic.reply_failed": "有一条回复未能发出",
     "topic.workspace_invite": "您收到了工作区邀请",
-    "topic.ownership_transfer": "有人提名您接管组织",
+    "topic.ownership_transfer": "有人请您接任组织所有者",
     "topic.security_action": "请检查账号安全",
     "topic.access_changed": "您的访问权限有变更",
     "topic.critical_billing": "账单需要您处理"

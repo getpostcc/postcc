@@ -53,7 +53,7 @@ func TestOrganizationOwnerCanPageFilterAndExportSafeAuditEvidence(t *testing.T) 
 
 	jsonExport := srv.getJSON(t, "/api/v1/organizations/org-1/audit-events/export.json?action=member.role_changed", "web-token")
 	require.Equal(t, http.StatusOK, jsonExport.Code, jsonExport.Body.String())
-	require.Contains(t, jsonExport.Header().Get("Content-Disposition"), "attachment")
+	require.Contains(t, jsonExport.Header().Get("Content-Disposition"), `attachment; filename="postcc-organization-audit-`)
 	require.Contains(t, jsonExport.Body.String(), "access-1")
 	require.NotContains(t, jsonExport.Body.String(), "private@example.com")
 

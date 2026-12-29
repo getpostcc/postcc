@@ -32,6 +32,7 @@
 	import FieldFeedback from '#lib/components/field-feedback.svelte';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import {
 		normalizeOrganizationAPITokenMode,
@@ -41,6 +42,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Provider = components['schemas']['OIDCProviderAdminResponse'];
 	type Policy = components['schemas']['Policy'];
@@ -691,7 +693,7 @@
 							<p class="mt-1 text-xs text-muted-foreground">
 								{provider.health_status}
 								{#if provider.health_message}
-									· {provider.health_message}{/if}
+									· {serverText(provider.health_message)}{/if}
 							</p>
 						</div>
 						<div class="flex gap-2">
@@ -1014,7 +1016,7 @@
 								</p>{/if}
 						</div>
 						<time class="text-xs text-muted-foreground" datetime={event.created_at}>
-							{new Date(event.created_at).toLocaleString()}
+							{formatWorkspaceTime(event.created_at)}
 						</time>
 					</div>
 				{:else}

@@ -7,7 +7,7 @@ import ts from "typescript";
 
 import { isQueryAdapter, lineAt, sourceFiles } from "./check-query-shared.mjs";
 
-const sourceRoots = ["apps/web/src", "apps/mobile/src"];
+const sourceRoots = ["apps/web/src"];
 
 const effectHookNames = new Set(["$effect", "useEffect", "useLayoutEffect", "useFocusEffect"]);
 

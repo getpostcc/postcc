@@ -65,6 +65,7 @@ export default defineConfig({
   ...(suite === "handoff" ? { testMatch: "tool-draft-handoff.spec.ts" } : {}),
   ...(suite === "core" ? { testIgnore: "tool-draft-handoff.spec.ts" } : {}),
   outputDir: `${repositoryRoot}/test-results`,
+  globalTeardown: fileURLToPath(new URL("./drop-database.ts", import.meta.url)),
   fullyParallel: true,
   workers,
   forbidOnly: !!process.env.CI,

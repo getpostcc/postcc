@@ -15,6 +15,7 @@ export type AccountManagementURLFeedback = {
 		| 'facebook_no_pages'
 		| 'instagram_no_page_linked_account'
 		| 'youtube_no_channel'
+		| 'dribbble_cannot_upload'
 		| 'token_exchange_failed'
 		| 'profile_fetch_failed'
 		| 'account_selection_failed'
@@ -74,6 +75,8 @@ export function interpretAccountManagementURL(url: URL): AccountManagementURLSta
 		feedback = { kind: 'instagram_no_page_linked_account' };
 	} else if (oauthStatus === 'failed' && oauthReason === 'youtube_no_channel') {
 		feedback = { kind: 'youtube_no_channel' };
+	} else if (oauthStatus === 'failed' && oauthReason === 'dribbble_cannot_upload') {
+		feedback = { kind: 'dribbble_cannot_upload' };
 	} else if (
 		oauthStatus === 'failed' &&
 		(oauthReason === 'token_exchange_failed' ||
@@ -138,6 +141,7 @@ export function presentAccountManagementFeedback(
 		facebook_no_pages: m.accounts_oauth_facebook_no_pages,
 		instagram_no_page_linked_account: m.accounts_oauth_instagram_no_page_linked_account,
 		youtube_no_channel: m.accounts_oauth_youtube_no_channel,
+		dribbble_cannot_upload: m.accounts_oauth_dribbble_cannot_upload,
 		account_save_failed: m.accounts_oauth_account_save_failed
 	};
 	const message = messages[value.kind]();

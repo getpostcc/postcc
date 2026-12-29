@@ -94,10 +94,10 @@ var allowedSurfaces = map[string]struct{}{
 // allowedProviders mirrors the first-party platform allowlist used for
 // product telemetry. Only these values may appear in a report.
 var allowedProviders = map[string]struct{}{
-	"bluesky": {}, "devnull": {}, "discord": {}, "facebook": {}, "instagram": {},
-	"lemmy": {}, "linkedin": {}, "mastodon": {}, "peertube": {},
+	"bluesky": {}, "devnull": {}, "discord": {}, "dribbble": {}, "facebook": {}, "instagram": {},
+	"kick": {}, "lemmy": {}, "linkedin": {}, "mastodon": {}, "peertube": {},
 	"piefed": {}, "pinterest": {}, "pixelfed": {}, "telegram": {},
-	"threads": {}, "tiktok": {}, "x": {}, "youtube": {},
+	"threads": {}, "tiktok": {}, "tumblr": {}, "twitch": {}, "whop": {}, "x": {}, "youtube": {},
 }
 
 // allowedDBDrivers and allowedStorageDrivers keep driver identification

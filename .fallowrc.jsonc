@@ -33,8 +33,6 @@
     "apps/web/static/pwa-cache-cleanup.js",
     "apps/marketing/src/routes/**/+*.{js,ts,svelte}",
     "apps/marketing/functions/**/*.{js,jsx,ts,tsx}",
-    // The launch film is loaded by its HTML page and run by its renderer.
-    "apps/marketing/launch-film/*.{js,mjs}",
     // Fumadocs content roots (MDX pages are entries, not dead files).
     "apps/docs/content/docs/**/*.mdx",
     "apps/docs/*.{mjs,ts}",
@@ -100,9 +98,6 @@
 
   // Excluded from every detector. Unioned with fallow's built-in defaults.
   "ignorePatterns": [
-    // Separate fallow project with its own lockfile and config; run it with
-    // `fallow --root apps/mobile` (wired into `bun run fallow`).
-    "apps/mobile/**",
     // Generated: OpenAPI types and Paraglide messages. Regenerate, never edit.
     "packages/api-contract/src/schema.d.ts",
     "packages/n8n-nodes-openpost/generated/**",

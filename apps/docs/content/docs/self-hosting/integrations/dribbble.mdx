@@ -1,0 +1,104 @@
+---
+title: Dribbble
+description: Publish shots to Dribbble with your own Dribbble app.
+icon: dribbble
+---
+
+OpenPost publishes a picture with a title as a Dribbble shot.
+
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Dribbble account that can upload shots. Dribbble lets players and teams upload, not accounts that only follow others
+
+</BeforeYouStart>
+
+## Configure the Dribbble app
+
+<Steps>
+  <Step title="Create the app.">
+
+Register an app on the [Dribbble applications page](https://dribbble.com/account/applications/new) with a name, a description and your website.
+
+  </Step>
+  <Step title="Add the callback URL.">
+
+Enter it as the callback URL, with your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/dribbble/callback
+```
+
+  </Step>
+  <Step title="Copy the credentials.">
+
+Copy the client ID and secret. OpenPost requests `public` and `upload`.
+
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+
+The Settings form does not offer Dribbble, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+
+```json
+[
+  {
+    "provider": "dribbble",
+    "client_id": "your-client-id",
+    "client_secret": "your-client-secret"
+  }
+]
+```
+
+  </Step>
+  <Step title="Restart OpenPost, then open Accounts and connect.">
+
+Choose **Dribbble** and sign in with the account you want to use.
+
+  </Step>
+  <Step title="Send a test.">
+
+Use a picture of 800 × 600 pixels. Delete the shot on Dribbble when you have checked it.
+
+  </Step>
+</Steps>
+
+## Publish
+
+A shot is one JPEG, PNG or GIF of exactly 400 × 300 or 800 × 600 pixels, up to 8 MB, with a title of up to 64 characters. OpenPost scales a larger 4:3 JPEG or PNG down to 800 × 600. The composer says so when a picture has another shape, before you publish. Up to 12 tags, a description and **Low profile** are optional. A low-profile shot stays public but does not appear on your profile.
+
+Dribbble's [code of conduct](https://dribbble.com/guidelines) allows design work only: no advertising, no links in the description and no pictures made wholly by AI.
+
+Dribbble processes a shot after it accepts it, so the link can take a moment to work. Each account can make 60 calls a minute and 1,440 a day.
+
+## Troubleshoot
+
+### The account cannot upload shots
+
+Dribbble connects the account but does not allow uploads. Set the account up as a designer or a team on Dribbble, then connect it again.
+
+### The picture has the wrong size
+
+Crop it to 4:3 in the media editor, or export it at 800 × 600.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

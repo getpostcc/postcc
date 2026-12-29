@@ -4,11 +4,10 @@ OpenPost can send privacy-limited product, service, website, documentation, and 
 
 Separately, self-hosted instances send privacy-limited maintainer diagnostic reports to OpenPost so crashes get fixed everywhere. See [Maintainer diagnostics](diagnostics.md).
 
-OpenPost uses three PostHog SDKs because they observe different facts:
+OpenPost uses two PostHog SDKs because they observe different facts:
 
 - `posthog-js` records browser page views, explicit product interactions, and sanitized browser failures.
 - `posthog-go` records authoritative server outcomes, background-job failures, and sanitized backend exceptions.
-- `posthog-react-native` records consented screen visits, selected actions, and sanitized JavaScript failures in the native app.
 
 Do not record the same outcome in both layers. Browser events describe intent, such as `publication publish requested`; server events describe confirmed outcomes, such as `rendition published`.
 
@@ -56,11 +55,9 @@ Before enabling telemetry, configure the PostHog project to:
 
 Changing that boundary requires a privacy review and a matching policy update before deployment.
 
-## Native collection and delivery
+## Delivery
 
-Native analytics stays off until the user chooses **Allow analytics**. The choice is stored separately for each server on the device and can be changed in **Privacy**. Changing server or actor stops correlation immediately; a consent dialog from a previous server cannot enable the new server. The native client uses a bounded memory queue, opaque signed-in user identity, known screen templates, and allowlisted technical properties. It strips raw error messages and keeps only compiled app stack locations. It does not record touch events, replay, console logs, network bodies, or native crashes.
-
-Browser runtime configuration and SDK loading use bounded retries. Native configuration retries when the app returns to the foreground after a failed load. Capture failures must not interrupt publishing or editing. Consent decline clears pending optional events.
+Browser runtime configuration and SDK loading use bounded retries. Capture failures must not interrupt publishing or editing. Consent decline clears pending optional events.
 
 Server errors include committed Huma 5xx responses and terminal worker failures, including failures whose database status update also fails. `api mutation completed` measures accepted or rejected REST write responses by route template and status class. A successful HTTP response is not evidence that a background job or publication succeeded.
 

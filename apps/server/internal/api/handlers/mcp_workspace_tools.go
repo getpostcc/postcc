@@ -77,13 +77,21 @@ func (h *MCPHandler) listWorkspaces(ctx context.Context, userID string) (any, *m
 // hostedUnsupported are the platforms PostCC's own service does not support now,
 // as the website and the web app say too (hostedUnsupported in
 // account-presentation.ts).
-var hostedUnsupported = map[string]bool{"tiktok": true}
+var hostedUnsupported = map[string]bool{
+	"dribbble": true,
+	"kick":     true,
+	"tiktok":   true,
+	"tumblr":   true,
+	"twitch":   true,
+	"whop":     true,
+}
 
 // leftOutOfHostedCatalog reports a platform that the hosted service must not
 // name: "needs configuration" would promise that waiting helps. Somebody it is
-// open to, such as the platform's own reviewer, still gets it.
-func leftOutOfHostedCatalog(provider ProviderInfo) bool {
-	return hostedUnsupported[provider.Platform] && !provider.Readiness.Connectable
+// open to, such as the platform's own reviewer, still gets it, and so does a
+// workspace that already has an account there.
+func leftOutOfHostedCatalog(provider string, connectable, connected bool) bool {
+	return hostedUnsupported[provider] && !connectable && !connected
 }
 
 func (h *MCPHandler) listProviderCatalog(ctx context.Context, userID string) any {
@@ -95,7 +103,9 @@ func (h *MCPHandler) listProviderCatalog(ctx context.Context, userID string) any
 		providerAvailability(h.providerMapSnapshot(), h.dynamicMastodon),
 	)
 	if h.hosted {
-		providers = slices.DeleteFunc(providers, leftOutOfHostedCatalog)
+		providers = slices.DeleteFunc(providers, func(provider ProviderInfo) bool {
+			return leftOutOfHostedCatalog(provider.Platform, provider.Readiness.Connectable, false)
+		})
 	}
 	available := make([]string, 0)
 	needsConfiguration := make([]string, 0)
@@ -306,14 +316,12 @@ func (h *MCPHandler) providerReadiness(ctx context.Context, userID string, args 
 	if rpcErr := h.ensureWorkspaceAccess(ctx, userID, input.WorkspaceID); rpcErr != nil {
 		return nil, rpcErr
 	}
-	handler := &ProviderReadinessHandler{db: h.db, providers: h.providerMapSnapshot(), readiness: h.readiness}
-	accounts, err := handler.loadReadinessAccounts(ctx, input.WorkspaceID)
+	// As in listProviderCatalog: whom a platform is open to depends on the user.
+	ctx = context.WithValue(ctx, middleware.UserIDKey, userID)
+	handler := &ProviderReadinessHandler{db: h.db, providers: h.providerMapSnapshot(), readiness: h.readiness, hosted: h.hosted}
+	providers, err := handler.workspaceReadiness(ctx, input.WorkspaceID)
 	if err != nil {
 		return nil, &mcpError{Code: -32603, Message: "failed to load connected accounts"}
-	}
-	providers := make([]ProviderReadinessItem, 0, len(readinessProviders()))
-	for _, provider := range readinessProviders() {
-		providers = append(providers, handler.buildProviderReadiness(ctx, provider, accounts[provider]))
 	}
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: fmt.Sprintf("Loaded provider readiness for %d providers.", len(providers))}},
@@ -418,7 +426,6 @@ var mcpDocRegistry = []mcpDocEntry{
 	{Title: "Studio", Path: "/docs/guides/studio", Snippet: "Open the editors, Recorder, templates, prompts and voice profiles.", Keywords: "studio editors templates prompts voice profiles"},
 	{Title: "Workspaces guide", Path: "/docs/guides/workspaces", Snippet: "Members, invites, client review and workspace separation.", Keywords: "workspaces teams roles members invites client review"},
 	{Title: "Settings", Path: "/docs/guides/settings", Snippet: "Profile, security, developer tokens, workspace, plan and appearance settings.", Keywords: "settings profile security passkeys 2fa developer tokens appearance theme plan"},
-	{Title: "Mobile app", Path: "/docs/guides/mobile-app", Snippet: "Check your queue, reply, and capture video on your phone.", Keywords: "mobile app ios android phone"},
 	{Title: "Troubleshooting", Path: "/docs/guides/troubleshooting", Snippet: "Fix failed posts, disconnected accounts, and validation errors.", Keywords: "troubleshooting failed error fix retry validation disconnect"},
 	{Title: "Video Editor", Path: "/docs/video-editor", Snippet: "Cut, caption, and polish videos in the browser, then attach them to a post.", Keywords: "video editor edit cut overview start"},
 	{Title: "Start a video project", Path: "/docs/video-editor/start", Snippet: "Pick a format, a storage mode, and your first files.", Keywords: "video project new format storage cloud device"},

@@ -25,7 +25,6 @@
 	import { notificationInbox } from '#lib/stores/notifications.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { serverText } from '#lib/server-text.svelte.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { getPlatformName } from '#lib/utils.ts';
@@ -61,6 +60,7 @@
 	import InboxFeatureDisabled from '../inbox-feature-disabled.svelte';
 	import InboxRetryNotice from '../inbox-retry-notice.svelte';
 	import InboxQuickReplies from '../inbox-quick-replies.svelte';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Conversation = components['schemas']['Conversation'];
 	type DirectMessage = components['schemas']['DirectMessage'];
@@ -677,14 +677,12 @@
 	}
 
 	function dateLabel(value: string) {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
+		return formatWorkspaceTime(value, {
 			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
 			minute: '2-digit'
-		}).format(date);
+		});
 	}
 
 	function attachments(message: DirectMessage): Attachment[] {

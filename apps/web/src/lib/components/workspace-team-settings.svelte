@@ -48,6 +48,7 @@
 		WorkspaceTeam
 	} from '#lib/settings/settings-data.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type WorkspaceRole = 'admin' | 'editor' | 'approver' | 'viewer';
 	type InvitationStatus = WorkspaceInvitation['status'];
@@ -739,8 +740,7 @@
 	}
 
 	function formatDate(value: string) {
-		if (!value) return '';
-		return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(value));
+		return formatWorkspaceTime(value, { dateStyle: 'medium' });
 	}
 
 	function auditDescription(event: WorkspaceAccessAuditEvent) {

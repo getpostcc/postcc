@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/database"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -99,7 +100,7 @@ func (s *Service) StartSession(ctx context.Context, input StartInput) (*StartedS
 
 	clientName := strings.TrimSpace(input.ClientName)
 	if clientName == "" {
-		clientName = "OpenPost CLI"
+		clientName = productbrand.Name + " CLI"
 	}
 	clientName, err := apitokens.NormalizeName(clientName)
 	if err != nil {

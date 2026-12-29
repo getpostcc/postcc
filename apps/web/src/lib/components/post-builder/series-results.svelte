@@ -26,6 +26,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { z } from 'zod';
 	let {
 		build,
@@ -277,7 +278,7 @@
 				</p>
 			{:else if child?.state === 'failed' || child?.state === 'cancelled'}<InlineNotice
 					tone="error"
-					message={child.error_message || m.series_failed()}
+					message={serverText(child.error_message ?? '') || m.series_failed()}
 				/><Button variant="outline" onclick={() => void retry(item)} disabled={busy}
 					>{m.common_retry()}</Button
 				>

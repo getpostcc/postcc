@@ -37,6 +37,8 @@ const oauthFailureReasonFacebookNoPages = "facebook_no_pages"
 
 const oauthFailureReasonYouTubeNoChannel = "youtube_no_channel"
 
+const oauthFailureReasonDribbbleCannotUpload = "dribbble_cannot_upload"
+
 const oauthFailureReasonInstagramNoPageLinkedAccount = "instagram_no_page_linked_account"
 
 // isCompatOAuthProvider reports providers that connect through the dynamic
@@ -108,6 +110,7 @@ type OAuthHandler struct {
 	// brings a person back into the phone app.
 	publicURL string
 	telemetry telemetry.Recorder
+	hosted    bool
 }
 
 func mastodonInstanceURL(adapter platform.Adapter) string {
@@ -151,6 +154,10 @@ func NewOAuthHandler(
 func (h *OAuthHandler) SetPublicURL(publicURL string) {
 	h.publicURL = strings.TrimRight(publicURL, "/")
 }
+
+// SetHosted marks PostCC's own service, which does not name the platforms it
+// does not support (see leftOutOfHostedCatalog).
+func (h *OAuthHandler) SetHosted(hosted bool) { h.hosted = hosted }
 
 type blueskyLoginProvider interface {
 	platform.Adapter
@@ -529,6 +536,41 @@ var providerCatalog = []ProviderInfo{
 		ConnectionModes: []string{"oauth"},
 		Description:     "Trial access supports development and certification; production requires current Standard access and live certification.",
 		Capabilities:    []string{"Board targeting", "Optional board sections"},
+	},
+	{
+		Platform:     "dribbble",
+		DisplayName:  "Dribbble",
+		AuthMode:     "oauth",
+		Description:  "OAuth app connection for shots of a Dribbble player or team. A shot is one picture of 400 × 300 or 800 × 600 pixels.",
+		Capabilities: []string{"Shots", "Tags", "Scheduling", "MCP workflows"},
+	},
+	{
+		Platform:     "tumblr",
+		DisplayName:  "Tumblr",
+		AuthMode:     "oauth",
+		Description:  "OAuth app connection for posts on any blog of a Tumblr account. Powered by Tumblr.",
+		Capabilities: []string{"Text posts", "Photo posts", "Video posts", "Drafts and queue", "Scheduling", "MCP workflows"},
+	},
+	{
+		Platform:     "twitch",
+		DisplayName:  "Twitch",
+		AuthMode:     "oauth",
+		Description:  "OAuth app connection for a streamer's own channel. Twitch has no posts: it takes chat messages, announcements, and the stream's title and category.",
+		Capabilities: []string{"Chat messages", "Chat announcements", "Stream title and category", "Scheduling", "MCP workflows"},
+	},
+	{
+		Platform:     "kick",
+		DisplayName:  "Kick",
+		AuthMode:     "oauth",
+		Description:  "OAuth app connection for a streamer's own channel. Kick has no posts: it takes chat messages, and the stream's title and category.",
+		Capabilities: []string{"Chat messages", "Stream title and category", "Scheduling", "MCP workflows"},
+	},
+	{
+		Platform:     "whop",
+		DisplayName:  "Whop",
+		AuthMode:     "oauth",
+		Description:  "OAuth app connection for the forums and community chats of a person's own Whop business. It never touches products or payments.",
+		Capabilities: []string{"Forum posts", "Pictures", "Chat messages", "Scheduling", "MCP workflows"},
 	},
 	{
 		Platform:        "telegram",

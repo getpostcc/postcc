@@ -354,7 +354,9 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 	mediaHandler.SetCapabilityResolver(capabilityResolverHandler)
 	providerRegistrars = append(providerRegistrars, capabilityResolverHandler.SetProvider, publications.publication.SetProvider)
 	capabilityResolverHandler.RegisterRoutes(api)
-	handlers.NewProviderReadinessHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService, deps.Providers).RegisterRoutes(api)
+	providerReadinessHandler := handlers.NewProviderReadinessHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService, deps.Providers)
+	providerReadinessHandler.SetHosted(deps.Edition == config.EditionCloud)
+	providerReadinessHandler.RegisterRoutes(api)
 	handlers.NewProviderReadinessAdminHandler(deps.DB, deps.Authenticator, deps.ProviderReadinessService).RegisterRoutes(api)
 	destinationOptionsHandler := handlers.NewDestinationOptionsHandler(deps.DB, deps.Authenticator, deps.Providers, deps.TokenSource)
 	providerRegistrars = append(providerRegistrars, destinationOptionsHandler.SetProvider)
@@ -497,6 +499,7 @@ func RegisterHumaRoutes(api huma.API, deps RouteDeps) {
 		deps.FrontendURL,
 	)
 	oauthHandler.SetPublicURL(deps.PublicURL)
+	oauthHandler.SetHosted(deps.Edition == config.EditionCloud)
 	oauthHandler.SetEntitlement(deps.Entitlement)
 	oauthHandler.SetMastodonAppService(deps.MastodonAppService)
 	oauthHandler.SetProviderReadiness(deps.ProviderReadinessService)

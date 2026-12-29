@@ -39,6 +39,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type InstanceUser = components['schemas']['InstanceUserResponse'];
 	interface InstanceAPIProblem {
@@ -250,15 +251,7 @@
 	}
 
 	function formatDateTime(value: string) {
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '—';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit'
-		}).format(date);
+		return formatWorkspaceTime(value) || '—';
 	}
 </script>
 

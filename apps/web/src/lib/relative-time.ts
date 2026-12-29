@@ -1,5 +1,6 @@
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatWorkspaceTime, workspaceDay, workspaceDaysBetween } from '#lib/workspace-time.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -30,53 +31,45 @@ export function formatActivityTime(value: string | undefined, now = Date.now()):
 			'hour'
 		);
 	}
-	const sameYear = date.getFullYear() === new Date(now).getFullYear();
-	return new Intl.DateTimeFormat(locale, {
+	return formatWorkspaceTime(date, {
 		month: 'short',
 		day: 'numeric',
-		year: sameYear ? undefined : 'numeric',
+		year: workspaceDay(date).year === workspaceDay(now).year ? undefined : 'numeric',
 		hour: 'numeric',
 		minute: '2-digit'
-	}).format(date);
+	});
 }
 
 /** The full date and time, for tooltips and screen readers. */
 export function formatFullTimestamp(value: string | undefined): string {
-	if (!value) return '';
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
-	return new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'full', timeStyle: 'short' }).format(
-		date
-	);
+	return formatWorkspaceTime(value, { dateStyle: 'full', timeStyle: 'short' });
 }
 
-/** Formats an instant's clock time in the active locale without leading zeroes on 12-hour clocks. */
-export function formatClockTime(value: Date | string, timeZone?: string): string {
+/**
+ * An instant's clock time alone, without leading zeroes on 12-hour clocks. For
+ * a grid whose heading names the zone; elsewhere formatWorkspaceTime does it.
+ */
+export function formatClockTime(value: Date | string, timeZone: string): string {
 	const date = value instanceof Date ? value : new Date(value);
 	if (Number.isNaN(date.getTime())) return '';
-	const options: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
-	if (timeZone) options.timeZone = timeZone;
-	return new Intl.DateTimeFormat(getLocaleTag(), options).format(date);
-}
-
-function startOfDay(value: Date) {
-	return new Date(value.getFullYear(), value.getMonth(), value.getDate()).getTime();
+	return new Intl.DateTimeFormat(getLocaleTag(), {
+		hour: 'numeric',
+		minute: '2-digit',
+		timeZone
+	}).format(date);
 }
 
 /** A coming time as "Today 09:00", "Tomorrow 14:30", "Thu 09:00", then a short date. */
 export function formatUpcomingTime(value: string): string {
 	const locale = getLocaleTag();
-	const date = new Date(value);
-	const time = formatClockTime(date);
-	const days = Math.round((startOfDay(date) - startOfDay(new Date())) / 86_400_000);
+	const time = formatWorkspaceTime(value, { hour: 'numeric', minute: '2-digit' });
+	const days = workspaceDaysBetween(Date.now(), value);
 	if (days === 0 || days === 1) {
 		const day = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
 		return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} ${time}`;
 	}
-	if (days > 1 && days < 7) {
-		return `${date.toLocaleDateString(locale, { weekday: 'short' })} ${time}`;
-	}
-	return `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })} ${time}`;
+	if (days > 1 && days < 7) return `${formatWorkspaceTime(value, { weekday: 'short' })} ${time}`;
+	return `${formatWorkspaceTime(value, { month: 'short', day: 'numeric' })} ${time}`;
 }
 
 /** Formats a wall-clock "HH:MM" string (for example "09:00" or "17:00") in the active locale. */

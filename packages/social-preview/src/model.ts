@@ -18,6 +18,11 @@ export const previewPlatforms = [
   "pinterest",
   "reddit",
   "googlebusiness",
+  "dribbble",
+  "kick",
+  "tumblr",
+  "twitch",
+  "whop",
 ] as const;
 
 export type PreviewPlatform = (typeof previewPlatforms)[number];
@@ -120,6 +125,8 @@ export interface PreviewModel {
   location?: string;
   title?: string;
   subtitle?: string;
+  /** The text becomes the title of the live stream; nothing goes to the chat. */
+  streamTitle?: boolean;
   createdAtLabel?: string;
   approximate?: boolean;
   business?: PreviewBusinessPost;
@@ -250,6 +257,11 @@ export const previewCapabilities: Record<PreviewPlatform, PreviewCapability> = {
     formats: ["post"],
     media: commonMedia,
   },
+  dribbble: { formats: ["post"], media: ["image"], maxImages: 1 },
+  kick: { formats: ["post"], media: [] },
+  tumblr: { formats: ["post", "video"], media: commonMedia, cards: ["link"], maxImages: 30 },
+  twitch: { formats: ["post"], media: [] },
+  whop: { formats: ["post"], media: ["image"], cards: ["link"], maxImages: 10 },
 };
 
 export const platformNames: Record<PreviewPlatformKey, string> = {
@@ -272,6 +284,11 @@ export const platformNames: Record<PreviewPlatformKey, string> = {
   pinterest: "Pinterest",
   reddit: "Reddit",
   googlebusiness: "Google Business Profile",
+  dribbble: "Dribbble",
+  kick: "Kick",
+  tumblr: "Tumblr",
+  twitch: "Twitch",
+  whop: "Whop",
   unsupported: "Unsupported account",
 };
 
@@ -312,6 +329,7 @@ export function createPreviewModel(
     location: input.location,
     title: input.title,
     subtitle: input.subtitle,
+    streamTitle: input.streamTitle,
     createdAtLabel: input.createdAtLabel,
     approximate: input.approximate ?? true,
     business: input.business,

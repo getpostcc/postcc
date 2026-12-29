@@ -2,7 +2,7 @@
   "schema_version": 1,
   "surfaces": {
     "application": {
-      "description": "Server, web and native applications, CLI, shared runtime packages, and application browser coverage",
+      "description": "Server, web application, CLI, shared runtime packages, and application browser coverage",
       "prefixes": [
         "apps/server/",
         "apps/cli/",
@@ -11,7 +11,6 @@
         "tests/capture/",
         "docs/examples/",
         "apps/web/",
-        "apps/mobile/",
         "packages/"
       ]
     },
@@ -25,8 +24,7 @@
         "packages/legal-policy/",
         "packages/social-images/",
         "packages/social-preview/",
-        "assets/marketing/",
-        "assets/social/"
+        "assets/marketing/"
       ]
     },
     "documentation": {
@@ -86,13 +84,9 @@
         "turbo.json"
       ]
     },
-    "launch": {
-      "description": "Reviewable launch campaign templates and distribution evidence",
-      "prefixes": ["docs/launch-kit/"]
-    },
     "agent-tools": {
-      "description": "Repository-owned agent instructions, published CLI skill, and design sources",
-      "prefixes": [".agents/", "assets/design/"],
+      "description": "Repository-owned agent instructions and the published CLI skill",
+      "prefixes": [".agents/"],
       "paths": [".github/copilot-instructions.md", "config/mcp/server.json"]
     },
     "shared-assets": {
@@ -100,7 +94,6 @@
       "prefixes": [
         "assets/brand/",
         "assets/buttons/",
-        "assets/customer-logos/",
         "assets/logos/",
         "assets/postiz-socials/",
         "assets/screenshots/",

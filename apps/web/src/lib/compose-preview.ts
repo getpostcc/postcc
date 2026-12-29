@@ -293,6 +293,7 @@ export function buildComposerPreview(input: ComposerPreviewInput): PreviewModel 
 			parseSettingText(mergedSettings, 'location'),
 		title,
 		subtitle,
+		streamTitle: parseSettingText(mergedSettings, 'message_type') === 'stream_info' || undefined,
 		business: platform === 'googlebusiness' ? previewBusinessPost(mergedSettings) : undefined,
 		createdAtLabel: input.createdAtLabel
 	});

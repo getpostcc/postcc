@@ -756,19 +756,18 @@ func googleBusinessCallToActionPayload(settings map[string]interface{}) (*google
 	if !googleBusinessCallToActions[action] {
 		return nil, fmt.Errorf("google business call-to-action %q is not supported", action)
 	}
+	// "This field should be left unset for Call CTA."
+	// https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts#CallToAction (2026-12-28)
+	if action == "CALL" {
+		return &googleBusinessCallToAction{ActionType: action}, nil
+	}
 	target := strings.TrimSpace(settingString(settings, "action_url"))
 	if target == "" {
 		return nil, fmt.Errorf("google business call-to-action requires an action_url")
 	}
 	parsed, err := url.Parse(target)
-	if err != nil || (parsed.Hostname() == "" && parsed.Scheme != "tel") || parsed.User != nil {
-		return nil, fmt.Errorf("google business action_url must be an absolute HTTP, HTTPS, or tel URL")
-	}
-	if action == "CALL" {
-		if !strings.EqualFold(parsed.Scheme, "tel") {
-			return nil, fmt.Errorf("google business CALL actions require a tel: URL")
-		}
-	} else if !strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https") {
+	if err != nil || parsed.Hostname() == "" || parsed.User != nil ||
+		(!strings.EqualFold(parsed.Scheme, "http") && !strings.EqualFold(parsed.Scheme, "https")) {
 		return nil, fmt.Errorf("google business action_url must be an absolute HTTP or HTTPS URL")
 	}
 	return &googleBusinessCallToAction{ActionType: action, URL: target}, nil
@@ -789,6 +788,10 @@ func googleBusinessEventPayload(settings map[string]interface{}, topic string) (
 	return &googleBusinessEvent{Title: title, Schedule: schedule}, nil
 }
 
+// googleBusinessSchedulePayload always sends the whole interval: Google says
+// it "must contain all fields to be valid". Without an end date the event ends
+// on the day it starts, and without times it lasts the whole day.
+// https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts#TimeInterval (2026-12-28)
 func googleBusinessSchedulePayload(settings map[string]interface{}) (*googleBusinessSchedule, error) {
 	startDate, err := googleBusinessDateValue(settingString(settings, "event_start_date"), "event_start_date")
 	if err != nil {
@@ -797,10 +800,13 @@ func googleBusinessSchedulePayload(settings map[string]interface{}) (*googleBusi
 	if startDate == nil {
 		return nil, fmt.Errorf("google business event posts require an event_start_date")
 	}
-	schedule := &googleBusinessSchedule{StartDate: startDate}
+	schedule := &googleBusinessSchedule{StartDate: startDate, EndDate: startDate}
 	startTime, err := googleBusinessTimeValue(settingString(settings, "event_start_time"), "event_start_time")
 	if err != nil {
 		return nil, err
+	}
+	if startTime == nil {
+		startTime = &googleBusinessTime{}
 	}
 	schedule.StartTime = startTime
 	endDate, err := googleBusinessDateValue(settingString(settings, "event_end_date"), "event_end_date")
@@ -810,12 +816,20 @@ func googleBusinessSchedulePayload(settings map[string]interface{}) (*googleBusi
 	if endDate != nil && googleBusinessDateBefore(endDate, startDate) {
 		return nil, fmt.Errorf("google business event_end_date must be on or after event_start_date")
 	}
-	schedule.EndDate = endDate
+	if endDate != nil {
+		schedule.EndDate = endDate
+	}
 	endTime, err := googleBusinessTimeValue(settingString(settings, "event_end_time"), "event_end_time")
 	if err != nil {
 		return nil, err
 	}
+	if endTime == nil {
+		endTime = &googleBusinessTime{Hours: 23, Minutes: 59}
+	}
 	schedule.EndTime = endTime
+	if *schedule.EndDate == *startDate && endTime.Hours*60+endTime.Minutes < startTime.Hours*60+startTime.Minutes {
+		return nil, fmt.Errorf("google business event_end_time must not be before event_start_time")
+	}
 	return schedule, nil
 }
 

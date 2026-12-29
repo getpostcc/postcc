@@ -30,7 +30,6 @@
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { CalendarDate, type DateValue } from '@internationalized/date';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
-	import { formatClockTime } from '#lib/relative-time.ts';
 	import { formatSocialAccountName, getStatusColor } from '#lib/utils.ts';
 	import SocialAccountAvatar from '#lib/components/social-account-avatar.svelte';
 	import { goto } from '$app/navigation';
@@ -39,6 +38,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { requestDestructiveAction } from '#lib/destructive-action.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 
@@ -203,7 +203,11 @@
 	}
 
 	function getTime(value: string) {
-		return formatClockTime(value, viewerTimeZone);
+		return formatWorkspaceTime(
+			value,
+			{ hour: 'numeric', minute: '2-digit' },
+			{ timeZone: viewerTimeZone }
+		);
 	}
 
 	function publicationDayRange() {

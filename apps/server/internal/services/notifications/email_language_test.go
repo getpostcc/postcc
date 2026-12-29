@@ -36,8 +36,8 @@ func TestNotificationEmailCarriesTheRecipientsLanguage(t *testing.T) {
 		Type:         TypeOwnershipTransfer,
 		SemanticData: map[string]string{"kind": OwnershipTransferSemanticKind, "organization_name": "海边工作室"},
 	}, "zh")
-	require.Equal(t, "组织所有权提名", title)
-	require.Equal(t, "请在过期前查看「海边工作室」的所有权提名，并接受或拒绝。", body)
+	require.Equal(t, "有人请你接任组织所有者", title)
+	require.Equal(t, "有人请你接任「海边工作室」的所有者。请在过期前接受或拒绝。", body)
 }
 
 func TestDailyDigestIsWrittenInTheRecipientsLanguage(t *testing.T) {
@@ -85,9 +85,9 @@ func TestOwnershipEmailIsInOneLanguage(t *testing.T) {
 		"kind": OwnershipTransferSemanticKind, "organization_name": "Seaside",
 	}}
 	title, body := notificationEmailPresentation(job, "en")
-	require.Equal(t, "Organization ownership", title)
-	require.Equal(t, "Review the ownership nomination for Seaside. Accept or decline before it expires.", body)
+	require.Equal(t, "You are asked to take over an organization", title)
+	require.Equal(t, "You are asked to become the owner of Seaside. Accept or decline before the request expires.", body)
 	title, body = notificationEmailPresentation(job, "zh")
-	require.Equal(t, "组织所有权提名", title)
+	require.Equal(t, "有人请你接任组织所有者", title)
 	require.Contains(t, body, "「Seaside」")
 }

@@ -30,15 +30,3 @@ test("selects independent packages and shared build inputs", () => {
     cli: false,
   });
 });
-
-test("mobile inputs include every declared local package and dependency lock", async () => {
-  const { mobileChanged, mobileReleasePaths } = await import("./release-distribution-plan.mjs");
-  const manifest = await Bun.file("apps/mobile/package.json").json();
-  for (const value of Object.values({ ...manifest.dependencies, ...manifest.devDependencies })) {
-    if (value.startsWith("file:../../packages/"))
-      expect(mobileReleasePaths).toContain(value.slice("file:../../".length));
-  }
-  for (const input of [...mobileReleasePaths, "packages/platform-text/src/text.ts"])
-    expect(mobileChanged([input])).toBe(true);
-  expect(mobileChanged([".github/workflows/release.yml", "apps/server/main.go"])).toBe(false);
-});

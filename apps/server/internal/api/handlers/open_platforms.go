@@ -16,6 +16,7 @@ import (
 var hostedPlatforms = []string{
 	"youtube", "tiktok", "instagram", "facebook", "x", "threads", "linkedin", "pinterest",
 	"bluesky", "mastodon", "discord", "telegram",
+	"dribbble", "kick", "tumblr", "twitch", "whop",
 }
 
 const (

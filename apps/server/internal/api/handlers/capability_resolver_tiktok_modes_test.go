@@ -86,3 +86,25 @@ func TestPublicationValidationFlagsDisabledTikTokPostingMode(t *testing.T) {
 	require.Equal(t, "dynamic_option_removed", issues[0].Code)
 	require.Equal(t, "privacy_level", issues[0].Field)
 }
+
+func TestTikTokResolverStartsOnUploadWhereDirectPostIsNotOpen(t *testing.T) {
+	t.Parallel()
+	adapters, _, err := platform.BuildAdapterRegistry([]platform.AppConfig{{
+		Provider: "tiktok", ClientID: "key", ClientSecret: "secret", RedirectURI: "https://app.test/callback",
+	}}, platform.RegistryOptions{TikTokDirectPostWorkspaces: []string{"ws-review"}})
+	require.NoError(t, err)
+	handler := NewCapabilityResolverHandler(nil, nil, adapters, capabilityResolverTokenSource{})
+	settings := map[string]any{"content_posting_method": "DIRECT_POST"}
+	segments := []capabilities.ResolveSegment{{ID: "segment-1", Body: "Launch clip"}}
+	resolved := capabilities.Resolve(capabilities.ProviderTikTok, capabilities.ResolveInput{
+		Intent: capabilities.IntentShortVideo, Segments: segments, Settings: settings,
+	})
+	account := models.SocialAccount{ID: "tiktok-account", WorkspaceID: "ws-other", Platform: capabilities.ProviderTikTok}
+	handler.mergeAccountCapability(t.Context(), &account, "", "", settings, segments, &resolved)
+
+	require.False(t, resolved.Compatible)
+	require.Equal(t, platform.TikTokDirectPostUnavailable.Error(), resolved.UnavailableReason)
+	method := tiktokPostingMethod(t, resolved)
+	require.Equal(t, []string{"UPLOAD"}, method.Options)
+	require.Equal(t, "UPLOAD", method.Default)
+}

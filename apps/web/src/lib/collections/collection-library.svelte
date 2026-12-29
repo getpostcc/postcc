@@ -19,7 +19,6 @@
 	import PageContainer from '#lib/components/page-container.svelte';
 	import type { DestructiveActionOutcome } from '#lib/destructive-action-outcome.ts';
 	import { toUserMessage } from '#lib/errors.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationStatusLabel, publicationStatusTextClass } from '#lib/publication-status.ts';
 	import {
@@ -36,6 +35,7 @@
 		type CollectionPost
 	} from '#lib/query/collections.ts';
 	import { showToast } from '#lib/toast.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let { workspaceId }: { workspaceId: string } = $props();
 
@@ -91,13 +91,7 @@
 
 	function postTime(post: CollectionPost): string {
 		const value = post.status === 'published' ? post.actual_run_at : post.scheduled_at;
-		if (!value) return '';
-		const date = new Date(value);
-		if (Number.isNaN(date.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(date);
+		return formatWorkspaceTime(value);
 	}
 
 	function platforms(post: CollectionPost): string {

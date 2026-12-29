@@ -47,7 +47,6 @@ const STACK = {
   typescript: ["TypeScript", 104, "#d9eaff", "#94c4ff", "#133562"],
   go: ["Go", 57, "#c5f3fc", "#63d9ef", "#073946"],
   postgresql: ["PostgreSQL", 111, "#d9e5f4", "#aeccec", "#163451"],
-  expo: ["Expo", 71, "#e4e0ff", "#bcb2ff", "#292055"],
   bun: ["Bun", 64, "#f7e9db", "#f5d2af", "#452b1d"],
 };
 const BADGE_NAMES = [...Object.keys(COLORS), ...Object.keys(STACK)];

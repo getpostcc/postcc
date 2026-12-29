@@ -15,14 +15,12 @@
     ".": {
       "types": "./src/index.ts",
       "bun": "./src/index.ts",
-      "react-native": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./style.css": "./dist/style.css",
     "./paint": {
       "types": "./src/paint.ts",
       "bun": "./src/paint.ts",
-      "react-native": "./src/paint.ts",
       "default": "./dist/paint.js"
     },
     "./engine": {
@@ -33,7 +31,6 @@
     "./theme-validation": {
       "types": "./src/theme-validation.ts",
       "bun": "./src/theme-validation.ts",
-      "react-native": "./src/theme-validation.ts",
       "default": "./dist/theme-validation.js"
     }
   },

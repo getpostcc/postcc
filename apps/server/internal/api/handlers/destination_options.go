@@ -218,6 +218,9 @@ func (h *DestinationOptionsHandler) searchPublishingOptions(ctx context.Context,
 	}
 	if err != nil {
 		log.Printf("failed to load provider publishing options account=%s provider=%s source=%s: %v", account.ID, account.Platform, input.Source, err)
+		if platform.IsPinterestPersonalAccountError(err) {
+			return nil, huma.Error400BadRequest(platform.PinterestPersonalAccountMessage)
+		}
 		return nil, huma.Error502BadGateway("failed to load provider publishing options")
 	}
 	output := &PublishingOptionsOutput{}

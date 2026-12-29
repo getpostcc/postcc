@@ -10,7 +10,7 @@ export function adminDatabaseURL(): string {
   const url = process.env.OPENPOST_TEST_POSTGRES_URL;
   if (!url)
     throw new Error(
-      "Set OPENPOST_TEST_POSTGRES_URL to a PostgreSQL server whose role can create databases (devenv provides one; start it with `devenv up`).",
+      "Set OPENPOST_TEST_POSTGRES_URL to a PostgreSQL server whose role can create databases (`bun scripts/test-postgres.mjs url` starts one and prints its address).",
     );
   return url;
 }

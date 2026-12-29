@@ -66,7 +66,9 @@ func TestApprovedScopesRejectWhatTheyCannotNarrow(t *testing.T) {
 	_, _, err = BuildAdapterRegistry([]AppConfig{{Provider: "instagram", ConnectionMode: ConnectionModeInstagramLogin, ClientID: "ig", ClientSecret: "s", RedirectURI: "https://app.test/cb",
 		Scopes: []string{"instagram_business_basic"}}}, RegistryOptions{})
 	require.ErrorContains(t, err, "does not support scopes")
-	_, _, err = BuildAdapterRegistry([]AppConfig{{Provider: "instagram", ClientID: "meta", ClientSecret: "s", RedirectURI: "https://app.test/cb",
-		ConfigID: "1234", Scopes: []string{"instagram_basic"}}}, RegistryOptions{})
-	require.ErrorContains(t, err, "takes its permissions from that configuration")
+	for provider, scope := range map[string]string{"facebook": "pages_manage_posts", "instagram": "instagram_basic"} {
+		_, _, err = BuildAdapterRegistry([]AppConfig{{Provider: provider, ClientID: "meta", ClientSecret: "s", RedirectURI: "https://app.test/cb",
+			ConfigID: "1234", Scopes: []string{scope}}}, RegistryOptions{})
+		require.ErrorContains(t, err, provider+" provider app with config_id takes its permissions from that configuration")
+	}
 }

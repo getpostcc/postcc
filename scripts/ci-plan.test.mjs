@@ -15,25 +15,19 @@ test("changed files route to their CI paths", () => {
       name: "marketing illustrations and provenance rebuild the public site",
       files: ["assets/marketing/paper-plane.webp", "assets/marketing/paper-plane.webp.json"],
       on: ["marketing"],
-      off: ["application", "frontend", "backend", "documentation", "image", "android"],
-    },
-    {
-      name: "social artwork stays outside application builds",
-      files: ["assets/social/openpost/banners/x-paper.png"],
-      on: ["marketing"],
-      off: ["application", "frontend", "backend", "documentation", "image", "android"],
+      off: ["application", "frontend", "backend", "documentation", "image"],
     },
     {
       name: "shared product assets rebuild their consumers",
       files: ["assets/brand/icon.svg"],
       on: ["application", "frontend", "marketing", "documentation", "image"],
-      off: ["backend", "android"],
+      off: ["backend"],
     },
     {
       name: "documentation-only changes",
       files: ["apps/docs/guide.md"],
       on: ["documentation"],
-      off: ["backend", "frontend", "marketing", "image", "android"],
+      off: ["backend", "frontend", "marketing", "image"],
     },
     {
       name: "documentation catalogue changes",
@@ -51,13 +45,13 @@ test("changed files route to their CI paths", () => {
       name: "frontend changes",
       files: ["apps/web/src/routes/+page.svelte"],
       on: ["application", "frontend", "image"],
-      off: ["android", "backend"],
+      off: ["backend"],
     },
     {
       name: "shared video reaches web tests and both browser suites",
       files: ["tests/app/fixtures/product-screenshots/study-sos-demo.mp4"],
       on: ["application", "frontend", "marketing"],
-      off: ["backend", "image", "android"],
+      off: ["backend", "image"],
     },
     {
       name: "application specs stay out of web component and marketing tests",
@@ -66,27 +60,21 @@ test("changed files route to their CI paths", () => {
       off: ["frontend", "marketing"],
     },
     {
-      name: "standalone mobile changes",
-      files: ["apps/mobile/src/app/(tabs)/drafts.tsx"],
-      on: ["android"],
-      off: ["frontend", "image"],
-    },
-    {
-      name: "API contract changes also check mobile and CLI projections",
+      name: "API contract changes also check the CLI projection",
       files: ["apps/web/openapi.json"],
-      on: ["android", "cli"],
+      on: ["cli"],
       off: [],
     },
     {
       name: "shared Query packages",
       files: ["packages/api-contract/src/schema.d.ts", "packages/query-catalog/src/options.ts"],
-      on: ["frontend", "android"],
+      on: ["frontend"],
       off: [],
     },
     {
-      name: "shared native dithering",
+      name: "shared dithering",
       files: ["packages/dither/src/paint.ts"],
-      on: ["android", "frontend"],
+      on: ["frontend"],
       off: [],
     },
     {
@@ -140,7 +128,6 @@ test("changed files route to their CI paths", () => {
         "npm",
         "security",
         "image",
-        "android",
       ],
     },
     {
@@ -161,7 +148,6 @@ test("changed files route to their CI paths", () => {
         "npm",
         "security",
         "image",
-        "android",
       ],
     },
     {
@@ -184,7 +170,6 @@ test("changed files route to their CI paths", () => {
         "npm",
         "security",
         "image",
-        "android",
       ],
     },
   ];
@@ -195,7 +180,7 @@ test("changed files route to their CI paths", () => {
   }
 });
 
-test("delivery changes run core gates without rebuilding unchanged Android", () => {
+test("delivery changes run every core gate", () => {
   const plan = planCI([".github/workflows/ci.yml"], manifest);
   assert.deepEqual(plan, {
     application: true,
@@ -208,24 +193,8 @@ test("delivery changes run core gates without rebuilding unchanged Android", () 
     npm: true,
     security: true,
     image: true,
-    android: false,
     cache_contract: false,
   });
-});
-
-test("Android build inputs select packaging", () => {
-  for (const file of [
-    "bunfig.toml",
-    "apps/mobile/bun.lock",
-    "apps/mobile/plugins/example.js",
-    "scripts/mobile-release.mjs",
-    "apps/web/openapi.json",
-  ]) {
-    assert.equal(planCI([file], manifest).android, true, file);
-  }
-  for (const file of [".github/workflows/ci.yml", "bun.lock", "package.json"])
-    assert.equal(planCI([file], manifest, { release: true }).android, false);
-  assert.equal(planCI([], manifest, { full: true }).android, true);
 });
 
 test("main candidates always run the complete matrix", () => {
@@ -253,16 +222,8 @@ test("release tags prove the full core candidate while distributions follow the 
     npm: false,
     security: true,
     image: true,
-    android: false,
     cache_contract: false,
   });
-
-  const mobile = planCI(["apps/mobile/src/app/(tabs)/drafts.tsx"], manifest, {
-    release: true,
-  });
-  assert.equal(mobile.android, true);
-  assert.equal(mobile.backend, true);
-  assert.equal(mobile.image, true);
 
   // A canceled server run followed by a release-only commit cannot hide
   // missing core proof: core gates run even when the diff is release-only.
@@ -281,16 +242,13 @@ test("package selection follows consumers rather than every package selecting th
   }
   const shared = planCI(["packages/dither/src/index.ts"], manifest);
   assert.equal(shared.frontend, true);
-  assert.equal(shared.android, true);
   assert.equal(shared.marketing, true);
   assert.equal(shared.documentation, true);
-  const native = planCI(["packages/telemetry/src/index.ts"], manifest);
-  assert.equal(native.android, true);
 });
 
 test("unknown packages fail closed for application consumers", () => {
   const plan = planCI(["packages/not-yet-registered/src/index.ts"], manifest);
-  for (const key of ["frontend", "android", "application", "image", "marketing", "documentation"])
+  for (const key of ["frontend", "application", "image", "marketing", "documentation"])
     assert.equal(plan[key], true, key);
 });
 
@@ -307,16 +265,15 @@ test("package selection follows transitive consumers and fails closed when metad
       dependencies: { "@openpost/core": "workspace:*" },
     });
     writePackage("apps/web", { name: "web", dependencies: { "@openpost/ui": "workspace:*" } });
-    for (const app of ["mobile", "marketing", "docs"]) writePackage(`apps/${app}`, { name: app });
+    for (const app of ["marketing", "docs"]) writePackage(`apps/${app}`, { name: app });
     const files = ["packages/core/src/index.ts"];
     const selected = planCI(files, manifest, { repositoryRoot: directory });
     assert.equal(selected.frontend, true);
-    assert.equal(selected.android, false);
     assert.equal(selected.marketing, false);
     assert.equal(selected.documentation, false);
     rmSync(path.join(directory, "packages/ui/package.json"));
     const fallback = planCI(files, manifest, { repositoryRoot: directory });
-    for (const key of ["frontend", "android", "application", "image", "marketing", "documentation"])
+    for (const key of ["frontend", "application", "image", "marketing", "documentation"])
       assert.equal(fallback[key], true, key);
   } finally {
     rmSync(directory, { recursive: true, force: true });

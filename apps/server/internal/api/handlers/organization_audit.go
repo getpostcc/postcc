@@ -15,6 +15,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/services/auditprojection"
 )
 
@@ -153,7 +154,7 @@ func (h *WorkspaceHandler) ExportOrganizationAudit(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to export organization audit evidence")
 		}
 		return &OrganizationAuditJSONExportOutput{
-			ContentDisposition: fmt.Sprintf("attachment; filename=%q", "openpost-organization-audit-"+time.Now().UTC().Format("2006-01-02")+".json"),
+			ContentDisposition: fmt.Sprintf("attachment; filename=%q", strings.ToLower(productbrand.Name)+"-organization-audit-"+time.Now().UTC().Format("2006-01-02")+".json"),
 			Body:               OrganizationAuditJSONExport{FormatVersion: "1", OrganizationID: input.PathID, GeneratedAt: time.Now().UTC(), Items: organizationAuditEvents(items)},
 		}, nil
 	})
@@ -183,7 +184,7 @@ func (h *WorkspaceHandler) ExportOrganizationAudit(api huma.API) {
 		}
 		return &OrganizationAuditCSVExportOutput{
 			ContentType:        "text/csv; charset=utf-8",
-			ContentDisposition: fmt.Sprintf("attachment; filename=%q", "openpost-organization-audit-"+time.Now().UTC().Format("2006-01-02")+".csv"),
+			ContentDisposition: fmt.Sprintf("attachment; filename=%q", strings.ToLower(productbrand.Name)+"-organization-audit-"+time.Now().UTC().Format("2006-01-02")+".csv"),
 			Body:               body,
 		}, nil
 	})
@@ -224,7 +225,7 @@ func (h *WorkspaceHandler) ExportInstanceAudit(api huma.API) {
 			return nil, huma.Error500InternalServerError("failed to export instance audit evidence")
 		}
 		return &InstanceAuditJSONExportOutput{
-			ContentDisposition: fmt.Sprintf("attachment; filename=%q", "openpost-instance-audit-"+time.Now().UTC().Format("2006-01-02")+".json"),
+			ContentDisposition: fmt.Sprintf("attachment; filename=%q", strings.ToLower(productbrand.Name)+"-instance-audit-"+time.Now().UTC().Format("2006-01-02")+".json"),
 			Body:               InstanceAuditJSONExport{FormatVersion: "1", GeneratedAt: time.Now().UTC(), Items: items},
 		}, nil
 	})
@@ -247,7 +248,7 @@ func (h *WorkspaceHandler) ExportInstanceAudit(api huma.API) {
 		if err != nil {
 			return nil, huma.Error500InternalServerError("failed to encode instance audit evidence")
 		}
-		return &OrganizationAuditCSVExportOutput{ContentType: "text/csv; charset=utf-8", ContentDisposition: fmt.Sprintf("attachment; filename=%q", "openpost-instance-audit-"+time.Now().UTC().Format("2006-01-02")+".csv"), Body: body}, nil
+		return &OrganizationAuditCSVExportOutput{ContentType: "text/csv; charset=utf-8", ContentDisposition: fmt.Sprintf("attachment; filename=%q", strings.ToLower(productbrand.Name)+"-instance-audit-"+time.Now().UTC().Format("2006-01-02")+".csv"), Body: body}, nil
 	})
 }
 

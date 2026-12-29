@@ -1,6 +1,7 @@
 import { m } from '#lib/paraglide/messages.js';
 import { getLocaleTag } from '#lib/i18n.ts';
 import type { TrackedLink, TrackedLinkLibrary } from '#lib/query/tracked-links.ts';
+import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 export function formatClicks(value: number): string {
 	return new Intl.NumberFormat(getLocaleTag()).format(value);
@@ -20,10 +21,7 @@ export function formatMoment(value: string): string {
 	const date = new Date(value);
 	// Go sends the zero time when nothing has been processed yet.
 	if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() < 2000) return '';
-	return new Intl.DateTimeFormat(getLocaleTag(), {
-		dateStyle: 'medium',
-		timeStyle: 'short'
-	}).format(date);
+	return formatWorkspaceTime(date);
 }
 
 /** The short URL as people read it, without the protocol. */

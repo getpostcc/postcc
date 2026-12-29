@@ -21,6 +21,7 @@ type ProviderReadinessHandler struct {
 	auth      middleware.Authenticator
 	readiness *providerreadiness.Service
 	providers map[string]platform.Adapter
+	hosted    bool
 }
 
 func NewProviderReadinessHandler(
@@ -35,6 +36,10 @@ func NewProviderReadinessHandler(
 	}
 	return handler
 }
+
+// SetHosted marks PostCC's own service, which does not name the platforms it
+// does not support (see leftOutOfHostedCatalog).
+func (h *ProviderReadinessHandler) SetHosted(hosted bool) { h.hosted = hosted }
 
 type ProviderReadinessInput struct {
 	WorkspaceID string `query:"workspace_id" required:"true" doc:"Workspace ID"`
@@ -89,19 +94,35 @@ func (h *ProviderReadinessHandler) RegisterRoutes(api huma.API) {
 			return nil, err
 		}
 
-		accounts, err := h.loadReadinessAccounts(ctx, input.WorkspaceID)
-		if err != nil {
-			return nil, err
-		}
 		// Reuse grant and ledger reads across profiles and operations in this response only.
 		requestHandler := *h
 		requestHandler.readiness = h.readiness.RequestScoped()
-		resp := &ProviderReadinessOutput{}
-		for _, provider := range readinessProviders() {
-			resp.Body.Providers = append(resp.Body.Providers, requestHandler.buildProviderReadiness(ctx, provider, accounts[provider]))
+		providers, err := requestHandler.workspaceReadiness(ctx, input.WorkspaceID)
+		if err != nil {
+			return nil, err
 		}
+		resp := &ProviderReadinessOutput{}
+		resp.Body.Providers = providers
 		return resp, nil
 	})
+}
+
+// workspaceReadiness lists every platform the person asking may know about.
+func (h *ProviderReadinessHandler) workspaceReadiness(ctx context.Context, workspaceID string) ([]ProviderReadinessItem, error) {
+	accounts, err := h.loadReadinessAccounts(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	names := readinessProviders()
+	providers := make([]ProviderReadinessItem, 0, len(names))
+	for _, name := range names {
+		item := h.buildProviderReadiness(ctx, name, accounts[name])
+		if h.hosted && leftOutOfHostedCatalog(name, item.Connectable, len(accounts[name]) > 0) {
+			continue
+		}
+		providers = append(providers, item)
+	}
+	return providers, nil
 }
 
 func (h *ProviderReadinessHandler) buildProviderReadiness(

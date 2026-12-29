@@ -777,6 +777,7 @@ func (h *CapabilityResolverHandler) mergeAccountCapability(
 		return
 	}
 	capabilityInput := platform.AccountCapabilityInput{
+		WorkspaceID:   account.WorkspaceID,
 		Intent:        firstResolvedIntent(*resolved),
 		OutputProfile: resolved.OutputProfile,
 		MediaShape:    firstResolvedMediaShape(*resolved),

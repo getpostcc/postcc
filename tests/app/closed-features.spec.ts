@@ -141,16 +141,20 @@ for (const on of [true, false]) {
     else await expect(billingNotice).toHaveCount(0);
 
     // The website's buttons lead here with the plan somebody picked there.
+    const offer = page.waitForResponse(/\/api\/v1\/billing\/offer\?/u);
     await page.goto("/checkout?plan=team&billing_period=annual");
     const dialog = page.getByTestId("plan-dialog");
-    await expect(dialog).toBeVisible({ timeout: 30_000 });
+    await offer;
     if (on) {
+      await expect(dialog).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole("radio", { name: /Pro/u })).toBeChecked();
       await expect(dialog).toContainText("$390");
       await expect(dialog.getByTestId("plan-continue")).toBeEnabled();
     } else {
-      await expect(dialog).toContainText(later);
-      await expect(dialog.getByTestId("plan-continue")).toBeDisabled();
+      // While no plan is on sale the link ends on the home page, without a dialog.
+      await expect(page).toHaveURL(/\/home$/u);
+      await expect(page.getByRole("heading", { name: "Starter tasks" })).toBeVisible();
+      await expect(dialog).toHaveCount(0);
     }
   });
 

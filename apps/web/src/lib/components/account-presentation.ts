@@ -167,6 +167,15 @@ export function providerConnectHint(provider: ProviderEntry): string {
 		case 'lemmy':
 		case 'piefed':
 			return m.accounts_connects_server_login();
+		case 'dribbble':
+			return m.accounts_connects_dribbble();
+		case 'kick':
+		case 'twitch':
+			return m.accounts_connects_live_chat({ platform: providerTitle(provider) });
+		case 'tumblr':
+			return m.accounts_connects_tumblr();
+		case 'whop':
+			return m.accounts_connects_whop();
 		default:
 			return provider.auth_mode === 'oauth'
 				? m.accounts_connects_sign_in({ platform: providerTitle(provider) })
@@ -175,21 +184,28 @@ export function providerConnectHint(provider: ProviderEntry): string {
 }
 
 // The platforms the hosted service lets customers connect once their setup is
-// complete. Every other one stays closed there, however its readiness reads,
-// until a real post has gone out through it: add it here then.
+// complete. Every other one stays closed there, however its readiness reads.
+// One that no real post has gone out through yet is also named in
+// hostedUnsupported below and in OPENPOST_LIMITED_PROVIDERS, which keep it to
+// the accounts that try it out.
 const hostedPlatforms = new Set([
-	'youtube',
-	'discord',
 	'bluesky',
-	'mastodon',
-	'tiktok',
-	'instagram',
+	'discord',
+	'dribbble',
 	'facebook',
-	'threads',
+	'instagram',
+	'kick',
 	'linkedin',
+	'mastodon',
 	'pinterest',
 	'telegram',
-	'x'
+	'threads',
+	'tiktok',
+	'tumblr',
+	'twitch',
+	'whop',
+	'x',
+	'youtube'
 ]);
 
 /** The networks most people publish to, in the order every list shows them. */
@@ -213,10 +229,12 @@ export function providerIsClosed(provider: ProviderEntry, hosted: boolean): bool
 	return providerNeedsAdminSetup(provider) || (hosted && !hostedPlatforms.has(provider.platform));
 }
 
-// Platforms the hosted service does not support now, as the website says too
-// (CHANNELS in apps/site/src/content.mjs). Naming one as closed would promise
-// that waiting helps.
-const hostedUnsupported = new Set(['tiktok']);
+// Platforms the hosted service does not support now: the website does not list
+// them (CHANNELS in apps/site/src/content.mjs), and the MCP catalogue leaves the
+// same ones out (hostedUnsupported in mcp_workspace_tools.go). Naming one as
+// closed would promise that waiting helps. Take a name out once a real post has
+// gone out through it and the platform is open to everybody.
+const hostedUnsupported = new Set(['dribbble', 'kick', 'tiktok', 'tumblr', 'twitch', 'whop']);
 
 /** Whether the hosted service does not support this platform now. */
 export function platformIsUnsupported(platform: string, hosted: boolean): boolean {

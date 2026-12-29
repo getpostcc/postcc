@@ -6,6 +6,7 @@
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import { formatSocialAccountName } from '#lib/utils.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	let { output, accounts }: { output: unknown; accounts: SocialAccount[] } = $props();
 	const schema = z.object({
 		posts: z
@@ -59,7 +60,7 @@
 			{#each post.warnings ?? [] as warning (warning)}<InlineNotice
 					tone="warning"
 					size="compact"
-					message={warning}
+					message={serverText(warning)}
 				/>{/each}
 		</section>
 	{/each}

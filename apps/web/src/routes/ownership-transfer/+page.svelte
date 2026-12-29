@@ -20,6 +20,7 @@
 	import StandaloneShell from '#lib/components/standalone-shell.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverText } from '#lib/server-text.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 	type Transfer = components['schemas']['OwnershipTransferResponse'];
 	const authState = $derived($auth);
 	const transferID = $derived(page.url.searchParams.get('id') ?? '');
@@ -179,7 +180,7 @@
 			</p>
 			<p class="text-sm text-muted-foreground">
 				{m.ownership_transfer_expiry({
-					date: new Date(transfer.expires_at).toLocaleString()
+					date: formatWorkspaceTime(transfer.expires_at)
 				})}
 			</p>
 			<div class="flex flex-wrap gap-2">

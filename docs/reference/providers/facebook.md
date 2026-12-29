@@ -40,6 +40,8 @@ Configure Facebook through the provider app registry. For bootstrap/self-hosting
 
 If `redirect_uri` is omitted, OpenPost derives it from `OPENPOST_APP_URL`.
 
+A newer Meta app uses Facebook Login for Business, which rejects a permission list. Create a configuration there that issues **User access tokens** and give its ID as `config_id`. The configuration holds the permissions, so `scopes` cannot be set beside it. OpenPost finds Pages through the person who signs in and refuses a configuration that issues system-user tokens.
+
 ## Current Scope
 
 - Connects a selected Facebook Page.

@@ -93,6 +93,7 @@
 	import { WorkspaceContextError, workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { CalendarDate } from '@internationalized/date';
+	import { foreignZone, formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 	type Rendition = components['schemas']['RenditionResponse'];
@@ -225,6 +226,8 @@
 			? workspaceCtx.settings.timezone || 'UTC'
 			: 'UTC'
 	);
+	// The grid's times stand without their zone, so its name stays in view when this device differs.
+	const zoneBesideTitle = $derived(foreignZone(Date.now(), viewerTimeZone));
 	const workspaceTodayKey = $derived(workspaceClock(viewerTimeZone).date.toString());
 	// The short navigation opens on the current team, as its list of posts does;
 	// the filter still adds other teams. The full calendar starts with every team.
@@ -1540,13 +1543,11 @@
 	}
 
 	function formatLongDateTime(value: string) {
-		return new Date(value).toLocaleString(getLocaleTag(), {
-			month: 'short',
-			day: 'numeric',
-			hour: 'numeric',
-			minute: '2-digit',
-			timeZone: viewerTimeZone
-		});
+		return formatWorkspaceTime(
+			value,
+			{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
+			{ timeZone: viewerTimeZone }
+		);
 	}
 
 	function formatDayPostCount(count: number) {
@@ -1669,7 +1670,9 @@
 	<time
 		datetime={item.occursAt}
 		class="w-14 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground tabular-nums"
-		>{formatTime(item.occursAt)}</time
+		>{formatTime(item.occursAt)}{#if foreignZone(item.occursAt, viewerTimeZone)}<span
+				class="block font-normal">{foreignZone(item.occursAt, viewerTimeZone)}</span
+			>{/if}</time
 	>
 	{#if item.publication}
 		<PostThumb publication={item.publication} class="size-11 rounded-md border" />
@@ -2096,9 +2099,15 @@
 						>
 							<ThemeIcon role="chevron-left" class="size-4" />
 						</Button>
-						<p class="min-w-0 flex-1 text-sm font-semibold sm:flex-none sm:px-2" aria-live="polite">
-							{formatCalendarTitle()}
-						</p>
+						<div class="min-w-0 flex-1 sm:flex-none sm:px-2">
+							<p class="text-sm font-semibold" aria-live="polite">{formatCalendarTitle()}</p>
+							{#if zoneBesideTitle}
+								<!-- Wide screens name the zone in full at the end of this row. -->
+								<p class="text-xs text-muted-foreground lg:hidden" title={viewerTimeZone}>
+									{zoneBesideTitle}
+								</p>
+							{/if}
+						</div>
 						<Button
 							variant="ghost"
 							size="icon-sm"

@@ -6,7 +6,6 @@
 	import { toUserMessage } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { showToast } from '#lib/toast.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import {
 		workspaceClock,
 		workspaceScheduleFromISO
@@ -14,6 +13,7 @@
 	import { parseDate } from '@internationalized/date';
 	import { defaultDraftTime, draftScheduleAt, type PlannableDraft } from './draft-plan.ts';
 	import { planDraft } from './plan-draft.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let {
 		open = $bindable(false),
@@ -69,11 +69,7 @@
 			showToast(
 				m.calendar_draft_planned({
 					title: draft.title,
-					date: new Date(scheduledAt).toLocaleString(getLocaleTag(), {
-						timeZone,
-						dateStyle: 'medium',
-						timeStyle: 'short'
-					})
+					date: formatWorkspaceTime(scheduledAt, undefined, { timeZone })
 				}),
 				'success'
 			);

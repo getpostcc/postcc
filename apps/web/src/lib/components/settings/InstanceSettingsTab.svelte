@@ -8,7 +8,6 @@
 	import SectionHeader from '#lib/components/section-header.svelte';
 	import ExternalApplicationAdminSettings from './ExternalApplicationAdminSettings.svelte';
 	import InstanceBackupSettings from './InstanceBackupSettings.svelte';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { createQuery } from '@tanstack/svelte-query';
@@ -23,6 +22,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let { userID, active }: { userID: string; active: boolean } = $props();
 	let authorizationError = $state('');
@@ -71,10 +71,7 @@
 	}
 
 	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 </script>
 

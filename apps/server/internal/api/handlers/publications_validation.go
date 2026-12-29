@@ -140,6 +140,7 @@ func (h *PublicationHandler) refreshDestinationCapabilities(ctx context.Context,
 		return failure("account_capability_authorization_failed", "Account authorization could not be refreshed.", "authorization")
 	}
 	result, err := provider.ResolveAccountPublishingCapabilities(ctx, token, platform.AccountCapabilityInput{
+		WorkspaceID:   account.WorkspaceID,
 		Intent:        publishingIntentForProfile(rendition.Profile),
 		OutputProfile: rendition.OutputProfile,
 		Settings:      destination.settings,

@@ -1,11 +1,10 @@
 // Shared theme validation math and thresholds.
 //
-// DOM-free: no DOM, no Svelte, no runtime dependencies. Both the web theme
-// validator (`packages/ui`) and the native theme validator (`apps/mobile`)
-// import this module instead of restating the constants and reimplementing
-// the compositing, luminance, contrast, and Oklab math. Each platform keeps
-// its own manifest shape, color parsing, and field checks; only the shared
-// numeric contract lives here.
+// DOM-free: no DOM, no Svelte, no runtime dependencies. The web theme
+// validator (`packages/ui`) imports this module instead of restating the
+// constants and reimplementing the compositing, luminance, contrast, and
+// Oklab math. It keeps the manifest shape, color parsing, and field checks;
+// only the numeric contract lives here.
 //
 // Thresholds follow the product bar: body text stays at 4.5:1, focus stays
 // at 3:1, and dithered button texture stays between 1.18:1 and 1.8:1 at the

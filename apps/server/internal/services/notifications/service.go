@@ -924,8 +924,8 @@ func notificationEmailPresentation(job emailDeliveryJob, language string) (strin
 	if title, body, found := ownershipEmailIn(language, organizationName); found {
 		return title, body
 	}
-	return "Organization ownership",
-		fmt.Sprintf("Review the ownership nomination for %s. Accept or decline before it expires.", organizationName)
+	return "You are asked to take over an organization",
+		fmt.Sprintf("You are asked to become the owner of %s. Accept or decline before the request expires.", organizationName)
 }
 
 func (s *Service) shouldDeliverImmediateJob(ctx context.Context, job emailDeliveryJob) (bool, error) {

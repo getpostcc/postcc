@@ -4,6 +4,7 @@
 	import { purchaseChoiceChangeHref } from '#lib/purchase-choice.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 
 	let {
@@ -45,7 +46,7 @@
 			<p id="purchase-choice-title" class="text-xs font-medium text-muted-foreground">
 				{m.purchase_choice_heading()}
 			</p>
-			<p class="mt-1 font-semibold">OpenPost {choice.plan_name}</p>
+			<p class="mt-1 font-semibold">{PRODUCT_NAME} {choice.plan_name}</p>
 			<p class="text-sm text-muted-foreground">{price}{period}</p>
 		</div>
 		<a

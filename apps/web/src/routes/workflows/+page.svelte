@@ -48,6 +48,7 @@
 	import { Button } from '@openpost/ui/components/button';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 	// An approval notification links straight to the run that is waiting, so the
 	// page opens on that run instead of asking the reader to find it again. It is
 	// derived rather than read once: clicking a second notification while this
@@ -307,7 +308,7 @@
 										>{:else if workflow.last_run?.state === 'failed'}<span
 											class="mt-1 block text-xs text-destructive"
 											>{m.workflows_last_run_failed({
-												time: new Date(workflow.last_run.created_at).toLocaleString()
+												time: formatWorkspaceTime(workflow.last_run.created_at)
 											})}</span
 										>{/if}</span
 								><Badge tone={workflow.enabled ? 'success' : 'neutral'} class="shrink-0"
@@ -502,7 +503,7 @@
 							<span class="block truncate text-sm font-medium">{run.workflow_name}</span><span
 								class="mt-1 block text-xs text-muted-foreground"
 							>
-								{new Date(run.created_at).toLocaleString()} · {run.mode === 'preview'
+								{formatWorkspaceTime(run.created_at)} · {run.mode === 'preview'
 									? m.compose_preview()
 									: run.mode === 'test'
 										? m.workflows_test_node()

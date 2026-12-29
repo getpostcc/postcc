@@ -1,12 +1,13 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
+	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
 		label?: string;
 		minHeight?: string;
 	}
 
-	let { label = 'Loading OpenPost', minHeight = '100dvh' }: Props = $props();
+	let { label = m.common_loading(), minHeight = '100dvh' }: Props = $props();
 </script>
 
 <div

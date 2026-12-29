@@ -55,6 +55,7 @@
 	import PlatformIcon from '#lib/components/platform-icon.svelte';
 	import { createAIAvailability } from '#lib/ai-availability.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { toUserMessage } from '#lib/errors.ts';
 	import { analyticsMetricLabel } from '#lib/analytics-metric-label.ts';
@@ -76,6 +77,7 @@
 		type AnalyticsSortMode
 	} from '@openpost/query-catalog';
 	import { allFeatureEffectiveDisabled, collectiveDisabledReason } from '#lib/feature-disabled.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type AnalyticsOverview = components['schemas']['Overview'];
 	type AnalyticsAccount = components['schemas']['AccountOverview'];
@@ -700,13 +702,12 @@
 	}
 
 	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
+		return formatWorkspaceTime(value, {
 			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
-			minute: '2-digit',
-			timeZone: workspaceCtx.settings.timezone || 'UTC'
-		}).format(new Date(value));
+			minute: '2-digit'
+		});
 	}
 
 	function accountName(account: Pick<AnalyticsAccount, 'username' | 'platform'>): string {
@@ -730,11 +731,12 @@
 
 	function contentStatus(item: AnalyticsContent) {
 		if (item.status === 'permission_required')
-			return item.error_message || m.common_reconnect_required();
-		if (item.status === 'unsupported') return item.error_message || m.common_not_available();
+			return serverText(item.error_message ?? '') || m.common_reconnect_required();
+		if (item.status === 'unsupported')
+			return serverText(item.error_message ?? '') || m.common_not_available();
 		if (item.status === 'rate_limited') return m.analytics_rate_limited();
 		if (item.status === 'temporarily_unavailable')
-			return item.error_message || m.analytics_collection_delayed();
+			return serverText(item.error_message ?? '') || m.analytics_collection_delayed();
 		if (item.status === 'failed') return m.analytics_collection_failed();
 		if (item.stale) {
 			return item.next_sync_at
@@ -1085,7 +1087,7 @@ FORM: Server-owned insights and content rows preserve source, period, sample, an
 							<InlineNotice
 								tone="warning"
 								class="flex-col items-start"
-								message={`${accountLabel(account)}: ${account.error_message || m.common_reconnect_required()}`}
+								message={`${accountLabel(account)}: ${serverText(account.error_message ?? '') || m.common_reconnect_required()}`}
 							>
 								{#snippet actions()}
 									<Button href="/settings?tab=accounts" variant="outline" size="sm"

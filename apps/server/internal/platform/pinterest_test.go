@@ -270,6 +270,54 @@ func TestPinterestPublishTargetValidationRejectsForeignStaleAndMismatchedTargets
 	require.Zero(t, mutations)
 }
 
+// Pinterest refuses single boards and Pins of personal accounts to apps
+// registered since 2026-09-14.
+func TestPinterestPersonalAccountReads(t *testing.T) {
+	originalClient := httpClient
+	defer func() { httpClient = originalClient }()
+	listRefused := false
+	refused := func(req *http.Request, body string) (*http.Response, error) {
+		response := jsonResponse(req, body)
+		response.StatusCode = http.StatusForbidden
+		return response, nil
+	}
+	httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		require.Equal(t, http.MethodGet, req.Method)
+		switch req.URL.Path {
+		case "/v5/user_account":
+			return jsonResponse(req, `{"username":"maker","account_type":"PINNER"}`), nil
+		case "/v5/boards":
+			if listRefused {
+				return refused(req, `{"code":6410,"message":"private provider detail"}`)
+			}
+			return jsonResponse(req, `{"items":[{"id":"board-1","name":"Mine","owner":{"username":"maker"}}]}`), nil
+		case "/v5/boards/board-1", "/v5/boards/board-2", "/v5/pins/123456":
+			return refused(req, `{"code":"PINNER_DATA_ACCESS_DENIED","message":"private provider detail"}`)
+		default:
+			t.Fatalf("unexpected Pinterest request %s", req.URL)
+			return nil, nil
+		}
+	})}
+	adapter := NewPinterestAdapter("", "", "")
+
+	// The list still proves whose board it is.
+	require.NoError(t, adapter.ValidatePublishingTarget(t.Context(), "access", "maker", map[string]any{"board_id": "board-1"}))
+	require.ErrorContains(t, adapter.ValidatePublishingTarget(t.Context(), "access", "maker", map[string]any{"board_id": "board-2"}), "not in the connected account's list")
+
+	// The Pin's id came from Pinterest when it accepted the video.
+	result, err := adapter.ReconcilePublish(t.Context(), "access", "maker", pinterestPinReferencePrefix+"123456")
+	require.NoError(t, err)
+	require.Equal(t, "published", result.ProviderState)
+	require.Equal(t, "https://www.pinterest.com/pin/123456/", result.ExternalURL)
+
+	listRefused = true
+	_, err = adapter.SearchPublishingOptions(t.Context(), "access", PublishingOptionsInput{Source: "pinterest_boards"})
+	require.True(t, IsPinterestPersonalAccountError(err))
+	require.NotContains(t, err.Error(), "private provider detail")
+	err = adapter.ValidatePublishingTarget(t.Context(), "access", "maker", map[string]any{"board_id": "board-1"})
+	require.True(t, IsPinterestPersonalAccountError(err))
+}
+
 func TestPinterestPinCreateReportsLostBoardPermission(t *testing.T) {
 	originalClient := httpClient
 	defer func() { httpClient = originalClient }()

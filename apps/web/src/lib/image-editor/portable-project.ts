@@ -14,6 +14,7 @@ import {
 	migrateImageEditorDocument,
 	type ImageEditorDocumentInput
 } from './document';
+import { UNTITLED_DESIGN_FILENAME } from './export-names';
 import type { ImageEditorDocument } from './types';
 
 export const IMAGE_EDITOR_PROJECT_MIME = 'application/x-openpost-image-project+zip';
@@ -392,7 +393,7 @@ export function safeImageEditorProjectFilename(title: string): string {
 		.replace(/[^A-Za-z0-9._-]+/gu, '-')
 		.replace(/^-+|-+$/gu, '')
 		.slice(0, 100);
-	return `${base || 'openpost-design'}${IMAGE_EDITOR_PROJECT_EXTENSION}`;
+	return `${base || UNTITLED_DESIGN_FILENAME}${IMAGE_EDITOR_PROJECT_EXTENSION}`;
 }
 
 function safeProjectName(name: string): string {

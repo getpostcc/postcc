@@ -15,6 +15,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
+	"github.com/openpost/backend/internal/productbrand"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/xuri/excelize/v2"
 )
@@ -228,7 +229,7 @@ func analyticsExportWorkbook(dataset analyticsservice.ExportDataset) ([]byte, er
 		return nil, err
 	}
 	rows := [][]any{
-		{"OpenPost analytics export"},
+		{productbrand.Name + " analytics export"},
 		{"Generated", dataset.GeneratedAt.Format("2006-01-02 15:04")},
 		{"Timezone", dataset.Timezone},
 		{"Period (UTC days)", dataset.From + " to " + dataset.To},

@@ -8,7 +8,6 @@ export const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.met
 const excludedPrefixes = [
   ".agents/",
   ".hermes/",
-  "docs/research/",
   // Published elsewhere, so their links are the addresses they have there: the
   // developer site and the readme of the public repository.
   "apps/developer-docs/",

@@ -21,6 +21,11 @@ export const publishedProviderAssetSlugs = [
   "tiktok",
   "youtube",
   "devnull",
+  "dribbble",
+  "kick",
+  "tumblr",
+  "twitch",
+  "whop",
 ] as const;
 
 export const assetSurfaceManifest = {
@@ -80,6 +85,11 @@ export const assetSurfaceManifest = {
     "logos/piefed.svg",
     "logos/discord.svg",
     "logos/devnull.svg",
+    "logos/dribbble.svg",
+    "logos/kick.svg",
+    "logos/tumblr.svg",
+    "logos/twitch.svg",
+    "logos/whop.svg",
     "logos/youtube-glyph.svg",
     "logos/zernio.svg",
     "screenshots/image-layers-detail-light.webp",
@@ -131,8 +141,6 @@ export const assetSurfaceManifest = {
     "screenshots/calendar-detail-light.webp",
     "screenshots/meme-creator-detail-dark.webp",
     "screenshots/meme-creator-detail-light.webp",
-    "screenshots/mobile-gallery-light.png",
-    "screenshots/mobile-gallery-dark.png",
     "screenshots/main-dark.webp",
     "screenshots/main-light.webp",
     "screenshots/video-editor-light.webp",

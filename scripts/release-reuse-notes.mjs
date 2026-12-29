@@ -2,11 +2,11 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import { distributionPlan, mobileChanged } from "./release-distribution-plan.mjs";
-import { coreReleaseAssets } from "./release-assets.mjs";
+import { distributionPlan } from "./release-distribution-plan.mjs";
+import { expectedReleaseAssets } from "./release-assets.mjs";
 
 const stable = /^v\d+\.\d+\.\d+$/;
-const cliAssets = coreReleaseAssets.filter((name) => /^openpost-(cli|mcp)-/.test(name));
+const cliAssets = expectedReleaseAssets.filter((name) => /^openpost-(cli|mcp)-/.test(name));
 function command(name, args) {
   return execFileSync(name, args, {
     encoding: "utf8",
@@ -76,7 +76,7 @@ async function registryPackage(directory) {
 // Dependencies are explicit so failure and release-chain behavior can be tested
 // without network access. Every linked download is checked before notes persist.
 export async function reusedDownloads(options, dependencies = {}) {
-  const { repository, tag, plan, identity } = options;
+  const { repository, tag, plan } = options;
   const deps = {
     releases: async () =>
       command("gh", [
@@ -89,7 +89,6 @@ export async function reusedDownloads(options, dependencies = {}) {
         .split("\n")
         .filter(Boolean)
         .map((line) => JSON.parse(line)),
-    identity: async (tag) => JSON.parse(git(["show", `${tag}:apps/mobile/app.json`])),
     paths,
     verifyAsset: async (asset) =>
       verifyDownload(
@@ -105,7 +104,7 @@ export async function reusedDownloads(options, dependencies = {}) {
   };
   const lines = [];
   let releases;
-  if (!plan.mobile || !plan.cli)
+  if (!plan.cli) {
     releases = (await deps.releases()).filter(
       (release) =>
         stable.test(release.tag_name ?? "") &&
@@ -113,29 +112,6 @@ export async function reusedDownloads(options, dependencies = {}) {
         !release.draft &&
         !release.prerelease,
     );
-  if (!plan.mobile) {
-    let found;
-    for (const release of releases) {
-      const assets = release.assets.filter((asset) => asset.name === "openpost-app-android.apk");
-      if (!assets.length) continue;
-      if (assets.length !== 1 || !completeAsset(assets[0], repository, release.tag_name))
-        throw Error(`Invalid prior APK: ${release.tag_name}`);
-      const prior = await deps.identity(release.tag_name);
-      if (
-        prior.expo?.version !== identity.expo?.version ||
-        prior.expo?.android?.versionCode !== identity.expo?.android?.versionCode
-      )
-        continue;
-      if (mobileChanged(await deps.paths(release.tag_name, tag)))
-        throw Error("Prior APK inputs differ from this release");
-      await deps.verifyAsset(assets[0]);
-      found = `- Android ${identity.expo.version} (${identity.expo.android.versionCode}): [download APK](${assets[0].browser_download_url}) from ${release.tag_name}.`;
-      break;
-    }
-    if (!found) throw Error("No verified published APK matches the current Android identity");
-    lines.push(found);
-  }
-  if (!plan.cli) {
     const release = releases.find((release) =>
       cliAssets.every((name) => release.assets.filter((asset) => asset.name === name).length === 1),
     );
@@ -202,7 +178,6 @@ if (import.meta.main) {
       repository: process.env.GITHUB_REPOSITORY,
       tag,
       plan: JSON.parse(readFileSync(planFile, "utf8")),
-      identity: JSON.parse(readFileSync("apps/mobile/app.json", "utf8")),
     }),
   );
 }

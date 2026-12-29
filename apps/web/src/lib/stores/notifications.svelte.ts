@@ -6,7 +6,7 @@ import {
 	type NotificationQueryAPI
 } from '@openpost/query-catalog';
 import { InfiniteQueryObserver, type InfiniteData, type QueryClient } from '@tanstack/svelte-query';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { client } from '#lib/api/client.ts';
 import type { components } from '#lib/api/types.js';
 import type { QueryMutationSession } from '#lib/query/authorization-boundary.ts';

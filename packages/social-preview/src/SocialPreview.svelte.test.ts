@@ -136,6 +136,30 @@ describe("SocialPreview destination presentations", () => {
     await expect.element(screen.getByRole("button", { name: "Show more" })).toBeVisible();
   });
 
+  it.each([
+    ["tumblr", ".byline"],
+    ["whop", ".byline"],
+    ["dribbble", ".empty-media"],
+    ["twitch", ".message"],
+    ["kick", ".message"],
+  ] as const)("draws %s as what the network makes of the post", async (platform, part) => {
+    const screen = await render(SocialPreview, { model: previewModel(platform) });
+
+    await expect.element(screen.getByText("Ship notes for every social channel.")).toBeVisible();
+    expect(screen.container.querySelector(part)).not.toBeNull();
+    expect(screen.container.textContent.includes("Powered by Tumblr")).toBe(platform === "tumblr");
+  });
+
+  it("shows text for a stream title beside the channel, not as a chat message", async () => {
+    const screen = await render(SocialPreview, {
+      model: { ...previewModel("twitch"), streamTitle: true },
+    });
+
+    await expect.element(screen.getByText("Ship notes for every social channel.")).toBeVisible();
+    expect(screen.container.querySelector(".stream-title")).not.toBeNull();
+    expect(screen.container.querySelector(".message")).toBeNull();
+  });
+
   it("renders Telegram channel text with image and video attachments", async () => {
     const model = createPreviewModel({
       platform: "telegram",

@@ -57,6 +57,7 @@
 	import { gettingStartedStages } from '#lib/stores/getting-started.svelte.ts';
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
+	import { workspaceTimeZone } from '#lib/workspace-time.ts';
 
 	const workspace = $derived(workspaceCtx.currentWorkspace);
 	const workspaceId = $derived(workspace?.id ?? '');
@@ -195,7 +196,7 @@
 	// Without a goal there is nothing to read, so the card is only for whoever can set one.
 	const showGoal = $derived(Boolean(rhythm) && (canManage || (rhythm?.goal ?? 0) > 0));
 
-	const week = $derived(upcomingDays(scheduledQuery.data ?? [], now));
+	const week = $derived(upcomingDays(scheduledQuery.data ?? [], now, workspaceTimeZone()));
 	const failed = $derived(failedQuery.data?.items ?? []);
 	const drafts = $derived(draftsQuery.data?.items ?? []);
 	const late = $derived(

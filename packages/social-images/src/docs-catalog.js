@@ -438,22 +438,6 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
-    "page": "guides/mobile-app.mdx",
-    "title": "Use the mobile app",
-    "description": "Capture a post idea, check your queue, answer comments and messages, and record video from your phone.",
-    "route": "/guides/mobile-app",
-    "agentRepresentation": {
-      "membership": "ordinary"
-    },
-    "agentDiscovery": {
-      "membership": "unlisted"
-    },
-    "agentCorpus": {
-      "membership": "included",
-      "section": "user-guide"
-    }
-  },
-  {
     "page": "guides/notifications.mdx",
     "title": "Choose your notifications",
     "description": "Choose which events reach you by email, set a daily digest, and mute for a while.",
@@ -1483,6 +1467,22 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/dribbble.mdx",
+    "title": "Dribbble",
+    "description": "Publish shots to Dribbble with your own Dribbble app.",
+    "route": "/self-hosting/integrations/dribbble",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/integrations/facebook.mdx",
     "title": "Facebook",
     "description": "Connect a Facebook Page with a Meta app or Zernio.",
@@ -1535,6 +1535,22 @@ export const docsPageCatalog = Object.freeze([
     "title": "Instagram",
     "description": "Connect a professional account with Instagram Login, Facebook Login or Zernio.",
     "route": "/self-hosting/integrations/instagram",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
+    "page": "self-hosting/integrations/kick.mdx",
+    "title": "Kick",
+    "description": "Send chat messages, or change the title of your stream, with your own Kick app.",
+    "route": "/self-hosting/integrations/kick",
     "agentRepresentation": {
       "membership": "ordinary"
     },
@@ -1755,10 +1771,58 @@ export const docsPageCatalog = Object.freeze([
     }
   },
   {
+    "page": "self-hosting/integrations/tumblr.mdx",
+    "title": "Tumblr",
+    "description": "Publish text, photos and videos to a Tumblr blog with your own Tumblr app.",
+    "route": "/self-hosting/integrations/tumblr",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
+    "page": "self-hosting/integrations/twitch.mdx",
+    "title": "Twitch",
+    "description": "Send chat messages and announcements, or change the title of your stream, with your own Twitch app.",
+    "route": "/self-hosting/integrations/twitch",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
     "page": "self-hosting/integrations/whatsapp.mdx",
     "title": "WhatsApp Business",
     "description": "Reply to existing WhatsApp Business conversations through Zernio.",
     "route": "/self-hosting/integrations/whatsapp",
+    "agentRepresentation": {
+      "membership": "ordinary"
+    },
+    "agentDiscovery": {
+      "membership": "unlisted"
+    },
+    "agentCorpus": {
+      "membership": "included",
+      "section": "self-hosting"
+    }
+  },
+  {
+    "page": "self-hosting/integrations/whop.mdx",
+    "title": "Whop",
+    "description": "Post in the forums and chats of your own Whop business with your own Whop app.",
+    "route": "/self-hosting/integrations/whop",
     "agentRepresentation": {
       "membership": "ordinary"
     },

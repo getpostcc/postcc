@@ -75,6 +75,11 @@ const platformNames = [
   ["googlebusiness", "Google Business"],
   ["telegram", "Telegram"],
   ["discord", "Discord"],
+  ["dribbble", "Dribbble"],
+  ["kick", "Kick"],
+  ["tumblr", "Tumblr"],
+  ["twitch", "Twitch"],
+  ["whop", "Whop"],
   ["devnull", "dev/null"],
 ];
 

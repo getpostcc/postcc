@@ -12,6 +12,11 @@ This reference is for operators registering provider and identity callback URLs.
 | Instagram     | `http://localhost:8080/api/v1/accounts/instagram/callback` | `https://your-domain.com/api/v1/accounts/instagram/callback` |
 | TikTok        | `http://localhost:8080/api/v1/accounts/tiktok/callback`    | `https://your-domain.com/api/v1/accounts/tiktok/callback`    |
 | YouTube       | `http://localhost:8080/api/v1/accounts/youtube/callback`   | `https://your-domain.com/api/v1/accounts/youtube/callback`   |
+| Tumblr        | `http://localhost:8080/api/v1/accounts/tumblr/callback`    | `https://your-domain.com/api/v1/accounts/tumblr/callback`    |
+| Twitch        | `http://localhost:8080/api/v1/accounts/twitch/callback`    | `https://your-domain.com/api/v1/accounts/twitch/callback`    |
+| Kick          | `http://localhost:8080/api/v1/accounts/kick/callback`      | `https://your-domain.com/api/v1/accounts/kick/callback`      |
+| Whop          | `http://localhost:8080/api/v1/accounts/whop/callback`      | `https://your-domain.com/api/v1/accounts/whop/callback`      |
+| Dribbble      | `http://localhost:8080/api/v1/accounts/dribbble/callback`  | `https://your-domain.com/api/v1/accounts/dribbble/callback`  |
 | Google login  | `http://localhost:8080/api/v1/auth/oidc/google/callback`   | `https://your-domain.com/api/v1/auth/oidc/google/callback`   |
 | Instance OIDC | `http://localhost:8080/api/v1/auth/oidc/instance/callback` | `https://your-domain.com/api/v1/auth/oidc/instance/callback` |
 

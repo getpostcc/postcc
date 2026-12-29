@@ -37,7 +37,6 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { publicationActivityOccurrence } from '#lib/publication-calendar.ts';
 	import { workspaceDateKeyFromISO } from '#lib/components/compose/schedule-timezone.ts';
-	import { formatClockTime } from '#lib/relative-time.ts';
 	import PostThumb from '#lib/components/post-thumb.svelte';
 	import { accountCountLabel } from '#lib/calendar/account-count.ts';
 	import {
@@ -103,6 +102,7 @@
 		PublicationOperationScope,
 		type PublicationOperation
 	} from './publication-operation-scope';
+	import { foreignZone, formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 	type ActivityDestination = NonNullable<Publication['renditions']>[number];
@@ -523,13 +523,11 @@
 	}
 
 	function formatDateTime(value?: string) {
-		if (!value) return '';
-		return new Date(value).toLocaleString(getLocaleTag(), {
+		return formatWorkspaceTime(value, {
 			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
-			minute: '2-digit',
-			timeZone: workspaceCtx.settings.timezone || 'UTC'
+			minute: '2-digit'
 		});
 	}
 
@@ -537,7 +535,7 @@
 	function formatRowTime(post: ActivityItem, grouped: boolean) {
 		const occurs = publicationActivityOccurrence(post);
 		return grouped
-			? formatClockTime(occurs, workspaceCtx.settings.timezone || 'UTC')
+			? formatWorkspaceTime(occurs, { hour: 'numeric', minute: '2-digit' })
 			: formatDateTime(occurs);
 	}
 
@@ -1358,7 +1356,7 @@
 										{/if}
 										<time
 											datetime={publicationActivityOccurrence(post)}
-											class="min-w-0 truncate text-muted-foreground"
+											class="min-w-0 text-muted-foreground"
 										>
 											{formatDateTime(publicationActivityOccurrence(post))}
 										</time>
@@ -1495,13 +1493,10 @@
 											</a>
 											<!-- Phones have no room for the trailing columns, so time, thread size and accounts sit under the text. -->
 											<div
-												class="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-muted-foreground sm:hidden"
+												class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 text-xs text-muted-foreground sm:hidden"
 												data-testid="publication-row-meta"
 											>
-												<time
-													datetime={publicationActivityOccurrence(post)}
-													class="min-w-0 truncate"
-												>
+												<time datetime={publicationActivityOccurrence(post)} class="min-w-0">
 													{formatRowTime(post, Boolean(dayKey))}
 												</time>
 												{#if post.isThread}
@@ -1546,7 +1541,10 @@
 										{/if}
 										<time
 											datetime={publicationActivityOccurrence(post)}
-											class="hidden shrink-0 text-end text-xs text-muted-foreground tabular-nums sm:inline-block sm:w-32"
+											class={[
+												'hidden shrink-0 text-end text-xs text-muted-foreground tabular-nums sm:inline-block',
+												foreignZone(Date.now()) ? 'sm:w-44' : 'sm:w-32'
+											]}
 										>
 											{formatRowTime(post, Boolean(dayKey))}
 										</time>
@@ -1804,7 +1802,7 @@
 									<div>
 										<p class="font-medium">{job.type.replaceAll('_', ' ')}</p>
 										<p class="mt-1 text-xs text-destructive">
-											{job.last_error || m.activity_delivery_failed()}
+											{serverText(job.last_error ?? '') || m.activity_delivery_failed()}
 										</p>
 									</div>
 									{#if failedJobHref(job)}

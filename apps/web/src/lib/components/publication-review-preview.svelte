@@ -5,13 +5,13 @@
 	import type { ComposerSettings, ComposerSettingValue } from './compose/modes';
 	import ComposerPreview from './composer-preview.svelte';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { z } from 'zod';
 	import { createQuery } from '@tanstack/svelte-query';
 	import { capabilityCatalogQueryOptions } from '@openpost/query-catalog';
 	import { queryAPI } from '#lib/query/api.ts';
 	import { settingLabel, settingValueLabel } from '#lib/setting-label.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 	let {
 		publication,
 		accounts
@@ -104,10 +104,7 @@
 		return flat(body).startsWith(flat(start)) ? '' : title;
 	}
 	function time(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'long'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value, undefined, { nameZone: true });
 	}
 </script>
 

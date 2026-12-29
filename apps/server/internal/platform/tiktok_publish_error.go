@@ -8,11 +8,12 @@ const (
 	TikTokAudienceUnavailable      TikTokPublishError = "tiktok_audience_unavailable"
 	TikTokPostingUnavailable       TikTokPublishError = "tiktok_posting_unavailable"
 	TikTokVideoDurationUnavailable TikTokPublishError = "tiktok_video_duration_unavailable"
+	TikTokDirectPostUnavailable    TikTokPublishError = "tiktok_direct_post_unavailable"
 )
 
 func (e TikTokPublishError) Valid() bool {
 	switch e {
-	case TikTokAudienceUnavailable, TikTokPostingUnavailable, TikTokVideoDurationUnavailable:
+	case TikTokAudienceUnavailable, TikTokPostingUnavailable, TikTokVideoDurationUnavailable, TikTokDirectPostUnavailable:
 		return true
 	}
 	return false
@@ -26,6 +27,8 @@ func (e TikTokPublishError) Error() string {
 		return "This account can’t post right now. Check its publishing limits in TikTok."
 	case TikTokVideoDurationUnavailable:
 		return "Check this TikTok account’s video length limit and choose a video within it."
+	case TikTokDirectPostUnavailable:
+		return "Direct post to TikTok is not open to this workspace yet. Choose Upload, then finish the post in the TikTok app."
 	}
 	return "TikTok publishing limits could not be verified."
 }

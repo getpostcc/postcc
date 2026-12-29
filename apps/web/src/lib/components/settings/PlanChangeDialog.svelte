@@ -12,11 +12,11 @@
 	import { client } from '#lib/api/client.ts';
 	import type { components } from '#lib/api/types.js';
 	import { apiProblem, toUserMessage } from '#lib/errors.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { planName } from '#lib/instance-user-plan.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { providerAmount, type BillingPeriod } from '#lib/plan/plans.ts';
 	import { planUsageAmount } from '#lib/settings/plan-usage.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Preview = components['schemas']['BillingPlanChangePreviewResponse'];
 	type Overage = components['schemas']['BillingPlanChangeOverage'];
@@ -161,9 +161,7 @@
 					{#if quote.next_billed_at}
 						{@const later = {
 							amount: providerAmount(quote.recurring_amount, quote.currency || 'USD'),
-							date: new Intl.DateTimeFormat(getLocaleTag(), { dateStyle: 'long' }).format(
-								new Date(quote.next_billed_at)
-							)
+							date: formatWorkspaceTime(quote.next_billed_at, { dateStyle: 'long' })
 						}}
 						<p class="mt-3 border-t pt-3 text-sm">
 							{period === 'annual'

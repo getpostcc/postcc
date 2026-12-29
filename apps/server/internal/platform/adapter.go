@@ -21,6 +21,8 @@ func WriteKey(ctx context.Context) string {
 }
 
 type PublishRequest struct {
+	// WorkspaceID is the workspace the post belongs to.
+	WorkspaceID      string
 	Content          string
 	RenditionID      string
 	Profile          string
@@ -385,7 +387,16 @@ type SeparateTokenRevoker interface {
 	RevokesTokensSeparately() bool
 }
 
+// AccessTokenValidator is an adapter whose network wants every token an app
+// keeps to be checked at least once an hour, whether it is used or not.
+type AccessTokenValidator interface {
+	// ValidateAccessToken returns an *HTTPError with status 401 for a token the
+	// network no longer takes.
+	ValidateAccessToken(ctx context.Context, accessToken string) error
+}
+
 type AccountCapabilityInput struct {
+	WorkspaceID   string
 	Intent        string
 	OutputProfile string
 	MediaShape    string
@@ -610,6 +621,15 @@ func (e *MediaUploadError) Unwrap() error {
 	}
 	return e.Err
 }
+
+// LocalMediaError reports that a file of the post could not be read on our
+// side while a request carried it. The request was broken off before its end,
+// so the provider has no post and sending it again is safe. Only an adapter
+// whose one write is that request may return it.
+type LocalMediaError struct{ Err error }
+
+func (e *LocalMediaError) Error() string { return "reading a file of the post: " + e.Err.Error() }
+func (e *LocalMediaError) Unwrap() error { return e.Err }
 
 func MediaRetryClassificationForError(err error) (MediaRetryClassification, bool) {
 	var uploadErr *MediaUploadError

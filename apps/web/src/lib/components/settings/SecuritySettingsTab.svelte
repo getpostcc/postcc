@@ -25,7 +25,6 @@
 	import { acquireReauthGrant, startOIDCIdentityLink } from '#lib/auth/reauth.ts';
 	import { copyAuthenticatorSetupKey, isAuthenticatorCodeReady } from '#lib/authenticator-setup.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { Button } from '@openpost/ui/components/button';
@@ -54,6 +53,7 @@
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type RecoveryCodeFlow = 'setup' | 'regenerate';
 	type SecurityDestructiveAction =
@@ -1246,14 +1246,11 @@
 	}
 
 	function formatDate(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag()).format(new Date(value));
+		return formatWorkspaceTime(value, { dateStyle: 'short' });
 	}
 
 	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	function formatSessionTime(value: string): string {

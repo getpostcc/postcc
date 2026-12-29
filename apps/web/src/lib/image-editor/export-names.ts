@@ -1,3 +1,7 @@
+import { PRODUCT_NAME } from '@openpost/query-catalog';
+
+export const UNTITLED_DESIGN_FILENAME = `${PRODUCT_NAME.toLowerCase()}-design`;
+
 function sanitizeFilenamePart(value: string, fallback: string): string {
 	return (
 		value
@@ -16,7 +20,7 @@ export function imageEditorPageFilename(
 	pageIndex: number,
 	extension: string
 ): string {
-	const title = sanitizeFilenamePart(designTitle, 'openpost-design');
+	const title = sanitizeFilenamePart(designTitle, UNTITLED_DESIGN_FILENAME);
 	const number = String(pageIndex + 1).padStart(2, '0');
 	const genericName = /^page\s+\d+$/i.test(pageName.trim());
 	const page = genericName
@@ -26,9 +30,9 @@ export function imageEditorPageFilename(
 }
 
 export function imageEditorArchiveFilename(designTitle: string): string {
-	return `${sanitizeFilenamePart(designTitle, 'openpost-design')}.zip`;
+	return `${sanitizeFilenamePart(designTitle, UNTITLED_DESIGN_FILENAME)}.zip`;
 }
 
 export function imageEditorPdfFilename(designTitle: string): string {
-	return `${sanitizeFilenamePart(designTitle, 'openpost-design')}.pdf`;
+	return `${sanitizeFilenamePart(designTitle, UNTITLED_DESIGN_FILENAME)}.pdf`;
 }

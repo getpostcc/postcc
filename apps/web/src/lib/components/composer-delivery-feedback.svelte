@@ -65,19 +65,26 @@
 					`${accountLabels[rendition.social_account_id] || rendition.account?.display_name || ''} (${getPlatformName(rendition.platform)})`
 			)
 	);
+	// The video is in the TikTok inbox: it arrived, and the last step is the person's.
+	const finishThere = $derived(
+		renditions.length > 0 &&
+			renditions.every((rendition) => deliveryState(rendition) === 'awaiting_user')
+	);
 	// The counts matter once accounts end differently; until then one sentence says it.
 	const progress = $derived(
 		allOut
 			? m.composer_delivery_all_out()
-			: allPending
-				? m.composer_delivery_all_pending()
-				: renditions.length > 1
-					? summary.pending === 0 && notOut.length > 0
-						? m.composer_delivery_some_failed({ accounts: notOut.join(', ') })
-						: m.composer_delivery_summary(summary)
-					: summary.failed > 0
-						? m.composer_delivery_one_failed()
-						: m.composer_delivery_one_unsure()
+			: finishThere
+				? m.publication_delivery_awaiting_user()
+				: allPending
+					? m.composer_delivery_all_pending()
+					: renditions.length > 1
+						? summary.pending === 0 && notOut.length > 0
+							? m.composer_delivery_some_failed({ accounts: notOut.join(', ') })
+							: m.composer_delivery_summary(summary)
+						: summary.failed > 0
+							? m.composer_delivery_one_failed()
+							: m.composer_delivery_one_unsure()
 	);
 
 	// Confetti marks the moment the post is out on every account, once for each post. One that is

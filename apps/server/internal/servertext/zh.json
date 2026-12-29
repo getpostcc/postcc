@@ -90,6 +90,7 @@
 		"Duet is turned off in this account's TikTok settings.": "这个账号在 TikTok 的设置里关闭了合拍。",
 		"Stitch is turned off in this account's TikTok settings.": "这个账号在 TikTok 的设置里关闭了拼接。",
 		"Comments are turned off in this account's TikTok settings.": "这个账号在 TikTok 的设置里关闭了评论。",
+		"Direct post to TikTok is not open to this workspace yet. Choose Upload, then finish the post in the TikTok app.": "这个工作区暂时还不能直接发布到 TikTok。发布方式请选「上传到草稿箱」，再到 TikTok App 里完成发布。",
 		"TikTok isn't accepting more posts from this account right now. Try again later.": "TikTok 暂时不接受这个账号继续发布，请稍后再试。",
 		"TikTok isn't letting this account post right now. Check the account in the TikTok app, then try again later.": "TikTok 暂时不允许这个账号发布。请到 TikTok App 里检查账号状态，稍后再试。",
 		"Couldn’t load TikTok audiences.": "没能读取 TikTok 的公开范围选项。",
@@ -571,6 +572,7 @@
 		"YouTube's daily upload quota for this application is exhausted. Reschedule this post after the daily quota resets.": "今天通过 PostCC 上传到 YouTube 的总量已经用完，不是你的作品有问题。请把它改到明天再发。",
 		"Discord did not accept the bot that posts for you, so nothing was published. Your account is fine. Try publishing again later.": "Discord 没有接受替你发帖的机器人，所以没有发出去。你的账号没有问题，请稍后再发。",
 		"Pinterest timed out while creating the Pin, so the Pin may already have been published. Check Pinterest before trying again.": "Pinterest 创建 Pin 时超时了，这条 Pin 可能已经发出。请先到 Pinterest 上确认，再决定要不要重试。",
+		"Pinterest does not let PostCC read the boards of this personal account. Switch it to a free business account on Pinterest, reconnect it here, then choose a board.": "Pinterest 不让 PostCC 读取这个个人账号的图板。请先在 Pinterest 上把它转成免费的企业账号，再回来重新连接，然后选择图板。",
 		"LinkedIn reported this post as a duplicate of an existing post. Check LinkedIn before editing or republishing.": "LinkedIn 认为这条和已有的内容重复。请先到 LinkedIn 上确认，再修改或重发。",
 		"Your plan does not include this.": "当前套餐不包含这一项。",
 		"Your plan's limit is reached.": "已达到套餐的上限。",
@@ -703,6 +705,8 @@
 		"Start date must use YYYY-MM-DD format.": "开始日期要写成 YYYY-MM-DD 的格式。",
 		"End date must use YYYY-MM-DD format.": "结束日期要写成 YYYY-MM-DD 的格式。",
 		"End date must be on or after the start date.": "结束日期不能早于开始日期。",
+		"End time must not be before the start time.": "结束时间不能早于开始时间。",
+		"This Google Business button requires a link.": "Google 商家的这个按钮需要填写链接。",
 		"Google Business Offer posts cannot include a call-to-action button.": "Google 商家的优惠动态不能带行动按钮。",
 		"Google Business Offer posts require a coupon code or redemption link.": "Google 商家的优惠动态需要填写优惠码或兑换链接。",
 		"Redemption link must be an absolute HTTP or HTTPS URL.": "兑换链接必须是以 http 或 https 开头的完整网址。",
@@ -769,7 +773,7 @@
 		"Discord does not know this webhook. It may have been deleted: copy the address again from the channel's Integrations settings.": "Discord 上没有这个 Webhook，可能已经被删除。请到频道设置的「集成」里重新复制地址。",
 		"This Workspace already has 5 webhooks. Delete one to add another.": "这个工作区已经有 5 个 Webhook。删掉一个才能再加。",
 		"content": "正文",
-		"segments": "串文段落",
+		"segments": "串帖段落",
 		"destinations": "发布账号",
 		"destination overrides": "各账号的单独内容",
 		"media": "素材",
@@ -845,7 +849,53 @@
 		"automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」",
 		"Finding and following people is not available on this service.": "这项服务不提供找人和关注。",
 		"invalid workflow: automatic private messages are not available on this service": "这项服务不提供自动私信",
-		"invalid workflow: automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」"
+		"invalid workflow: automatic replies wait in the Inbox for your approval on this service; choose Inbox review": "自动回复要先进收件箱，由你确认后再发。请选「先进收件箱审核」",
+		"Blog": "博客",
+		"Publish as": "发布方式",
+		"Source link": "来源链接",
+		"Published": "直接发布",
+		"Queue": "加入队列",
+		"Draft": "草稿",
+		"Tumblr post": "Tumblr 作品",
+		"Tumblr photo post": "Tumblr 图片作品",
+		"Tumblr video post": "Tumblr 视频作品",
+		"Leave empty to post to your main blog.": "不选就发到你的主博客。",
+		"Tumblr takes at most 250 pictures a day from one account, and today's are used up. Reschedule this post for tomorrow.": "Tumblr 每个账号每天最多收 250 张图片，今天的已经用完。请把这条作品改到明天再发。",
+		"Tumblr takes at most 20 videos and 60 minutes of video a day from one account, and today's are used up. Reschedule this post for tomorrow.": "Tumblr 每个账号每天最多收 20 个视频，总长不超过 60 分钟，今天的已经用完。请把这条作品改到明天再发。",
+		"Tumblr takes at most 250 posts a day from one account, and today's are used up. Reschedule this post for tomorrow.": "Tumblr 每个账号每天最多发 250 条，今天的已经用完。请把这条作品改到明天再发。",
+		"Tumblr is still processing another video of this account. OpenPost will retry.": "Tumblr 还在处理这个账号的另一个视频，PostCC 会自动重试。",
+		"The queue of this Tumblr blog is full. Make room in it on Tumblr, or choose another way to publish this post.": "这个 Tumblr 博客的队列满了。请先到 Tumblr 清理队列，或者给这条作品换一种发布方式。",
+		"Tumblr could not read one of the files. Use JPEG, PNG, WebP or GIF pictures, or an MP4 video.": "有一个文件 Tumblr 读不了。图片请用 JPEG、PNG、WebP 或 GIF，视频请用 MP4。",
+		"Tumblr takes at most 1,000 paragraphs in one post. Shorten the text.": "Tumblr 一条作品最多 1,000 段。请缩短文字。",
+		"Send as": "发送方式",
+		"Message": "聊天消息",
+		"Announcement": "公告",
+		"Stream info": "直播间信息",
+		"Stream info makes the text the title of your stream. Nothing goes to the chat.": "选「直播间信息」时，正文会成为直播间的标题，不会发到聊天里。",
+		"Announcement color": "公告颜色",
+		"Primary": "频道主色",
+		"Blue": "蓝色",
+		"Green": "绿色",
+		"Orange": "橙色",
+		"Purple": "紫色",
+		"Stream category": "直播分类",
+		"Leave empty to keep the current one.": "不选就保持现在的分类。",
+		"Twitch chat message": "Twitch 聊天消息",
+		"Kick chat message": "Kick 聊天消息",
+		"Twitch did not show this message in the chat. Its filters or the settings of the chat held it back. Change the text or the chat settings, then publish again.": "Twitch 没有在聊天里显示这条消息：它的过滤规则或聊天室的设置拦下了它。请修改文字或聊天室设置后再发。",
+		"Kick did not show this message in the chat. Its filters or the settings of the chat held it back. Change the text or the chat settings, then publish again.": "Kick 没有在聊天里显示这条消息：它的过滤规则或聊天室的设置拦下了它。请修改文字或聊天室设置后再发。",
+		"Whop community post": "Whop 社区作品",
+		"Whop community post with pictures": "Whop 社区图片作品",
+		"Post to": "发到",
+		"Forum": "论坛",
+		"Pin to the top of the forum": "在论坛置顶",
+		"The forums of your own Whop business.": "这里列出你自己的 Whop 商家的论坛。",
+		"The community chats of your own Whop business.": "这里列出你自己的 Whop 商家的社区聊天。",
+		"Whop could not process one of the pictures. Save it again as JPEG or PNG and replace it.": "有一张图片 Whop 处理不了。请把它另存为 JPEG 或 PNG，再换上去。",
+		"Whop is still processing a picture. OpenPost will retry.": "Whop 还在处理图片，PostCC 会自动重试。",
+		"Dribbble shot": "Dribbble 作品",
+		"Low profile": "不在主页显示",
+		"The shot stays public but does not appear on your Dribbble profile.": "作品仍然公开，但不会出现在你的 Dribbble 主页上。"
 	},
 	"patterns": [
 		["^(\\d+) subscribers$", "{1} 位订阅者"],
@@ -1120,7 +1170,7 @@
 		["^(.+) is too long$", "{1}太长"],
 		["^(.+) is too short$", "{1}太短"],
 		[
-			"^(Privacy|Category|Who can view this post|Location|Trial graduation|Posting method|Community|Chat|Channel|Board|Cover image) is required$",
+			"^(Privacy|Category|Who can view this post|Location|Trial graduation|Posting method|Community|Chat|Forum|Channel|Board|Cover image) is required$",
 			"请选择{1}"
 		],
 		["^(.+) is required$", "请填写{1}"],
@@ -1147,7 +1197,7 @@
 		],
 		[
 			"^Choose a plan to publish, schedule or reply\\. Nothing was sent\\.(?: Plans: (\\S+))?$",
-			"先选一个套餐，才能发布、排期或回复。这次什么都没有发出去。"
+			"先选一个套餐，才能发布、安排或回复。这次什么都没有发出去。"
 		],
 		[
 			"^Without a plan you have 1 workspace\\. Choose a plan with more workspaces to add another\\.$",
@@ -1168,6 +1218,42 @@
 		[
 			"^Without a plan you have ([\\d.]+ [MG]B) of uploads a month, and this file does not fit in what is left\\. Choose a plan to upload it\\.$",
 			"没有套餐时每月可上传 {1}，剩下的放不下这个文件。选好套餐就能上传。"
+		],
+		[
+			"^A Twitch stream title has at most (\\d+) characters\\. This one has (\\d+)\\.$",
+			"Twitch 直播间标题最多 {1} 个字符，现在有 {2} 个。"
+		],
+		[
+			"^A (Twitch|Kick|Whop) chat message has at most (\\d+) characters\\. This one has (\\d+)\\.$",
+			"{1} 聊天消息最多 {2} 个字符，现在有 {3} 个。"
+		],
+		[
+			"^Kick takes at most (\\d+) bytes of text, and this one has (\\d+)\\. Many letters and all emoji take several bytes\\. Shorten the text\\.$",
+			"Kick 一条消息最多 {1} 字节，现在有 {2} 字节。汉字和表情符号会占好几个字节，请缩短文字。"
+		],
+		[
+			"^A GIF for Dribbble must be exactly 800 × 600 or 400 × 300 pixels\\. This one is (\\d+) × (\\d+)\\.$",
+			"发到 Dribbble 的 GIF 必须正好是 800 × 600 或 400 × 300 像素，这个是 {1} × {2}。"
+		],
+		[
+			"^Dribbble takes pictures of 800 × 600 or 400 × 300 pixels\\. This one is (\\d+) × (\\d+), which is too small\\.$",
+			"Dribbble 只收 800 × 600 或 400 × 300 像素的图片。这张是 {1} × {2}，太小了。"
+		],
+		[
+			"^Dribbble takes pictures of 800 × 600 or 400 × 300 pixels\\. This one is (\\d+) × (\\d+)\\. Crop it to 4:3\\.$",
+			"Dribbble 只收 800 × 600 或 400 × 300 像素的图片。这张是 {1} × {2}，请裁成 4:3。"
+		],
+		[
+			"^This picture is (\\d+) × (\\d+) pixels, too large to scale down for Dribbble\\. Save it as 800 × 600\\.$",
+			"这张图片是 {1} × {2} 像素，太大，没法为 Dribbble 缩小。请存成 800 × 600 再上传。"
+		],
+		[
+			"^(.+) does not support this media\\. Remove it for this destination\\.$",
+			"{1} 不支持这个素材，请在这个账号里去掉。"
+		],
+		[
+			"^(.+) does not support video\\. Remove it for this destination\\.$",
+			"{1} 不支持视频，请在这个账号里去掉。"
 		]
 	]
 }

@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/openpost/backend/internal/settingx"
@@ -23,8 +24,9 @@ type AppConfig struct {
 	BotUsername    string `json:"bot_username,omitempty"`
 	WebhookSecret  string `json:"webhook_secret,omitempty"`
 	// Scopes lists the permissions the provider approved for this app. When
-	// set, connecting an account asks only for these. Facebook, Instagram
-	// (Facebook Login without config_id), Threads and YouTube honour it.
+	// set, connecting an account asks only for these. Facebook and Instagram
+	// (both through Facebook Login without config_id), Threads and YouTube
+	// honour it.
 	Scopes []string `json:"scopes,omitempty"`
 	// Sandbox sends every call to the provider's sandbox, for an app that has
 	// only Trial access. Accounts connected with it have to be connected again
@@ -57,6 +59,9 @@ type RegistryOptions struct {
 	DisableTikTokDisplayAPI       bool
 	DisableTikTokDirectPost       bool
 	DisableTikTokInboxUpload      bool
+	// TikTokDirectPostWorkspaces, when set, limits Direct Post to these
+	// workspace IDs; the others send to the TikTok inbox.
+	TikTokDirectPostWorkspaces []string
 }
 
 type RegistryEntry struct {
@@ -103,6 +108,21 @@ var appBuilders = map[string]appBuilder{
 		}
 		return NewPixelfedAdapter(app.ClientID, app.ClientSecret, app.RedirectURI, app.InstanceURL), nil
 	},
+	providerDribbble: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return NewDribbbleAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+	},
+	providerTumblr: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return NewTumblrAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+	},
+	providerTwitch: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return NewTwitchAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+	},
+	providerKick: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return NewKickAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+	},
+	providerWhop: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
+		return NewWhopAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
+	},
 	providerSlack: func(_ AppConfig, _ RegistryOptions) (Adapter, error) { return &SlackAdapter{}, nil },
 	providerBluesky: func(_ AppConfig, _ RegistryOptions) (Adapter, error) {
 		return NewBlueskyAdapter(""), nil
@@ -129,11 +149,15 @@ var appBuilders = map[string]appBuilder{
 		if strings.TrimSpace(app.ClientID) == "" {
 			return nil, fmt.Errorf("facebook provider app requires client_id")
 		}
+		if err := rejectScopesBesideConfiguration(app); err != nil {
+			return nil, err
+		}
 		scopes, err := narrowScopes(providerFacebook, facebookScopes(), app.Scopes)
 		if err != nil {
 			return nil, err
 		}
 		adapter := NewFacebookAdapter(app.ClientID, app.ClientSecret, app.RedirectURI)
+		adapter.configID = app.ConfigID
 		adapter.scopes = scopes
 		return adapter, nil
 	},
@@ -153,9 +177,8 @@ var appBuilders = map[string]appBuilder{
 			}
 			return NewInstagramLoginAdapter(app.ClientID, app.ClientSecret, app.RedirectURI), nil
 		}
-		if app.ConfigID != "" && len(app.Scopes) > 0 {
-			// The Facebook Login for Business configuration names the permissions.
-			return nil, fmt.Errorf("instagram provider app with config_id takes its permissions from that configuration, not scopes")
+		if err := rejectScopesBesideConfiguration(app); err != nil {
+			return nil, err
 		}
 		scopes, err := narrowScopes(providerInstagram, instagramScopes(), app.Scopes)
 		if err != nil {
@@ -204,7 +227,12 @@ var appBuilders = map[string]appBuilder{
 		}
 		capabilities.DirectPost = !opts.DisableTikTokDirectPost
 		capabilities.InboxUpload = !opts.DisableTikTokInboxUpload
-		return NewTikTokAdapterWithCapabilities(app.ClientID, app.ClientSecret, app.RedirectURI, capabilities), nil
+		if len(opts.TikTokDirectPostWorkspaces) > 0 && !capabilities.InboxUpload {
+			return nil, fmt.Errorf("tiktok provider app needs inbox upload enabled when Direct Post is limited to some workspaces")
+		}
+		adapter := NewTikTokAdapterWithCapabilities(app.ClientID, app.ClientSecret, app.RedirectURI, capabilities)
+		adapter.directPostWorkspaces = slices.Clone(opts.TikTokDirectPostWorkspaces)
+		return adapter, nil
 	},
 	providerYouTube: func(app AppConfig, _ RegistryOptions) (Adapter, error) {
 		if strings.TrimSpace(app.ClientID) == "" {

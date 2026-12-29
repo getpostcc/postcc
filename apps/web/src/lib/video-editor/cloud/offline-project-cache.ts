@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import type { MediaMetadata } from '@openpost/editor-shared/media';
 import type { CloudVideoProject, CloudVideoProjectOfflineReader } from './types';
 

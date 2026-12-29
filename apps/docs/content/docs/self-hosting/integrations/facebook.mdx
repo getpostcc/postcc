@@ -59,6 +59,25 @@ Complete Meta's review for your intended users. Comment access needs `pages_read
   </Step>
 </Steps>
 
+#### New Meta apps: Facebook Login for Business
+
+Meta gives newer apps **Facebook Login for Business**. Its dialog takes a configuration and rejects a permission list with "Invalid Scopes".
+
+1. Open **Facebook Login for Business → Settings** and add the redirect URI above.
+2. Open **Facebook Login for Business → Configurations** and select **Create configuration**. Choose the **General** login variation and **User access token**, then select the permissions your app is approved for. Publishing needs `business_management`, `pages_show_list`, `pages_read_engagement` and `pages_manage_posts`.
+3. Copy the **Configuration ID** and add it as `config_id` to your Facebook entry in `OPENPOST_PROVIDER_APPS`. Leave `scopes` out: the configuration holds the permissions. Provider apps saved in **Settings** have no `config_id` field.
+
+```json
+{
+  "provider": "facebook",
+  "client_id": "your-meta-app-id",
+  "client_secret": "your-meta-app-secret",
+  "config_id": "your-facebook-login-for-business-configuration-id"
+}
+```
+
+OpenPost finds Pages through the person who signs in, so a configuration that issues **System-user access tokens** is refused.
+
 Meta's [Pages API overview](https://developers.facebook.com/docs/pages-api/) and [Facebook Login documentation](https://developers.facebook.com/docs/facebook-login/) describe Page access and OAuth configuration.
 
 ### Save the credentials in OpenPost
@@ -86,6 +105,10 @@ In **Settings → Instance → Configuration → Provider apps**, choose **Faceb
 #### The redirect is rejected
 
 Compare the Meta **Valid OAuth Redirect URI**, your saved `redirect_uri` and `OPENPOST_APP_URL` exactly.
+
+#### Meta says "Invalid Scopes"
+
+The app uses Facebook Login for Business. Create a configuration and add its `config_id`, as described under [Configure the Meta app](#configure-the-meta-app).
 
 #### No Page appears
 

@@ -207,15 +207,25 @@ func (h *OAuthHandler) generateProviderAuthURL(
 	if input.Platform == "x" {
 		return h.generateXAuthURL(ctx, input, userID, adapter, intent)
 	}
-	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
+	payload := oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
 		ServerName: textutil.FirstNonEmpty(serverNameForState, input.ServerName), ExecutionIntent: string(intent),
 		App: input.fromApp(),
-	})
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create oauth state")
 	}
-	authURL, _ := adapter.GenerateAuthURL(state)
+	var authURL string
+	if pkceAdapter, ok := adapter.(platform.PKCEAuthorizer); ok {
+		state, verifier, err := h.createPKCEState(ctx, payload)
+		if err != nil {
+			return nil, err
+		}
+		authURL = pkceAdapter.PKCEAuthorizationURL(state, verifier)
+	} else {
+		state, err := h.oauthStates.Create(ctx, payload)
+		if err != nil {
+			return nil, huma.Error500InternalServerError("failed to create oauth state")
+		}
+		authURL, _ = adapter.GenerateAuthURL(state)
+	}
 	if authURL == "" {
 		return nil, huma.Error400BadRequest(fmt.Sprintf("%s does not support OAuth redirect", input.Platform))
 	}
@@ -252,8 +262,23 @@ func (h *OAuthHandler) generateXAuthURL(
 	return resp, nil
 }
 
-// generateXOAuth2AuthURL starts OAuth 2.0 PKCE. The verifier is stored
-// encrypted in the single-use OAuth state.
+// createPKCEState stores a new PKCE verifier encrypted in the single-use OAuth
+// state.
+func (h *OAuthHandler) createPKCEState(ctx context.Context, payload oauthstate.Payload) (state, verifier string, err error) {
+	verifier, err = platform.NewXOAuth2CodeVerifier()
+	if err == nil {
+		payload.CodeVerifierEncrypted, err = h.crypto.Encrypt(verifier)
+	}
+	if err == nil {
+		state, err = h.oauthStates.Create(ctx, payload)
+	}
+	if err != nil {
+		return "", "", huma.Error500InternalServerError("failed to create oauth state")
+	}
+	return state, verifier, nil
+}
+
+// generateXOAuth2AuthURL starts OAuth 2.0 PKCE for X.
 func (h *OAuthHandler) generateXOAuth2AuthURL(
 	ctx context.Context,
 	input *GetAuthURLInput,
@@ -261,21 +286,12 @@ func (h *OAuthHandler) generateXOAuth2AuthURL(
 	xAdapter *platform.XAdapter,
 	intent providerreadiness.ExecutionIntent,
 ) (*GetAuthURLOutput, error) {
-	verifier, err := platform.NewXOAuth2CodeVerifier()
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create oauth state")
-	}
-	encryptedVerifier, err := h.crypto.Encrypt(verifier)
-	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create oauth state")
-	}
-	state, err := h.oauthStates.Create(ctx, oauthstate.Payload{
+	state, verifier, err := h.createPKCEState(ctx, oauthstate.Payload{
 		UserID: userID, WorkspaceID: input.WorkspaceID, Platform: input.Platform,
-		ExecutionIntent: string(intent), CodeVerifierEncrypted: encryptedVerifier,
-		App: input.fromApp(),
+		ExecutionIntent: string(intent), App: input.fromApp(),
 	})
 	if err != nil {
-		return nil, huma.Error500InternalServerError("failed to create oauth state")
+		return nil, err
 	}
 	resp := &GetAuthURLOutput{}
 	resp.Body.URL = xAdapter.OAuth2AuthorizationURL(state, verifier)
@@ -369,6 +385,9 @@ func (h *OAuthHandler) finishOAuthCallback(ctx context.Context, input *OAuthCall
 	}
 
 	profile, err := session.adapter.GetProfile(ctx, tokenResp.AccessToken)
+	if errors.Is(err, platform.ErrDribbbleCannotUpload) {
+		return h.redirectWithOAuthFailure(input.Platform, oauthFailureReasonDribbbleCannotUpload, err, session.workspaceID)
+	}
 	if err != nil {
 		return h.redirectWithOAuthFailure(input.Platform, "profile_fetch_failed", err, session.workspaceID)
 	}
@@ -475,7 +494,7 @@ func (h *OAuthHandler) callbackSessionFromState(input *OAuthCallbackInput, state
 		workspaceID: statePayload.WorkspaceID, userID: statePayload.UserID, executionIntent: statePayload.ExecutionIntent,
 		extra: map[string]string{},
 	}
-	if input.Platform == "x" {
+	if input.Platform == "x" || len(statePayload.CodeVerifierEncrypted) > 0 {
 		verifier, err := h.crypto.Decrypt(statePayload.CodeVerifierEncrypted)
 		if err != nil || verifier == "" {
 			return nil, &oauthCallbackFailure{reason: "invalid_state", workspaceID: session.workspaceID}

@@ -1,0 +1,106 @@
+---
+title: Twitch
+description: Send chat messages and announcements, or change the title of your stream, with your own Twitch app.
+icon: twitch
+---
+
+Twitch has no posts. OpenPost sends a message or an announcement to the chat of the connected channel, or changes the title and category of its stream. It does not publish videos.
+
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Twitch account with a verified email address and two-factor authentication, which Twitch requires before it registers an app
+
+</BeforeYouStart>
+
+## Configure the Twitch app
+
+<Steps>
+  <Step title="Create the app.">
+
+In the [Twitch developer console](https://dev.twitch.tv/console/apps), choose **Register Your Application**. Use the category **Website Integration** and the client type **Confidential**. The name must be unique on Twitch.
+
+  </Step>
+  <Step title="Add the callback URL.">
+
+Enter it as the OAuth redirect URL, with your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/twitch/callback
+```
+
+  </Step>
+  <Step title="Copy the credentials.">
+
+Copy the client ID, then choose **New Secret** and copy the secret at once. Choosing **New Secret** again ends the old one. OpenPost requests `channel:manage:broadcast`, `user:write:chat` and `moderator:manage:announcements`.
+
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+
+The Settings form does not offer Twitch, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+
+```json
+[
+  {
+    "provider": "twitch",
+    "client_id": "your-client-id",
+    "client_secret": "your-client-secret"
+  }
+]
+```
+
+  </Step>
+  <Step title="Restart OpenPost, then open Accounts and connect.">
+
+Choose **Twitch** and sign in with the account you want to use.
+
+  </Step>
+  <Step title="Send a test.">
+
+Open your own chat page, `https://www.twitch.tv/popout/CHANNEL/chat`, in another tab. The message appears there.
+
+  </Step>
+</Steps>
+
+## Publish
+
+**Send as** decides what happens with the text:
+
+- **Message** goes to the chat of your own channel, up to 500 characters.
+- **Announcement** is a highlighted chat message, up to 500 characters, with a color you choose.
+- **Stream info** makes the text the title of your stream, up to 140 characters. You can also choose a category. Nothing goes to the chat.
+
+Line breaks become spaces, and pictures and videos are not accepted. Chat messages arrive whether or not the channel is live, but only people who are in the chat see them.
+
+## Troubleshoot
+
+### Twitch dropped the message
+
+Twitch accepted the request but held the message back, for example because of AutoMod or a repeated text. OpenPost shows the reason Twitch gives. Change the text and send it again.
+
+### Twitch does not save the app
+
+Turn on two-factor authentication for the Twitch account first.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

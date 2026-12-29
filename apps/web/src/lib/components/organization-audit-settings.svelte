@@ -16,6 +16,7 @@
 	import AppSelect from '#lib/components/app-select.svelte';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 	import PageLoading from '#lib/components/page-loading.svelte';
+	import { PRODUCT_NAME } from '@openpost/query-catalog';
 	import { Button } from '@openpost/ui/components/button';
 	import * as Card from '@openpost/ui/components/card';
 	import * as Popover from '@openpost/ui/components/popover';
@@ -30,6 +31,7 @@
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
 	} from '#lib/settings-initial-load.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type AuditEvent = components['schemas']['AuditEvent'];
 	type Organization = components['schemas']['OrganizationResponse'];
@@ -442,7 +444,7 @@
 			const payload =
 				format === 'json' ? JSON.stringify(result.data, null, 2) : String(result.data);
 			const mime = format === 'json' ? 'application/json' : 'text/csv';
-			const filename = `openpost-${filenameScope}-audit-${new Date().toISOString().slice(0, 10)}.${format}`;
+			const filename = `${PRODUCT_NAME.toLowerCase()}-${filenameScope}-audit-${new Date().toISOString().slice(0, 10)}.${format}`;
 			await saveExport(new Blob([payload], { type: mime }), filename, isCurrentRequest);
 			if (!isCurrentRequest()) return;
 		} catch {
@@ -473,10 +475,7 @@
 		}
 	}
 	function formatDate(value: string) {
-		return new Intl.DateTimeFormat(undefined, {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 	function actionLabel(value: string) {
 		const translated = serverText(value);

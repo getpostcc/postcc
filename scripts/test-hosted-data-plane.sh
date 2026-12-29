@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 # Hosted PostgreSQL and S3 integration tests. CI runs them against service
-# containers; locally, start `devenv up --profile hosted` first.
+# containers; locally, start `devenv up --profile hosted -d rustfs` first. The
+# checkout's test PostgreSQL starts on demand.
 set -euo pipefail
 
-: "${OPENPOST_TEST_POSTGRES_URL:?set OPENPOST_TEST_POSTGRES_URL (devenv --profile hosted sets it)}"
-: "${OPENPOST_TEST_S3_ENDPOINT:?set OPENPOST_TEST_S3_ENDPOINT}"
+: "${OPENPOST_TEST_S3_ENDPOINT:?set OPENPOST_TEST_S3_ENDPOINT (devenv --profile hosted sets it)}"
 
-cd "$(git rev-parse --show-toplevel)/apps/server"
+cd "$(git rev-parse --show-toplevel)"
+if [[ -z "${OPENPOST_TEST_POSTGRES_URL:-}" ]]; then
+  [[ -z "${CI:-}" ]] || { echo "set OPENPOST_TEST_POSTGRES_URL" >&2; exit 1; }
+  OPENPOST_TEST_POSTGRES_URL="$(bun scripts/test-postgres.mjs url)"
+  export OPENPOST_TEST_POSTGRES_URL
+fi
+
+cd apps/server
 report="${OPENPOST_HOSTED_REPORT:-hosted-data-plane.json}"
 
 go test -tags dev -count=1 -json \

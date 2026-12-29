@@ -155,6 +155,7 @@ var configTestEnvKeys = []string{
 	"OPENPOST_DISABLE_TIKTOK_DISPLAY_API",
 	"OPENPOST_DISABLE_TIKTOK_DIRECT_POST",
 	"OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD",
+	"OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES",
 	"THREADS_CLIENT_ID",
 	"THREADS_CLIENT_SECRET",
 	"THREADS_REDIRECT_URI",
@@ -229,6 +230,18 @@ func TestTikTokPostingModesLoadIndependentlyAndKeepOneEnabled(t *testing.T) {
 	cfg = Load()
 	require.True(t, cfg.DisableTikTokDirectPost)
 	require.ErrorContains(t, cfg.ValidateManagedSettings(), "TikTok needs at least one posting mode")
+}
+
+func TestTikTokDirectPostWorkspacesNeedInboxUploadForTheOthers(t *testing.T) {
+	require.Empty(t, Load().TikTokDirectPostWorkspaces, "open to every workspace unless an operator lists some")
+
+	t.Setenv("OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES", " Ws-Review, ws-own ,,ws-own")
+	cfg := Load()
+	require.Equal(t, []string{"Ws-Review", "ws-own"}, cfg.TikTokDirectPostWorkspaces)
+	require.NoError(t, cfg.ValidateManagedSettings())
+
+	t.Setenv("OPENPOST_DISABLE_TIKTOK_INBOX_UPLOAD", "true")
+	require.ErrorContains(t, Load().ValidateManagedSettings(), "OPENPOST_TIKTOK_DIRECT_POST_WORKSPACES")
 }
 
 func TestValidateRuntimeRejectsInvalidEncryptionKeyringWithoutEchoingKeys(t *testing.T) {

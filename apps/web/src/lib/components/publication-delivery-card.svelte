@@ -5,13 +5,13 @@
 	import type { components } from '#lib/api/types.js';
 	import { Badge } from '@openpost/ui/components/badge';
 	import { Button } from '@openpost/ui/components/button';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { serverText } from '#lib/server-text.svelte.ts';
 	import { getPlatformName } from '#lib/utils.ts';
 	import { deliveryRecoveryAction, deliveryStateLabel } from '#lib/delivery-presentation.ts';
 	import { deliveryIsSendingAgain, deliveryState } from '#lib/delivery-outcome.ts';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type ApiRendition = components['schemas']['RenditionResponse'];
 	type Rendition = Pick<
@@ -113,10 +113,7 @@
 	});
 
 	function formatAttempt(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 </script>
 

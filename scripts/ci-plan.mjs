@@ -24,7 +24,7 @@ export function planCI(
 ) {
   if (release) {
     // Tags and nightly runs force the core gates; distributions follow the
-    // published-release diff so a server-only release skips Android/n8n.
+    // published-release diff so a server-only release skips n8n.
     const filtered = planFiltered(files, manifest, { full, repositoryRoot });
     return {
       ...filtered,
@@ -45,12 +45,12 @@ function packageConsumers(files, repositoryRoot) {
     files.filter((file) => file.startsWith("packages/")).map((file) => file.split("/")[1]),
   );
   if (changed.size === 0) return new Set();
-  const all = new Set(["web", "mobile", "marketing", "docs"]);
+  const all = new Set(["web", "marketing", "docs"]);
   try {
     const directories = readdirSync(path.join(repositoryRoot, "packages"), { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => `packages/${entry.name}`);
-    directories.push("apps/web", "apps/mobile", "apps/marketing", "apps/docs");
+    directories.push("apps/web", "apps/marketing", "apps/docs");
     const packages = directories.map((directory) => ({
       directory,
       ...JSON.parse(readFileSync(path.join(repositoryRoot, directory, "package.json"), "utf8")),
@@ -108,7 +108,6 @@ function packageConsumers(files, repositoryRoot) {
 function planFiltered(files, manifest, { full = false, repositoryRoot = root } = {}) {
   const consumers = packageConsumers(files, repositoryRoot);
   const web = consumers.has("web");
-  const native = consumers.has("mobile");
   const touched = new Set(files.flatMap((file) => classifyReleasePath(file, manifest).surfaces));
   // A changelog entry is required on every PR. It must not force the complete
   // test matrix; the policy job still validates the entry on every PR.
@@ -136,14 +135,11 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
         "apps/server/",
         "apps/cli/",
         "apps/web/",
-        "apps/mobile/",
         "tests/app/",
         "tests/plans/",
         "docs/examples/",
         ...sharedAssets,
-      ]) ||
-      web ||
-      native,
+      ]) || web,
     backend: matches(["apps/server/"], ["go.work", "go.work.sum"]),
     frontend:
       web ||
@@ -195,7 +191,7 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
       ],
     ),
     security: matches(
-      ["apps/server/", "apps/cli/", "apps/web/", "apps/mobile/", "packages/"],
+      ["apps/server/", "apps/cli/", "apps/web/", "packages/"],
       ["bun.lock", "package.json", "go.work", "go.work.sum"],
     ),
     image:
@@ -209,15 +205,6 @@ function planFiltered(files, manifest, { full = false, repositoryRoot = root } =
           "config/provider-certification/",
         ],
         [".dockerignore", "bun.lock", "bunfig.toml", "package.json", "turbo.json"],
-      ),
-    android:
-      full ||
-      native ||
-      files.some(
-        (file) =>
-          file.startsWith("apps/mobile/") ||
-          /^scripts\/(?:mobile-release|android[-/])/.test(file) ||
-          [openApiPath, "bunfig.toml"].includes(file),
       ),
     cache_contract: files.some(
       (file) =>

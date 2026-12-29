@@ -48,6 +48,7 @@
 	import PostOptions from '#lib/components/post-builder/post-options.svelte';
 	import { ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { uploadMediaFile } from '#lib/media-upload-client.ts';
 	import { renderOptionMedia } from '#lib/post-builder/visuals.ts';
 	import {
@@ -198,7 +199,8 @@
 			}
 		}
 		if (next.state === 'committed') return;
-		if (next.state === 'failed') error = next.error_message || m.compose_ai_build_failed();
+		if (next.state === 'failed')
+			error = serverText(next.error_message ?? '') || m.compose_ai_build_failed();
 		if (next.state === 'building' || next.state === 'queued') {
 			timer = setTimeout(() => void poll(next.id, current), 1200);
 		}

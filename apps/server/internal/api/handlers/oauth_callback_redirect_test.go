@@ -70,20 +70,27 @@ func (a *directOAuthTestAdapter) Publish(context.Context, string, string, *platf
 	return platform.PublishResult{}, nil
 }
 
+type cannotUploadTestAdapter struct{ directOAuthTestAdapter }
+
+func (a *cannotUploadTestAdapter) GetProfile(context.Context, string) (*platform.UserProfile, error) {
+	return nil, platform.ErrDribbbleCannotUpload
+}
+
 func TestOAuthCallbackExplainsAccountsWithNothingToConnect(t *testing.T) {
 	t.Parallel()
 
 	for provider, missing := range map[string]struct {
-		err    error
-		reason string
+		adapter platform.Adapter
+		reason  string
 	}{
-		"instagram": {platform.ErrNoInstagramProfessionalAccount, "instagram_no_page_linked_account"},
-		"youtube":   {platform.ErrNoYouTubeChannel, "youtube_no_channel"},
+		"dribbble":  {&cannotUploadTestAdapter{}, "dribbble_cannot_upload"},
+		"instagram": {&selectionTestAdapter{listErr: platform.ErrNoInstagramProfessionalAccount}, "instagram_no_page_linked_account"},
+		"youtube":   {&selectionTestAdapter{listErr: platform.ErrNoYouTubeChannel}, "youtube_no_channel"},
 	} {
 		t.Run(provider, func(t *testing.T) {
 			t.Parallel()
 
-			e, state, _ := newOAuthCallbackRedirectTestServer(t, provider, &selectionTestAdapter{listErr: missing.err})
+			e, state, _ := newOAuthCallbackRedirectTestServer(t, provider, missing.adapter)
 			rec := oauthSelectionRequest(t, e, http.MethodGet, "/api/v1/accounts/"+provider+"/callback?code=provider-code&state="+url.QueryEscape(state), nil, true)
 			result := rec.Result()
 			t.Cleanup(func() { _ = result.Body.Close() })

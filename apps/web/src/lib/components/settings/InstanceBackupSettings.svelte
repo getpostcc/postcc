@@ -34,6 +34,7 @@
 	import { formatBytes as formatByteSize } from '#lib/byte-size.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ProtectedIcon } from '@openpost/ui/themes/icons/index';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Phase = 'idle' | 'uploading' | 'confirming' | 'restarting' | 'restarted' | 'timeout';
 
@@ -82,10 +83,7 @@
 	}
 
 	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	function failureMessage(code: BackupErrorCode) {

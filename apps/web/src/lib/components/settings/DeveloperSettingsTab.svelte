@@ -15,7 +15,6 @@
 	} from '@openpost/query-catalog';
 	import { developerQueryAPI } from '#lib/query/developer.ts';
 	import { queryClient } from '#lib/query/client.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { getOptionalUnsavedChanges } from '#lib/unsaved-changes.svelte.ts';
 	import { showToast } from '#lib/toast.ts';
 	import { writeClipboardText } from '#lib/clipboard.ts';
@@ -41,6 +40,7 @@
 		type MCPActivityItem
 	} from '#lib/settings/settings-data.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import {
 		registerSettingsInitialLoad,
 		SETTINGS_INITIAL_LOAD_PARTICIPANT
@@ -48,6 +48,7 @@
 	import { ProtectedIcon, ThemeIcon } from '@openpost/ui/themes/icons/index';
 	import ConnectedApplicationsSettings from './ConnectedApplicationsSettings.svelte';
 	import WorkspaceWebhooksSettings from './WorkspaceWebhooksSettings.svelte';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	const authState = $derived($auth);
 	const unsavedChanges = getOptionalUnsavedChanges();
@@ -410,10 +411,7 @@
 	}
 
 	function formatDateTime(value: string): string {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	const apiTokenScopeOptions = $derived(
@@ -823,7 +821,7 @@
 						</span>
 					</div>
 					{#if call.error_message}
-						<p class="mt-2 text-xs text-destructive">{call.error_message}</p>
+						<p class="mt-2 text-xs text-destructive">{serverText(call.error_message)}</p>
 					{/if}
 				</div>
 			{/each}

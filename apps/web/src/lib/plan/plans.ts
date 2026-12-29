@@ -10,6 +10,7 @@ import {
 } from '@openpost/plan-catalog';
 import { getLocaleTag } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 export { billingPeriods, type BillingPeriod, type HostedPlanID };
 
@@ -67,18 +68,16 @@ export function providerAmount(amount: number, currency: string): string {
  * date with "г.", which doubles the full stop of the sentence it stands in.
  */
 export function dayLabel(value: string | Date, withYear = false): string {
-	return new Date(value)
-		.toLocaleDateString(getLocaleTag(), {
-			month: 'long',
-			day: 'numeric',
-			year: withYear ? 'numeric' : undefined
-		})
-		.replace(/\s*г\.$/u, '');
+	return formatWorkspaceTime(value, {
+		month: 'long',
+		day: 'numeric',
+		year: withYear ? 'numeric' : undefined
+	}).replace(/\s*г\.$/u, '');
 }
 
 /** A day and hour in the reader's language: "January 10 at 4:30 PM", "1月10日 16:30". */
 export function momentLabel(value: string): string {
-	return new Date(value).toLocaleString(getLocaleTag(), {
+	return formatWorkspaceTime(value, {
 		month: 'long',
 		day: 'numeric',
 		hour: 'numeric',

@@ -47,7 +47,6 @@ const generatedDirectories = new Set([
   ".git",
   ".turbo",
   ".svelte-kit",
-  ".expo",
 ]);
 
 function inspectSources(directory) {

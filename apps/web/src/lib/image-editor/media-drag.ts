@@ -1,3 +1,5 @@
+import { PRODUCT_NAME } from '@openpost/query-catalog';
+
 export const IMAGE_EDITOR_MEDIA_DRAG_TYPE = 'application/x-openpost-image-editor-media';
 
 export interface ImageEditorMediaDragPayload {
@@ -22,7 +24,7 @@ export function writeImageEditorMediaDrag(
 ): void {
 	dataTransfer.effectAllowed = 'copy';
 	dataTransfer.setData(IMAGE_EDITOR_MEDIA_DRAG_TYPE, JSON.stringify(payload));
-	dataTransfer.setData('text/plain', payload.name || 'OpenPost media');
+	dataTransfer.setData('text/plain', payload.name || `${PRODUCT_NAME} media`);
 }
 
 interface RawImageEditorMediaDragPayload {

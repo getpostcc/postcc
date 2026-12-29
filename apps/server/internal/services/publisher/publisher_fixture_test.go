@@ -25,6 +25,7 @@ func TestQueuedPublicationResolvesLinkFromAuthoredAccountBodyBeforeWrite(t *test
 	require.Equal(t, 1, adapter.publishCalls)
 	require.Equal(t, body, adapter.lastRequest.Content)
 	require.Equal(t, "https://account.example", adapter.lastRequest.Settings["url"])
+	require.Equal(t, "ws-1", adapter.lastRequest.WorkspaceID)
 
 	// X answers with an ID only; the post can still be opened right away.
 	var published models.Rendition

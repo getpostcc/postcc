@@ -23,7 +23,6 @@ const downloads = [
   "openpost-mcp-darwin-arm64.sha256",
   "openpost-mcp-windows-amd64.exe",
   "openpost-mcp-windows-amd64.exe.sha256",
-  "openpost-app-android.apk",
 ];
 
 const tag = "v4.5.6";
@@ -48,36 +47,11 @@ function asset(name) {
 test("CLI assets are optional only when explicitly requested", () => {
   const server = downloads.filter((name) => name.startsWith("openpost-server-"));
   const candidate = release({ assets: server.map(asset) });
-  assert.deepEqual(
-    validateRelease(candidate, { tag, notes, core: true, complete: true, cli: false }),
-    [],
-  );
+  assert.deepEqual(validateRelease(candidate, { tag, notes, complete: true, cli: false }), []);
   assert.ok(
-    validateRelease(candidate, { tag, notes, core: true, complete: true }).some((p) =>
+    validateRelease(candidate, { tag, notes, complete: true }).some((p) =>
       p.includes("openpost-cli-"),
     ),
-  );
-});
-
-test("a server-only release publishes its core assets without Android packaging", () => {
-  const core = downloads.filter((name) => name !== "openpost-app-android.apk");
-  assert.deepEqual(
-    validateRelease(release({ assets: core.map(asset) }), { tag, notes, core: true }),
-    [],
-  );
-  // The parallel Android job may upload the APK before promotion runs; the
-  // core check tolerates known full-set assets it does not require yet.
-  assert.deepEqual(
-    validateRelease(release({ assets: [...core, "openpost-app-android.apk"].map(asset) }), {
-      tag,
-      notes,
-      core: true,
-    }),
-    [],
-  );
-  assert.ok(
-    validateRelease(release({ assets: core.map(asset) }), { tag, notes, complete: true }).length >
-      0,
   );
 });
 
@@ -86,7 +60,7 @@ test("a consistent draft can be reused while its expected assets are partial", (
     validateRelease(
       release({
         body: `${notes}\n`,
-        assets: [asset("openpost-app-android.apk")],
+        assets: [asset("openpost-server-linux-amd64")],
       }),
       { tag, notes },
     ),
@@ -103,9 +77,9 @@ test("public, inconsistent, incomplete, and unfinished releases fail closed", ()
       prerelease: true,
       body: "wrong",
       assets: [
-        asset("openpost-app-android.apk"),
+        asset("openpost-server-linux-amd64"),
         asset("unexpected.txt"),
-        { name: "openpost-app-android.apk", state: "new", size: 0 },
+        { name: "openpost-server-linux-amd64", state: "new", size: 0 },
       ],
     }),
     { tag, notes, complete: true },

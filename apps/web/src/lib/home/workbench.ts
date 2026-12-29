@@ -2,16 +2,12 @@
 // with their scheduled posts, and the one next step a failed post offers.
 import { deliveryRecoveryAction, type DeliveryPresentation } from '#lib/delivery-presentation.ts';
 import { getPlatformName } from '#lib/utils.ts';
-
-/** The calendar day of a moment where the viewer is, as the composer's `date` parameter reads it. */
-export function localDateKey(date: Date): string {
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	return `${date.getFullYear()}-${month}-${day}`;
-}
+import { workspaceDay } from '#lib/workspace-time.ts';
 
 export interface UpcomingDay<Post> {
+	/** The day as "2026-12-31", which the composer's `date` parameter reads. */
 	key: string;
+	/** Midnight UTC of the day; format it in UTC. */
 	date: Date;
 	/** 0 is today. */
 	offset: number;
@@ -19,19 +15,21 @@ export interface UpcomingDay<Post> {
 }
 
 /**
- * Today and the days after it, each with the posts scheduled on it in time
- * order. A day without posts stays in the list: it is the open slot the page
- * offers.
+ * Today and the days after it by the workspace's calendar, each with the posts
+ * scheduled on it in time order. A day without posts stays in the list: it is
+ * the open slot the page offers.
  */
 export function upcomingDays<Post extends { scheduled_at?: string }>(
 	publications: Post[],
 	now: Date,
+	timeZone: string,
 	count = 7
 ): UpcomingDay<Post>[] {
+	const today = workspaceDay(now, timeZone);
 	const days: UpcomingDay<Post>[] = [];
 	for (let offset = 0; offset < count; offset++) {
-		const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-		days.push({ key: localDateKey(date), date, offset, posts: [] });
+		const day = today.add({ days: offset });
+		days.push({ key: day.toString(), date: day.toDate('UTC'), offset, posts: [] });
 	}
 	const byKey = new Map(days.map((day) => [day.key, day]));
 	const scheduled = publications
@@ -40,7 +38,7 @@ export function upcomingDays<Post extends { scheduled_at?: string }>(
 		.toSorted((left, right) => new Date(left.at).getTime() - new Date(right.at).getTime());
 	for (const { publication, at } of scheduled) {
 		// A post whose time passed earlier today still belongs to today until it goes out.
-		byKey.get(localDateKey(new Date(at)))?.posts.push(publication);
+		byKey.get(workspaceDay(at, timeZone).toString())?.posts.push(publication);
 	}
 	return days;
 }

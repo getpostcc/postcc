@@ -25,6 +25,4 @@ Run `devenv shell -- bunx turbo run check --filter @openpost/ui` from the reposi
 
 OpenPost uses workspace dependencies. Separate repositories may install versioned registry releases or `npm pack` archives of both `packages/ui` and `packages/dither`. Archives contain the compiled library and licenses, with no sibling-checkout paths. Rebuild, repack and update the consumer lockfile together when the library changes.
 
-React Native cannot render Svelte or CSS. Its existing native theme renderer consumes generated theme contracts and icon data. Keep that platform adapter; do not copy web component implementations into native components.
-
 Licensed under AGPL-3.0-only, matching OpenPost. Third-party dependencies retain their own licenses.

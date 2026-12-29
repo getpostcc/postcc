@@ -30,6 +30,7 @@
 	import PageLoading from '#lib/components/page-loading.svelte';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 	let {
 		workspaceID,
 		runID,
@@ -216,7 +217,7 @@
 					>{/snippet}</InlineNotice
 			>{:else if runError}<InlineNotice tone="error" message={runError.message} />{/if}
 		{#if run.wake_at}<p class="text-sm text-muted-foreground">
-				{m.common_waiting()}: {new Date(run.wake_at).toLocaleString()}
+				{m.common_waiting()}: {formatWorkspaceTime(run.wake_at)}
 			</p>{/if}
 		{#if comment.data}<EngagementAutomation item={comment.data.item} />{/if}
 		{#if publicationID}

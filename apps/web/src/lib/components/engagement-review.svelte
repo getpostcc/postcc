@@ -5,6 +5,7 @@
 	import { inboxQueryAPI } from '#lib/query/inbox.ts';
 	import { queryClient } from '#lib/query/client.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { serverText } from '#lib/server-text.svelte.ts';
 	import { Button } from '@openpost/ui/components/button';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
 
@@ -65,7 +66,7 @@
 				{#if job.isError || job.data?.status === 'failed'}
 					<InlineNotice
 						tone="error"
-						message={job.data?.last_error || m.engagement_action_failed()}
+						message={serverText(job.data?.last_error ?? '') || m.engagement_action_failed()}
 					/>
 				{/if}
 				<Button

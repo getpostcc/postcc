@@ -84,6 +84,41 @@ export const PLATFORM_LIMITS = {
     media: "Up to 3 JPEG, PNG, or WebP images",
     note: "Commits are signed with your SSH key; new accounts need approval before posts go public.",
   },
+  dribbble: {
+    key: "dribbble",
+    name: "Dribbble",
+    charLimit: 10_000,
+    media: "One image of 800x600 or 400x300",
+    note: "A title is required, with up to 12 tags.",
+  },
+  kick: {
+    key: "kick",
+    name: "Kick",
+    charLimit: 500,
+    media: "Text only",
+    note: "A chat message in your own channel, or the title of your stream.",
+  },
+  tumblr: {
+    key: "tumblr",
+    name: "Tumblr",
+    charLimit: 50_000,
+    media: "Up to 30 images or 1 MP4 video",
+    note: "Posts go to your main blog unless you pick another.",
+  },
+  twitch: {
+    key: "twitch",
+    name: "Twitch",
+    charLimit: 500,
+    media: "Text only",
+    note: "A chat message in your own channel, or the title of your stream.",
+  },
+  whop: {
+    key: "whop",
+    name: "Whop",
+    charLimit: 20_000,
+    media: "Up to 10 images",
+    note: "A forum post, or a chat message of up to 5,000 characters.",
+  },
   linkedin: {
     key: "linkedin",
     name: "LinkedIn",
@@ -164,7 +199,7 @@ export function countPlatformText(platformKey: string, text: string): number {
   if (platformKey === "youtube") return countUTF8Bytes(text.trim());
   if (platformKey === "threads") return countThreadsText(text);
   if (platformKey === "tiktok") return text.trim().length;
-  if (platformKey === "bluesky") return graphemeSegments(text).length;
+  if (platformKey === "bluesky" || platformKey === "kick") return graphemeSegments(text).length;
   if (platformKey === "mastodon") return Array.from(mastodonCountableText(text)).length;
   if (platformKey !== "x") return Array.from(text).length;
   const normalized = text.normalize("NFC");

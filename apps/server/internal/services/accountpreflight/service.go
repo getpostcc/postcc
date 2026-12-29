@@ -34,6 +34,7 @@ const (
 
 type TokenSource interface {
 	GetValidAccessToken(context.Context, string) (string, error)
+	ForceRefreshAccessToken(context.Context, string) (string, error)
 }
 
 // NotificationRecorder stores typed outcomes atomically with the state change
@@ -83,11 +84,11 @@ func (s *Service) HandleJob(ctx context.Context, jobType string) error {
 	}
 	var checkErr error
 	for _, group := range groupByAccount(candidates) {
-		if err := s.checkAccount(ctx, group, now); err != nil {
+		if _, err := s.checkAccount(ctx, group, now); err != nil {
 			checkErr = errors.Join(checkErr, err)
 		}
 	}
-	return errors.Join(checkErr, s.followReconnectWaits(ctx, now))
+	return errors.Join(checkErr, s.followReconnectWaits(ctx, now), s.validateTokens(ctx, now))
 }
 
 // groupByAccount collects every upcoming destination of an account, keeping
@@ -180,19 +181,26 @@ func (s *Service) upcomingCandidates(ctx context.Context, start, end time.Time) 
 }
 
 // checkAccount checks one account once and reports a confirmed failure to
-// every publication in the group that depends on it.
-func (s *Service) checkAccount(ctx context.Context, group []upcomingCandidate, now time.Time) error {
+// every publication in the group that depends on it. down is true when the
+// provider did not work, so the check says nothing about the account.
+func (s *Service) checkAccount(ctx context.Context, group []upcomingCandidate, now time.Time) (down bool, err error) {
 	candidate := group[0]
 	if !candidate.IsActive {
 		return s.handleFailure(ctx, group, now, fmt.Errorf("account is disconnected"))
 	}
 	adapter := s.provider(candidate)
 	if adapter == nil || s.tokens == nil {
-		return s.recordCheck(ctx, candidate.SocialAccountID, now, "unsupported", false)
+		return false, s.recordCheck(ctx, candidate.SocialAccountID, now, "unsupported", false)
 	}
 	token, err := s.tokens.GetValidAccessToken(ctx, candidate.SocialAccountID)
 	if err != nil {
 		return s.handleFailure(ctx, group, now, err)
+	}
+	if validator, ok := adapter.(platform.AccessTokenValidator); ok {
+		if err := s.validateToken(ctx, validator, candidate.SocialAccountID, token); err != nil {
+			return s.handleFailure(ctx, group, now, err)
+		}
+		return false, s.recordCheck(ctx, candidate.SocialAccountID, now, "", true)
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
@@ -201,9 +209,9 @@ func (s *Service) checkAccount(ctx context.Context, group []upcomingCandidate, n
 		return s.handleFailure(ctx, group, now, err)
 	}
 	if profile == nil || strings.TrimSpace(profile.ID) == "" {
-		return s.recordCheck(ctx, candidate.SocialAccountID, now, "unknown", false)
+		return false, s.recordCheck(ctx, candidate.SocialAccountID, now, "unknown", false)
 	}
-	return s.recordCheck(ctx, candidate.SocialAccountID, now, "", true)
+	return false, s.recordCheck(ctx, candidate.SocialAccountID, now, "", true)
 }
 
 // provider resolves the adapter registered for the candidate's
@@ -215,15 +223,15 @@ func (s *Service) provider(candidate upcomingCandidate) platform.Adapter {
 	return s.providers[key]
 }
 
-func (s *Service) handleFailure(ctx context.Context, group []upcomingCandidate, now time.Time, err error) error {
+func (s *Service) handleFailure(ctx context.Context, group []upcomingCandidate, now time.Time, err error) (down bool, _ error) {
 	candidate := group[0]
 	failure, confirmed := confirmedUserActionFailure(err)
 	if !confirmed {
-		return s.recordCheck(ctx, candidate.SocialAccountID, now, "unknown", false)
+		return unreachable(err), s.recordCheck(ctx, candidate.SocialAccountID, now, "unknown", false)
 	}
 	warnCreators := s.notifications != nil &&
 		(candidate.PreflightWarnedAt.IsZero() || !candidate.PreflightWarnedAt.After(now.Add(-warningCooldown)))
-	return s.recordConfirmedFailure(ctx, group, now, failure, warnCreators)
+	return false, s.recordConfirmedFailure(ctx, group, now, failure, warnCreators)
 }
 
 // warnScheduledCreatorsWithDB tells the creator of every at-risk publication in

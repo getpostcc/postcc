@@ -119,7 +119,7 @@ describe('document validation', () => {
 			});
 			expect(result.readOnly).toBe(true);
 			expect(result.document?.schema_version).toBe(99);
-			expect(result.error).toContain('newer OpenPost version');
+			expect(result.error).toContain('newer version');
 		});
 
 		it('validates masks, curved text, blend modes, and layer shadows', () => {

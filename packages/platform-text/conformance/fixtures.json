@@ -24,9 +24,19 @@
     "pinterest": 800,
     "telegram": 4096,
     "discord": 2000,
-    "devnull": 4000
+    "devnull": 4000,
+    "dribbble": 10000,
+    "kick": 500,
+    "tumblr": 50000,
+    "twitch": 500,
+    "whop": 20000
   },
   "counts": [
+    {
+      "platform": "kick",
+      "text": "👨‍👩‍👧‍👦 hi",
+      "expected": 4
+    },
     {
       "platform": "x",
       "text": "Hello, world!",

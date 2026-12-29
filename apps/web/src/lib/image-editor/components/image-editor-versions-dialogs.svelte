@@ -42,6 +42,7 @@
 	import CheckpointRemove from './checkpoint-remove.svelte';
 	import TemplatePreview from './template-preview.svelte';
 	import { apiErrorStatus } from './image-editor-errors';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let {
 		guestMode,
@@ -366,11 +367,11 @@
 									{revisionLabel(revision)}
 								</p>
 								<p class="mt-0.5 text-xs font-normal text-muted-foreground">
-									{new Date(revision.created_at).toLocaleString()}
+									{formatWorkspaceTime(revision.created_at)}
 									{#if revision.expires_at}
 										·
 										{m.image_editor_expires({
-											date: new Date(revision.expires_at).toLocaleDateString()
+											date: formatWorkspaceTime(revision.expires_at, { dateStyle: 'medium' })
 										})}
 									{/if}
 								</p>
@@ -527,7 +528,7 @@
 			<div class="rounded-md border bg-muted/30 p-3 text-sm">
 				<p class="font-medium">{revisionLabel(revisionPreview.summary)}</p>
 				<p class="mt-1 text-xs text-muted-foreground">
-					{new Date(revisionPreview.summary.created_at).toLocaleString()}
+					{formatWorkspaceTime(revisionPreview.summary.created_at)}
 				</p>
 			</div>
 		{/if}

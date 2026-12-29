@@ -30,9 +30,9 @@
 	import * as Dialog from '@openpost/ui/components/dialog';
 	import { Button } from '@openpost/ui/components/button';
 	import { Textarea } from '@openpost/ui/components/textarea';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { approveReviews } from './review-inbox.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	// A notification link names its Workspace; select it through the context owner first.
 	const requestedWorkspaceID = $derived(page.url.searchParams.get('workspace_id') ?? '');
@@ -109,10 +109,7 @@
 	}
 
 	function sentLine(review: PublicationReview) {
-		const date = new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short'
-		}).format(new Date(review.created_at));
+		const date = formatWorkspaceTime(review.created_at);
 		const name = review.requested_by_name;
 		return name ? m.review_inbox_sent_by({ name, date }) : m.review_inbox_sent_at({ date });
 	}

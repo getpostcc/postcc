@@ -359,8 +359,7 @@
       "evidence": [
         "packages/telemetry/src/index.ts",
         "apps/server/internal/telemetry/telemetry.go",
-        "docs/reference/configuration/telemetry.md",
-        "apps/mobile/src/lib/telemetry/index.ts"
+        "docs/reference/configuration/telemetry.md"
       ]
     },
     {

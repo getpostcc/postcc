@@ -2,7 +2,7 @@
 // in English. This shows them in the reader's language from one catalogue per
 // language in ./server-text. Text without a translation stays in English.
 // See docs/development/server-text.md.
-import { z } from 'zod';
+import * as z from 'zod/mini';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { PRODUCT_NAME } from '@openpost/query-catalog';
@@ -16,7 +16,7 @@ const catalogFile = z.object({
 	text: z.record(z.string(), z.string()),
 	// [regular expression, translation]. {1}, {2}… insert the captured groups,
 	// which are translated first when they are in the catalogue themselves.
-	patterns: z.array(z.tuple([z.string(), z.string()])).default([])
+	patterns: z._default(z.array(z.tuple([z.string(), z.string()])), [])
 });
 
 interface Catalog {
@@ -69,6 +69,11 @@ const ownWords = new Map<string, () => string>([
 	[
 		'The account was reconnected more than 24 hours after the planned time, and nobody decided whether to still send this post. It did not go out. You can still send it now.',
 		m.late_post_unanswered
+	],
+	// deliveryfailure.mediaNotRead
+	[
+		"One of this post's files could not be read, so the post did not go out. It is tried again automatically. If that keeps failing, upload the file again.",
+		m.local_media_unreadable
 	],
 	// disabledaccounts.SignInMessage and SendMessage
 	[

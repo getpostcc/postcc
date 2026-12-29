@@ -456,6 +456,13 @@ func TestGoogleBusinessScheduleRejectsEndBeforeStart(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.NotNil(t, schedule.EndDate)
+
+	_, err = googleBusinessSchedulePayload(map[string]interface{}{
+		"event_start_date": "2026-12-10",
+		"event_start_time": "18:00",
+		"event_end_time":   "09:00",
+	})
+	require.ErrorContains(t, err, "event_end_time")
 }
 
 // Keep context import used across platform test helpers if needed.

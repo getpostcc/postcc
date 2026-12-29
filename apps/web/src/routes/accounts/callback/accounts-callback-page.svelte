@@ -13,7 +13,6 @@
 	import { Checkbox } from '@openpost/ui/components/checkbox';
 	import * as RadioGroup from '@openpost/ui/components/radio-group';
 	import { getPlatformName } from '#lib/utils.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		accountManagementReturnHref,
@@ -22,6 +21,7 @@
 	} from '#lib/account-management-route.ts';
 	import { resolveAppPath } from '#lib/app-path.ts';
 	import { serverText } from '#lib/server-text.svelte.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Selection = components['schemas']['AccountSelectionResponse'];
 	type SelectionOption = components['schemas']['AccountSelectionOption'];
@@ -58,15 +58,12 @@
 			: m.accounts_callback_choose_heading({ platform: platformName });
 	});
 	let expiresAtLabel = $derived.by(() => {
-		if (!selection?.expires_at) return '';
-		const expiresAt = new Date(selection.expires_at);
-		if (Number.isNaN(expiresAt.getTime())) return '';
-		return new Intl.DateTimeFormat(getLocaleTag(), {
+		return formatWorkspaceTime(selection?.expires_at, {
 			month: 'short',
 			day: 'numeric',
 			hour: 'numeric',
 			minute: '2-digit'
-		}).format(expiresAt);
+		});
 	});
 
 	onMount(() => {

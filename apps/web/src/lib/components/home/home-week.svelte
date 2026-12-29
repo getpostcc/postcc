@@ -10,8 +10,8 @@
 	import { platformNames, type UpcomingDay } from '#lib/home/workbench.ts';
 	import { getLocaleTag } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { formatClockTime } from '#lib/relative-time.ts';
 	import HomePostLink from './home-post-link.svelte';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Day = UpcomingDay<components['schemas']['PublicationResponse']>;
 
@@ -31,13 +31,18 @@
 	function dayName(day: Day) {
 		if (day.offset === 0) return m.common_today();
 		if (day.offset === 1) return m.common_tomorrow();
-		return day.date.toLocaleDateString(locale, { weekday: 'short' });
+		return day.date.toLocaleDateString(locale, { weekday: 'short', timeZone: 'UTC' });
 	}
 
 	const shortDate = (day: Day) =>
-		day.date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+		day.date.toLocaleDateString(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' });
 	const fullDate = (day: Day) =>
-		day.date.toLocaleDateString(locale, { month: 'long', day: 'numeric', weekday: 'long' });
+		day.date.toLocaleDateString(locale, {
+			month: 'long',
+			day: 'numeric',
+			weekday: 'long',
+			timeZone: 'UTC'
+		});
 </script>
 
 <section
@@ -74,7 +79,10 @@
 							<li>
 								<HomePostLink
 									{publication}
-									time={publication.scheduled_at ? formatClockTime(publication.scheduled_at) : ''}
+									time={formatWorkspaceTime(publication.scheduled_at, {
+										hour: 'numeric',
+										minute: '2-digit'
+									})}
 									note={platformNames(publication)}
 								/>
 							</li>

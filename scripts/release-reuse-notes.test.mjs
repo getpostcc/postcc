@@ -1,19 +1,17 @@
 import { test, expect } from "bun:test";
 import { reusedDownloads } from "./release-reuse-notes.mjs";
 const asset = {
-  name: "openpost-app-android.apk",
+  name: "openpost-server-linux-amd64",
   state: "uploaded",
   size: 10,
   digest: `sha256:${"a".repeat(64)}`,
   browser_download_url:
-    "https://github.com/getopenpost/openpost/releases/download/v1.0.0/openpost-app-android.apk",
+    "https://github.com/getopenpost/openpost/releases/download/v1.0.0/openpost-server-linux-amd64",
 };
 const release = { tag_name: "v1.0.0", draft: false, prerelease: false, assets: [asset] };
-const identity = { expo: { version: "0.2.0", android: { versionCode: 2 } } };
 function dependencies(overrides = {}) {
   return {
     releases: async () => [{ ...release, tag_name: "v1.1.0", assets: [] }, release],
-    identity: async () => identity,
     paths: async () => [],
     verifyAsset: async (asset) =>
       asset.name.endsWith(".sha256")
@@ -22,44 +20,10 @@ function dependencies(overrides = {}) {
     ...overrides,
   };
 }
-test("finds APK across releases without assets and preserves its original tag", async () => {
-  const notes = await reusedDownloads(
-    {
-      repository: "getopenpost/openpost",
-      tag: "v1.2.0",
-      plan: { mobile: false, cli: true, sdk: true, n8n: true },
-      identity,
-    },
-    dependencies(),
-  );
-  expect(notes).toContain(asset.browser_download_url);
-  expect(notes).toContain("0.2.0 (2)");
-});
-test("fails closed on missing, corrupt, changed-input or mismatched APK", async () => {
-  const options = {
-    repository: "getopenpost/openpost",
-    tag: "v1.2.0",
-    plan: { mobile: false, cli: true, sdk: true, n8n: true },
-    identity,
-  };
-  for (const overrides of [
-    { releases: async () => [] },
-    { identity: async () => ({ expo: { version: "0.1.0", android: { versionCode: 1 } } }) },
-    { paths: async () => ["packages/telemetry/src/index.ts"] },
-    {
-      verifyAsset: async () => {
-        throw Error("digest mismatch");
-      },
-    },
-    { releases: async () => [{ ...release, assets: [{ ...asset, digest: null }] }] },
-    { releases: async () => [{ ...release, draft: true }] },
-  ])
-    await expect(reusedDownloads(options, dependencies(overrides))).rejects.toThrow();
-});
 test("changed distributions need no old downloads", async () => {
   expect(
     await reusedDownloads(
-      { plan: { mobile: true, cli: true, sdk: true, n8n: true } },
+      { plan: { cli: true, sdk: true, n8n: true } },
       dependencies({
         releases: async () => {
           throw Error("unneeded lookup");
@@ -70,8 +34,8 @@ test("changed distributions need no old downloads", async () => {
 });
 
 test("links unchanged CLI/MCP and package versions, and rejects incomplete recovery", async () => {
-  const { coreReleaseAssets } = await import("./release-assets.mjs");
-  const assets = coreReleaseAssets
+  const { expectedReleaseAssets } = await import("./release-assets.mjs");
+  const assets = expectedReleaseAssets
     .filter((name) => /^openpost-(cli|mcp)-/.test(name))
     .map((name, index) => ({
       ...asset,
@@ -82,7 +46,7 @@ test("links unchanged CLI/MCP and package versions, and rejects incomplete recov
   const options = {
     repository: "getopenpost/openpost",
     tag: "v1.2.0",
-    plan: { mobile: true, cli: false, sdk: false, n8n: false },
+    plan: { cli: false, sdk: false, n8n: false },
   };
   const verified = [];
   const deps = dependencies({
@@ -122,7 +86,19 @@ test("links unchanged CLI/MCP and package versions, and rejects incomplete recov
           : undefined,
     },
 
+    { releases: async () => [] },
+    { releases: async () => [{ ...release, assets, draft: true }] },
     { releases: async () => [{ ...release, assets: assets.slice(1) }] },
+    {
+      releases: async () => [
+        { ...release, assets: assets.map((asset) => ({ ...asset, digest: null })) },
+      ],
+    },
+    {
+      verifyAsset: async () => {
+        throw Error("digest mismatch");
+      },
+    },
     { paths: async () => ["apps/cli/cmd/main.go"] },
     {
       registry: async () => {

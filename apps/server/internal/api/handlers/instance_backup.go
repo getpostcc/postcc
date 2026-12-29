@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -13,6 +14,7 @@ import (
 	echoMiddleware "github.com/labstack/echo/v4/middleware"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/database"
+	"github.com/openpost/backend/internal/productbrand"
 	"github.com/openpost/backend/internal/services/instancebackup"
 	"github.com/uptrace/bun"
 )
@@ -161,7 +163,7 @@ func (h *InstanceBackupHandler) export(c echo.Context) error {
 	}
 	defer release()
 
-	filename := "openpost-backup-" + h.now().UTC().Format("20060102-150405") + ".zip"
+	filename := strings.ToLower(productbrand.Name) + "-backup-" + h.now().UTC().Format("20060102-150405") + ".zip"
 	response := c.Response()
 	response.Header().Set(echo.HeaderContentType, "application/zip")
 	response.Header().Set(echo.HeaderContentDisposition, `attachment; filename="`+filename+`"`)

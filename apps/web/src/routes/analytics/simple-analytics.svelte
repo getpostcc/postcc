@@ -45,6 +45,7 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { formatSocialAccountLabel } from '#lib/utils.ts';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Overview = components['schemas']['Overview'];
 	type MetricSummary = components['schemas']['MetricSummary'];
@@ -204,11 +205,7 @@
 		return `${sign}${formatNumber(Math.abs(change))}`;
 	}
 	function formatHour(at: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			hour: 'numeric',
-			minute: '2-digit',
-			timeZone
-		}).format(new Date(at));
+		return formatWorkspaceTime(at, { hour: 'numeric', minute: '2-digit' });
 	}
 	function formatShortDate(value: string) {
 		return new Intl.DateTimeFormat(getLocaleTag(), {

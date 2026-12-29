@@ -26,14 +26,18 @@ const providerIcons: Record<string, string> = {
   piefed: docsPath("/assets/logos/piefed.svg"),
   discord: docsPath("/assets/logos/discord.svg"),
   youtube: docsPath("/assets/logos/youtube-glyph.svg"),
+  tumblr: docsPath("/assets/logos/tumblr.svg"),
+  twitch: docsPath("/assets/logos/twitch.svg"),
+  kick: docsPath("/assets/logos/kick.svg"),
+  whop: docsPath("/assets/logos/whop.svg"),
+  dribbble: docsPath("/assets/logos/dribbble.svg"),
 };
 
 /**
  * Resolve a provider slug the way the clients resolve platform keys: trim,
  * case-fold, strip any `:instance` suffix, and map legacy aliases
  * (`twitter` → `x`, `gmb` → `googlebusiness`). Mirrors `getPlatformKey`
- * (`apps/web/src/lib/utils.ts`) and `platformKey`
- * (`apps/mobile/src/lib/format.ts`); keep the three in sync.
+ * (`apps/web/src/lib/utils.ts`); keep the two in sync.
  */
 function providerIconKey(name: string): string {
   const key = name.trim().toLowerCase().split(":")[0];

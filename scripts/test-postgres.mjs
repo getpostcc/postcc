@@ -7,7 +7,8 @@
 //    including `OPENPOST_TEST_POSTGRES_URL`. A random port busts 100% of Go's
 //    database test cache on every run.
 // 2. Keeping the cluster warm preserves the schema-hashed template database
-//    (`v8tpl_s_<hash>`) across runs, skipping baseline migrations completely.
+//    (`v8base_<hash>`) and its clones (`v8pool_<hash>_<slot>`) across runs,
+//    skipping baseline migrations and nearly all database copies.
 // 3. Because this cluster holds only disposable test databases (never the dev
 //    database), non-durable settings are safe and eliminate checkpoint stalls.
 
@@ -59,7 +60,7 @@ function isReady(url, env) {
 
 /**
  * Ensures a reachable PostgreSQL 17 test server and returns `{ url, env, managed }`.
- * Honors an already-reachable `OPENPOST_TEST_POSTGRES_URL` (e.g., CI or `devenv up`).
+ * Honors an already-reachable `OPENPOST_TEST_POSTGRES_URL` (e.g., CI's service container).
  */
 export function ensureTestPostgres({ root = defaultRoot, quiet = false } = {}) {
   const existing = process.env.OPENPOST_TEST_POSTGRES_URL;
@@ -164,6 +165,7 @@ function startTestPostgres(directory, port, env, runTool, quiet) {
         "-c synchronous_commit=off",
         "-c full_page_writes=off",
         "-c checkpoint_timeout=30min",
+        "-c max_wal_size=4GB",
       ].join(" "),
       "-w",
       "start",

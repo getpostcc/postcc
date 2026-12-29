@@ -181,6 +181,7 @@ func TestGoogleBusinessPayloadTopics(t *testing.T) {
 	require.Equal(t, 2026, event.Event.Schedule.StartDate.Year)
 	require.Equal(t, 9, event.Event.Schedule.StartTime.Hours)
 	require.Equal(t, "LEARN_MORE", event.CallToAction.ActionType)
+	require.Equal(t, "https://example.com/cupping", event.CallToAction.URL)
 
 	offer, err := buildGoogleBusinessLocalPost(&PublishRequest{
 		Content: "Ten percent off bags this week.",
@@ -195,6 +196,17 @@ func TestGoogleBusinessPayloadTopics(t *testing.T) {
 	require.Equal(t, "OFFER", offer.TopicType)
 	require.Equal(t, "FALL10", offer.Offer.CouponCode)
 	require.Nil(t, offer.CallToAction)
+	require.Equal(t, &googleBusinessSchedule{
+		StartDate: &googleBusinessDate{Year: 2026, Month: 10, Day: 1}, StartTime: &googleBusinessTime{},
+		EndDate: &googleBusinessDate{Year: 2026, Month: 10, Day: 7}, EndTime: &googleBusinessTime{Hours: 23, Minutes: 59},
+	}, offer.Event.Schedule, "Google refuses an interval that misses a field")
+
+	call, err := buildGoogleBusinessLocalPost(&PublishRequest{
+		Content: "Call us for a table.", Profile: "short_text",
+		Settings: map[string]interface{}{"call_to_action": "call", "action_url": "tel:+15550100"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, &googleBusinessCallToAction{ActionType: "CALL"}, call.CallToAction, "Google wants no URL on a Call button")
 }
 
 func TestGoogleBusinessReconcileTransitions(t *testing.T) {

@@ -1,0 +1,105 @@
+---
+title: Kick
+description: Send chat messages, or change the title of your stream, with your own Kick app.
+icon: kick
+---
+
+Kick has no posts. OpenPost sends a message to the chat of the connected channel, or changes the title and category of its stream. It does not publish videos.
+
+## What you need
+
+<BeforeYouStart>
+
+- `OPENPOST_APP_URL` set to the public HTTPS origin of your instance
+- A Kick account with two-factor authentication, without which Kick hides the developer settings
+
+</BeforeYouStart>
+
+## Configure the Kick app
+
+<Steps>
+  <Step title="Create the app.">
+
+Open [Kick developer settings](https://kick.com/settings/developer) and create an app. Webhooks can stay off.
+
+  </Step>
+  <Step title="Add the callback URL.">
+
+Enter it as the redirect URL, with your own domain:
+
+```text
+https://post.example.com/api/v1/accounts/kick/callback
+```
+
+  </Step>
+  <Step title="Copy the credentials.">
+
+Copy the client ID and secret, and allow the scopes `user:read`, `channel:write` and `chat:write`.
+
+  </Step>
+  <Step title="Save the credentials in OpenPost.">
+
+The Settings form does not offer Kick, so [save the app](/self-hosting/configuration#provider-apps) in `OPENPOST_PROVIDER_APPS`, adding the entry to your existing array:
+
+```json
+[
+  {
+    "provider": "kick",
+    "client_id": "your-client-id",
+    "client_secret": "your-client-secret"
+  }
+]
+```
+
+  </Step>
+  <Step title="Restart OpenPost, then open Accounts and connect.">
+
+Choose **Kick** and sign in with the account you want to use.
+
+  </Step>
+  <Step title="Send a test.">
+
+Open your own channel's chat in another tab. The message appears there.
+
+  </Step>
+</Steps>
+
+## Publish
+
+**Send as** decides what happens with the text:
+
+- **Message** goes to the chat of your own channel.
+- **Stream info** makes the text the title of your stream. You can also choose a category. Nothing goes to the chat.
+
+A message has at most 500 characters and 2,048 bytes. An emoji counts as one character but takes several bytes. Line breaks become spaces, and pictures and videos are not accepted.
+
+## Troubleshoot
+
+### The developer page redirects to the home page
+
+Turn on two-factor authentication, then open the page from your account settings.
+
+### A message in Chinese, Japanese or with many emoji is too long
+
+Kick counts bytes as well as characters. Shorten the text.
+
+<WhatsNext>
+  <Card
+    href="/guides/publishing"
+    title="Publish a post"
+    description="Write once and send to every account."
+    icon="Send"
+  />
+  <Card
+    href="/self-hosting/configuration#provider-apps"
+    title="Provider apps"
+    description="Save credentials and see which method wins."
+    icon="Settings2"
+  />
+  <Card
+    href="/self-hosting/integrations/troubleshooting"
+    title="Fix a connection"
+    description="Callbacks, access and media errors."
+    icon="Unplug"
+  />
+</WhatsNext>

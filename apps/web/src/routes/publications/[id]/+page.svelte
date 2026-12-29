@@ -47,7 +47,6 @@
 	import { ui } from '#lib/stores/ui.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { publicationLabel, publicationStatusTone } from '#lib/publication-status.ts';
-	import { getLocaleTag } from '#lib/i18n.ts';
 	import { workspaceCtx } from '#lib/stores/workspace.svelte.ts';
 	import { isConfinedApprover } from '#lib/app-navigation.ts';
 	import { auth, type AuthIdentityToken } from '#lib/stores/auth.ts';
@@ -62,6 +61,7 @@
 		PublicationOperationScope,
 		type PublicationOperation
 	} from '../publication-operation-scope';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	type Publication = components['schemas']['PublicationResponse'];
 	let publication = $state.raw<Publication | null>(null);
@@ -262,11 +262,7 @@
 	}
 
 	function formatDateTime(value: string) {
-		return new Intl.DateTimeFormat(getLocaleTag(), {
-			dateStyle: 'medium',
-			timeStyle: 'short',
-			timeZone: workspaceCtx.settings.timezone || 'UTC'
-		}).format(new Date(value));
+		return formatWorkspaceTime(value);
 	}
 
 	async function loadPublication(id: string, workspaceId: string, force = false) {

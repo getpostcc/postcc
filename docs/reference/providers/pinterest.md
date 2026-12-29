@@ -27,6 +27,8 @@ The controlled certification paths include OAuth token refresh and revocation, b
 
 Pinterest content requires a board. A board section is optional and must belong to the selected board. Implemented validation accepts one to five JPEG, PNG, or WebP images, or one MP4 video with its required cover and metadata. Pin titles and descriptions use separate provider limits.
 
+Pinterest may refuse to show single boards and Pins of personal accounts (HTTP 403 `PINNER_DATA_ACCESS_DENIED`) to apps registered on or after 2026-09-14 that lack its authorization for non-business users. Target validation then looks the board up in the account's own list. If the list is refused too, people are told to use a business account.
+
 ## Operator boundary
 
 Keep Pinterest readiness controls disabled for normal production traffic until current live certification exists. Store OAuth credentials through the encrypted provider-app boundary, never in workspace data, logs, jobs, or documentation.

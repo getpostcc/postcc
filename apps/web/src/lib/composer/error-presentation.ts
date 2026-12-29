@@ -1,4 +1,5 @@
 import { m } from '#lib/paraglide/messages.js';
+import { serverText } from '#lib/server-text.svelte.ts';
 import { ComposerClientError, ComposerSessionError, type ComposerErrorCode } from './session';
 
 const composerErrorMessages = {
@@ -39,7 +40,7 @@ function localizedComposerError(
 ) {
 	const normalized = value.trim();
 	if (isComposerErrorCode(normalized)) return composerErrorMessages[normalized]();
-	return normalized || composerErrorMessages[fallback]();
+	return serverText(normalized) || composerErrorMessages[fallback]();
 }
 
 function isComposerErrorCode(value: string): value is ComposerErrorCode {

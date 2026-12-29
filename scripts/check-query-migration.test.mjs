@@ -198,64 +198,6 @@ test("tracks native fetch supplied as a function parameter default", () => {
   );
 });
 
-test("scans mobile TSX and recognizes API paths behind a selected server origin", () => {
-  const file = "apps/mobile/src/app/example.tsx";
-  withFixture(
-    {
-      [file]: `
-        export function Example() {
-          void api().GET('/mobile-cache-safe');
-          void fetch(\`\${serverBaseUrl}/api/v1/ready\`);
-          return <View />;
-        }
-      `,
-    },
-    (repoRoot) => {
-      const result = scan(repoRoot, { roots: ["apps/mobile/src"] });
-      assert.deepEqual(
-        result.violations.map(({ endpoint }) => endpoint),
-        ["/mobile-cache-safe", "/ready"],
-      );
-    },
-  );
-});
-
-test("enforces the central boundary in mobile Query adapters", () => {
-  withFixture(
-    {
-      "apps/mobile/src/lib/query-api.ts": `
-        queryGET({
-          signal,
-          request: (requestSignal) => transport.GET('/workspaces', { signal: requestSignal })
-        });
-      `,
-      "apps/mobile/src/lib/app-bootstrap.ts": `
-        mobileQueryTransportRequest(signal, (requestSignal) =>
-          transport.GET('/app/bootstrap', { signal: requestSignal })
-        );
-      `,
-      "apps/mobile/src/lib/mention-lookup.ts": `
-        mobileQueryTransportRequest(signal, (requestSignal) =>
-          transport.GET('/accounts/{account_id}/mentions', { signal: requestSignal })
-        );
-      `,
-      "apps/mobile/src/lib/example.ts": "transport.GET('/outside-query');",
-    },
-    (repoRoot) => {
-      const result = scan(repoRoot, { roots: ["apps/mobile/src"] });
-      assert.deepEqual(
-        result.adapterCalls.map(({ endpoint }) => endpoint),
-        ["/app/bootstrap", "/accounts/{account_id}/mentions", "/workspaces"],
-      );
-      assert.deepEqual(result.adapterViolations, []);
-      assert.deepEqual(
-        result.violations.map(({ endpoint }) => endpoint),
-        ["/outside-query"],
-      );
-    },
-  );
-});
-
 test("reports dynamic endpoints", () => {
   const file = "apps/web/src/lib/example.ts";
   withFixture(

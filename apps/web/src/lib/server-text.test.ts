@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { locales, setLocale } from '#lib/paraglide/runtime.js';
+import { composerErrorMessage } from './composer/error-presentation';
 import { loadServerText, serverOptionText, serverText } from './server-text.svelte.ts';
 
 afterEach(async () => {
@@ -14,12 +15,30 @@ async function readIn(locale: 'zh' | 'en' | 'de') {
 }
 
 describe('server text', () => {
+	it('names this product in an error the composer shows', () => {
+		expect(composerErrorMessage(new Error('OpenPost could not save this post.'))).toBe(
+			'PostCC could not save this post.'
+		);
+	});
+
 	it('says in every language that an account was not reconnected in time', () => {
 		const told = new Set(
 			locales.map((locale) => {
 				setLocale(locale, { reload: false });
 				return serverText(
 					'This account was not reconnected within seven days, so the post did not go out. Reconnect the account, then publish the post again.'
+				);
+			})
+		);
+		expect(told.size).toBe(locales.length);
+	});
+
+	it('says in every language that a file of the post could not be read', () => {
+		const told = new Set(
+			locales.map((locale) => {
+				setLocale(locale, { reload: false });
+				return serverText(
+					"One of this post's files could not be read, so the post did not go out. It is tried again automatically. If that keeps failing, upload the file again."
 				);
 			})
 		);

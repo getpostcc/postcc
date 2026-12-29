@@ -36,6 +36,9 @@
 /guide/quickstart /guides/quickstart 301
 /guide/what-is-openpost / 301
 /installation/android /guides/workspaces 301
+/guides/mobile-app /guides/workspaces 301
+/guides/mobile-app/ /guides/workspaces 301
+/guides/mobile-app.md /guides/workspaces.md 301
 /installation/* /self-hosting 301
 /operations/* /self-hosting/maintenance 301
 /providers /guides/accounts 301

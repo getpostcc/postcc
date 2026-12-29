@@ -8,6 +8,7 @@
 	import { Input } from '@openpost/ui/components/input';
 	import { Label } from '@openpost/ui/components/label';
 	import InlineNotice from '#lib/components/inline-notice.svelte';
+	import { formatWorkspaceTime } from '#lib/workspace-time.ts';
 
 	let {
 		workspaceID,
@@ -87,7 +88,7 @@
 					<p class="text-sm text-muted-foreground">
 						{m.accounts_telegram_expires() + ' '}
 						<time datetime={command.expires_at}
-							>{new Date(command.expires_at).toLocaleTimeString()}</time
+							>{formatWorkspaceTime(command.expires_at, { timeStyle: 'short' })}</time
 						>
 					</p>
 				</div>

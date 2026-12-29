@@ -1173,6 +1173,248 @@ const platformImplementations = [
 		docsUrl: 'https://openpo.st/docs/guides/accounts'
 	},
 	{
+		slug: 'dribbble',
+		name: 'Dribbble',
+		short: 'dribbble',
+		tag: 'Unavailable pending certification',
+		requiresProviderApproval: false,
+		implementationDetail: 'Shot uploads are implemented',
+		description: 'Publish a picture with a title, tags and a description as a Dribbble shot.',
+		heroTitle: 'Schedule a shot for your Dribbble profile.',
+		preview: {
+			label: 'Dribbble shot',
+			headline: 'A shot with a title and tags',
+			body: 'OpenPost checks the size of the picture before you publish.',
+			detail: '800 × 600 or 400 × 300 pixels',
+			chips: ['Shot', 'Tags', 'Low profile']
+		},
+		accountRequirement: 'A Dribbble account that is allowed to upload shots.',
+		auth: 'Dribbble OAuth 2.0',
+		setup: [
+			'Create a Dribbble app with the exact callback URL.',
+			'Connect an account that can upload shots.',
+			'Publish a small test shot and check it on Dribbble.'
+		],
+		formats: [
+			{
+				name: 'Shot',
+				text: `${PLATFORM_LIMITS.dribbble.charLimit.toLocaleString('en-US')} characters`,
+				media: 'One JPEG, PNG or GIF'
+			}
+		],
+		limits: [
+			`${PLATFORM_LIMITS.dribbble.charLimit.toLocaleString('en-US')} characters`,
+			PLATFORM_LIMITS.dribbble.media,
+			'A title is required, with up to 12 tags'
+		],
+		limitations: [
+			'Dribbble takes no video through its API.',
+			'Dribbble processes a shot after it accepts it, so the link can take a moment to work.'
+		],
+		verification: 'Open the shot on Dribbble and check the picture, title and tags.',
+		docsUrl: 'https://openpo.st/docs/guides/accounts'
+	},
+	{
+		slug: 'kick',
+		name: 'Kick',
+		short: 'kick',
+		tag: 'Unavailable pending certification',
+		requiresProviderApproval: false,
+		implementationDetail: 'Chat messages and stream info are implemented',
+		description:
+			'Send a message to the chat of your Kick channel, or change the title and category of your stream.',
+		heroTitle: 'Plan a message for your Kick chat.',
+		preview: {
+			label: 'Kick chat',
+			headline: 'A planned chat message',
+			body: 'Kick has no posts, so the text goes to your chat or becomes your stream title.',
+			detail: `${PLATFORM_LIMITS.kick.charLimit.toLocaleString('en-US')} characters`,
+			chips: ['Chat message', 'Stream info']
+		},
+		accountRequirement: 'A Kick channel with two-factor authentication.',
+		auth: 'Kick OAuth 2.1 with PKCE',
+		setup: [
+			'Create a Kick app with the exact callback URL.',
+			'Connect the account that owns the channel.',
+			'Send a test message and check it in the chat.'
+		],
+		formats: [
+			{
+				name: 'Chat message',
+				text: `${PLATFORM_LIMITS.kick.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Text only'
+			},
+			{
+				name: 'Stream info',
+				text: 'A stream title and category',
+				media: 'Text only'
+			}
+		],
+		limits: [
+			`${PLATFORM_LIMITS.kick.charLimit.toLocaleString('en-US')} characters`,
+			PLATFORM_LIMITS.kick.media,
+			'At most 2,048 bytes per message'
+		],
+		limitations: [
+			'Kick has no posts and takes no video through its API.',
+			'Only people in the chat see a message.'
+		],
+		verification: 'Open the chat of your channel and check the message.',
+		docsUrl: 'https://openpo.st/docs/guides/accounts'
+	},
+	{
+		slug: 'tumblr',
+		name: 'Tumblr',
+		short: 'tumblr',
+		tag: 'Unavailable pending certification',
+		requiresProviderApproval: false,
+		implementationDetail: 'Text, photo and video posts are implemented',
+		description: 'Publish text, photos or a video to any blog of your Tumblr account.',
+		heroTitle: 'Schedule posts for your Tumblr blog.',
+		preview: {
+			label: 'Tumblr post',
+			headline: 'A photo post with tags',
+			body: 'Choose the blog, and publish now, queue, save a draft or keep the post private.',
+			detail: `${PLATFORM_LIMITS.tumblr.charLimit.toLocaleString('en-US')} characters`,
+			chips: ['Text', 'Photos', 'Video', 'Queue']
+		},
+		accountRequirement: 'A Tumblr account with at least one blog.',
+		auth: 'Tumblr OAuth 2.0',
+		setup: [
+			'Create a Tumblr app with the exact callback URL.',
+			'Connect the account and choose a blog.',
+			'Publish a private post and check it on the blog.'
+		],
+		formats: [
+			{
+				name: 'Post',
+				text: `${PLATFORM_LIMITS.tumblr.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Text only'
+			},
+			{
+				name: 'Photo post',
+				text: `${PLATFORM_LIMITS.tumblr.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Up to 30 images'
+			},
+			{
+				name: 'Video post',
+				text: `${PLATFORM_LIMITS.tumblr.charLimit.toLocaleString('en-US')} characters`,
+				media: 'One MP4 video'
+			}
+		],
+		limits: [
+			`${PLATFORM_LIMITS.tumblr.charLimit.toLocaleString('en-US')} characters`,
+			PLATFORM_LIMITS.tumblr.media,
+			'Tumblr allows 250 posts, 250 images and 20 videos a day'
+		],
+		limitations: [
+			'A post holds images or one video, not both.',
+			'Tumblr transcodes one video at a time.'
+		],
+		verification: 'Open the post on the blog and check its text, media and tags.',
+		docsUrl: 'https://openpo.st/docs/guides/accounts'
+	},
+	{
+		slug: 'twitch',
+		name: 'Twitch',
+		short: 'twitch',
+		tag: 'Unavailable pending certification',
+		requiresProviderApproval: false,
+		implementationDetail: 'Chat messages, announcements and stream info are implemented',
+		description:
+			'Send a message or an announcement to your Twitch chat, or change the title and category of your stream.',
+		heroTitle: 'Plan a message for your Twitch chat.',
+		preview: {
+			label: 'Twitch chat',
+			headline: 'A planned announcement',
+			body: 'Twitch has no posts, so the text goes to your chat or becomes your stream title.',
+			detail: `${PLATFORM_LIMITS.twitch.charLimit.toLocaleString('en-US')} characters`,
+			chips: ['Chat message', 'Announcement', 'Stream info']
+		},
+		accountRequirement: 'A Twitch channel with two-factor authentication.',
+		auth: 'Twitch OAuth 2.0',
+		setup: [
+			'Create a Twitch app with the exact callback URL.',
+			'Connect the account that owns the channel.',
+			'Send a test message and check it in the chat.'
+		],
+		formats: [
+			{
+				name: 'Chat message',
+				text: `${PLATFORM_LIMITS.twitch.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Text only'
+			},
+			{
+				name: 'Announcement',
+				text: `${PLATFORM_LIMITS.twitch.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Text only'
+			},
+			{
+				name: 'Stream info',
+				text: 'A stream title of 140 characters and a category',
+				media: 'Text only'
+			}
+		],
+		limits: [
+			`${PLATFORM_LIMITS.twitch.charLimit.toLocaleString('en-US')} characters`,
+			PLATFORM_LIMITS.twitch.media,
+			'140 characters in a stream title'
+		],
+		limitations: [
+			'Twitch has no posts and takes no video through its API.',
+			'Only people in the chat see a message.'
+		],
+		verification: 'Open the chat of your channel and check the message.',
+		docsUrl: 'https://openpo.st/docs/guides/accounts'
+	},
+	{
+		slug: 'whop',
+		name: 'Whop',
+		short: 'whop',
+		tag: 'Unavailable pending certification',
+		requiresProviderApproval: false,
+		implementationDetail: 'Forum posts and chat messages are implemented',
+		description: 'Post in the forums and community chats of the Whop business you belong to.',
+		heroTitle: 'Keep your Whop community up to date.',
+		preview: {
+			label: 'Whop forum',
+			headline: 'A forum post with a title',
+			body: 'Choose the forum or chat. OpenPost does not touch products or payments.',
+			detail: `${PLATFORM_LIMITS.whop.charLimit.toLocaleString('en-US')} characters`,
+			chips: ['Forum post', 'Chat message', 'Images']
+		},
+		accountRequirement: 'A Whop business with a forum or a chat you can post in.',
+		auth: 'Whop OAuth 2.1 with PKCE',
+		setup: [
+			'Create a Whop app with the exact callback URL and permissions.',
+			'Connect the account and choose a forum or chat.',
+			'Post in a private forum and check it there.'
+		],
+		formats: [
+			{
+				name: 'Forum post',
+				text: `${PLATFORM_LIMITS.whop.charLimit.toLocaleString('en-US')} characters`,
+				media: 'Up to 10 images'
+			},
+			{
+				name: 'Chat message',
+				text: '5,000 characters',
+				media: 'Up to 10 images'
+			}
+		],
+		limits: [
+			`${PLATFORM_LIMITS.whop.charLimit.toLocaleString('en-US')} characters`,
+			PLATFORM_LIMITS.whop.media,
+			'5,000 characters in a chat message'
+		],
+		limitations: [
+			'Whop lists only the forums and chats the connected account may see.',
+			'OpenPost cannot list products or take payments on Whop.'
+		],
+		verification: 'Open the forum or chat on Whop and check the post.',
+		docsUrl: 'https://openpo.st/docs/guides/accounts'
+	},
+	{
 		slug: 'devnull',
 		name: 'dev/null',
 		short: 'devnull',

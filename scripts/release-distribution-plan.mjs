@@ -1,23 +1,6 @@
 #!/usr/bin/env bun
 import { fileURLToPath } from "node:url";
 
-export const mobileReleasePaths = [
-  "apps/mobile",
-  "packages/api-contract",
-  "packages/query-catalog",
-  "packages/dither",
-  "packages/platform-text",
-  "packages/telemetry",
-  "packages/video-project",
-  "apps/web/openapi.json",
-  "bunfig.toml",
-];
-export function mobileChanged(paths) {
-  return paths.some((path) =>
-    mobileReleasePaths.some((input) => path === input || path.startsWith(`${input}/`)),
-  );
-}
-
 // Shared build inputs are deliberately conservative: a false positive costs a
 // package check, while a false negative can leave a release unpublished.
 export function distributionPlan(paths) {
@@ -64,7 +47,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const paths = result.stdout.toString().split("\0").filter(Boolean);
   const plan = distributionPlan(paths);
   if (process.argv.includes("--json")) {
-    console.log(JSON.stringify({ ...plan, mobile: mobileChanged(paths) }));
+    console.log(JSON.stringify(plan));
     process.exit(0);
   }
   for (const [name, value] of Object.entries(plan)) console.log(`${name}=${value}`);

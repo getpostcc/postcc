@@ -36,6 +36,8 @@ var lastChoiceSettings = map[string][]string{
 	ProviderBluesky:        {"reply_gate"},
 	ProviderThreads:        {"reply_control"},
 	ProviderGoogleBusiness: {"location_id"},
+	ProviderTumblr:         {"blog"},
+	ProviderWhop:           {"post_to", "forum", "chat"},
 	ProviderPeerTube:       {"channel", "privacy", "category", "licence", "comments_policy", "download_enabled"},
 }
 

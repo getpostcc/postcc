@@ -31,6 +31,7 @@ const (
 	ProviderSnapchat       = "snapchat"
 	ProviderWhatsApp       = "whatsapp"
 	ProviderDiscord        = "discord"
+	ProviderDribbble       = "dribbble"
 	ProviderFacebook       = "facebook"
 	ProviderGoogleBusiness = "googlebusiness"
 	ProviderInstagram      = "instagram"
@@ -38,16 +39,20 @@ const (
 	ProviderMastodon       = "mastodon"
 	ProviderPixelfed       = "pixelfed"
 	ProviderPeerTube       = "peertube"
+	ProviderKick           = "kick"
 	ProviderLemmy          = "lemmy"
 	ProviderPieFed         = "piefed"
 	ProviderPinterest      = "pinterest"
 	ProviderTelegram       = "telegram"
 	ProviderThreads        = "threads"
 	ProviderTikTok         = "tiktok"
+	ProviderTumblr         = "tumblr"
+	ProviderTwitch         = "twitch"
+	ProviderWhop           = "whop"
 	ProviderX              = "x"
 	ProviderYouTube        = "youtube"
 
-	capabilityRevision   = "2026-09-26.1"
+	capabilityRevision   = "2026-12-28.1"
 	xMinVideoAspectRatio = "1:3"
 	xMaxVideoAspectRatio = "3:1"
 	blueskyImageMaxBytes = providerlimits.BlueskyImageMaxBytes
@@ -562,6 +567,17 @@ func buildCatalog() []Capability {
 		defaultQueued(Capability{Provider: ProviderTelegram, Profile: models.ContentProfileImagePost, Label: "Telegram media", TextLimit: 1024, Media: telegramMedia, Settings: telegramSettings()}),
 		defaultQueued(Capability{Provider: ProviderTelegram, Profile: models.ContentProfileShortVideo, Label: "Telegram video", TextLimit: 1024, Media: telegramMedia, Settings: telegramSettings()}),
 
+		defaultQueued(Capability{Provider: ProviderTumblr, Profile: models.ContentProfileShortText, Label: "Tumblr post", TextLimit: providerlimits.TumblrTextLimit, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: tumblrSettings()}),
+		defaultQueued(Capability{Provider: ProviderTumblr, Profile: models.ContentProfileImagePost, Label: "Tumblr photo post", TextLimit: providerlimits.TumblrTextLimit, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.TumblrMaxImages, AllowedMIMEs: networkPictures(), MaxSizeBytes: providerlimits.TumblrImageMaxBytes}, Settings: tumblrSettings(), Content: ContentConstraint{AltText: TextConstraint{MaxLength: providerlimits.TumblrMaxAltText}}}),
+		defaultQueued(Capability{Provider: ProviderTumblr, Profile: models.ContentProfileShortVideo, Label: "Tumblr video post", TextLimit: providerlimits.TumblrTextLimit, Media: MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4"}, MaxSizeBytes: providerlimits.TumblrVideoMaxBytes, MaxDurationSeconds: providerlimits.TumblrVideoMaxDurationSeconds}, Settings: tumblrSettings()}),
+
+		defaultQueued(Capability{Provider: ProviderTwitch, Profile: models.ContentProfileShortText, Label: "Twitch chat message", TextLimit: providerlimits.TwitchTextLimit, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: twitchSettings()}),
+		defaultQueued(Capability{Provider: ProviderKick, Profile: models.ContentProfileShortText, Label: "Kick chat message", TextLimit: providerlimits.KickTextLimit, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: kickSettings()}),
+
+		defaultQueued(Capability{Provider: ProviderWhop, Profile: models.ContentProfileShortText, Label: "Whop community post", TextLimit: providerlimits.WhopTextLimit, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}, Settings: whopSettings()}),
+		defaultQueued(Capability{Provider: ProviderWhop, Profile: models.ContentProfileImagePost, Label: "Whop community post with pictures", TextLimit: providerlimits.WhopTextLimit, Media: MediaConstraint{MinCount: 1, MaxCount: providerlimits.WhopMaxImages, AllowedMIMEs: networkPictures(), MaxSizeBytes: providerlimits.WhopImageMaxBytes}, Settings: whopSettings()}),
+		defaultQueued(Capability{Provider: ProviderDribbble, Profile: models.ContentProfileImagePost, Label: "Dribbble shot", TextLimit: providerlimits.DribbbleTextLimit, TitleRequired: true, Media: MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"image/jpeg", "image/png", "image/gif"}, MaxSizeBytes: providerlimits.DribbbleImageMaxBytes}, Settings: dribbbleSettings()}),
+
 		defaultQueued(Capability{Provider: ProviderSlack, Profile: models.ContentProfileShortText, Label: "Slack channel message", TextLimit: providerlimits.SlackTextLimit, Media: text, MediaShapes: []string{MediaShapeText, MediaShapeLink}}),
 		defaultQueued(Capability{Provider: ProviderSnapchat, Profile: models.ContentProfileImagePost, Label: "Snapchat Saved Story", TextLimit: 45, Media: MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"image/jpeg", "image/png"}, MaxSizeBytes: providerlimits.ZernioImageMaxBytes, AspectRatios: []string{"9:16"}}}),
 		defaultQueued(Capability{Provider: ProviderSnapchat, Profile: models.ContentProfileShortVideo, Label: "Snapchat Spotlight", TextLimit: 160, Media: MediaConstraint{MinCount: 1, MaxCount: 1, AllowedMIMEs: []string{"video/mp4"}, MaxSizeBytes: providerlimits.ZernioVideoMaxBytes, MinWidth: 540, MinHeight: 960, MaxDurationSeconds: 60, AspectRatios: []string{"9:16"}}}),
@@ -746,6 +762,8 @@ func altTextMediaShapes(capability Capability) []string {
 	switch capability.Provider {
 	case ProviderX, ProviderMastodon, ProviderBluesky, ProviderPixelfed:
 		return filterMediaShapes(capability.MediaShapes, MediaShapeSingleImage, MediaShapeMultipleImage, MediaShapeMixedMedia, MediaShapeVideo)
+	case ProviderTumblr, ProviderWhop:
+		return filterMediaShapes(capability.MediaShapes, MediaShapeSingleImage, MediaShapeMultipleImage)
 	case ProviderLemmy:
 		return filterMediaShapes(capability.MediaShapes, MediaShapeSingleImage)
 	case ProviderLinkedIn, ProviderInstagram, ProviderThreads:
@@ -1026,6 +1044,11 @@ var providerDisplayNames = map[string]string{
 	ProviderPeerTube:       "PeerTube",
 	ProviderLemmy:          "Lemmy",
 	ProviderPieFed:         "PieFed",
+	ProviderTumblr:         "Tumblr",
+	ProviderTwitch:         "Twitch",
+	ProviderDribbble:       "Dribbble",
+	ProviderWhop:           "Whop",
+	ProviderKick:           "Kick",
 	ProviderPinterest:      "Pinterest",
 	ProviderTelegram:       "Telegram",
 	ProviderBluesky:        "Bluesky",
@@ -1969,6 +1992,7 @@ func ValidateTextContent(capability Capability, body, title, description string,
 	if capability.DescriptionRequired && strings.TrimSpace(description) == "" {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "description_required", Message: "Description is required", Provider: provider, Profile: profile, Field: "description"})
 	}
+	issues = append(issues, validateNetworkText(capability, body, settings)...)
 	issues = append(issues, validateTextConstraint(capability, "body", body, capability.Content.Body)...)
 	issues = append(issues, validateTextConstraint(capability, "title", title, capability.Content.Title)...)
 	issues = append(issues, validateTextConstraint(capability, "description", description, capability.Content.Description)...)
@@ -2594,6 +2618,14 @@ func validateGoogleBusinessSettings(settings map[string]any) []ValidationIssue {
 		topic = "standard"
 	}
 	issues := []ValidationIssue{}
+	// A Call button dials the number on the profile, so it takes no link.
+	action := strings.ToLower(strings.TrimSpace(settingx.String(settings, "call_to_action")))
+	if topic != "offer" && action != "" && action != "none" && action != "call" && strings.TrimSpace(settingx.String(settings, "action_url")) == "" {
+		issues = append(issues, ValidationIssue{
+			Severity: "error", Code: "googlebusiness_action_url_required", Field: "action_url",
+			Message: "This Google Business button requires a link.",
+		})
+	}
 	if topic == "event" || topic == "offer" {
 		issues = append(issues, validateGoogleBusinessEventSettings(settings)...)
 	}
@@ -2665,6 +2697,16 @@ func validateGoogleBusinessScheduleDates(settings map[string]any) []ValidationIs
 				Message: "End date must be on or after the start date.",
 			})
 		}
+	}
+	// Without an end date the event ends on the day it starts.
+	endRaw := textutil.FirstNonEmpty(strings.TrimSpace(settingx.String(settings, "event_end_date")), startRaw)
+	startTime, startErr := time.Parse("15:04", strings.TrimSpace(settingx.String(settings, "event_start_time")))
+	endTime, endErr := time.Parse("15:04", strings.TrimSpace(settingx.String(settings, "event_end_time")))
+	if hasStart && endRaw == startRaw && startErr == nil && endErr == nil && endTime.Before(startTime) {
+		issues = append(issues, ValidationIssue{
+			Severity: "error", Code: "googlebusiness_event_end_time_before_start", Field: "event_end_time",
+			Message: "End time must not be before the start time.",
+		})
 	}
 	return issues
 }
@@ -2828,6 +2870,11 @@ func validateMediaItem(capability Capability, item MediaItem) []ValidationIssue 
 	}
 	if capability.Media.MaxDurationSeconds > 0 && item.DurationMS > int64(capability.Media.MaxDurationSeconds)*1000 {
 		issues = append(issues, ValidationIssue{Severity: "error", Code: "media_duration", Message: fmt.Sprintf("Video must be %d seconds or less", capability.Media.MaxDurationSeconds), Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+	}
+	if capability.Provider == ProviderDribbble {
+		if problem := providerlimits.DribbblePictureProblem(item.MimeType, item.Width, item.Height); problem != "" {
+			issues = append(issues, ValidationIssue{Severity: "error", Code: "dribbble_picture_size", Message: problem, Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
+		}
 	}
 	if len(capability.Media.AspectRatios) > 0 && item.Width > 0 && item.Height > 0 && !ratioAllowed(item.Width, item.Height, capability.Media.AspectRatios) {
 		issues = append(issues, ValidationIssue{Severity: "warning", Code: "media_aspect", Message: "Media should be vertical or square for this profile", Provider: capability.Provider, Profile: capability.Profile, MediaID: item.ID})
@@ -3193,7 +3240,7 @@ func googlebusinessSettings() []SettingDefinition {
 		{Key: "topic_type", Label: "Post type", Type: "select", Default: "standard", Options: []string{"standard", "event", "offer"}, Help: "Google accepts What's New, Event, and Offer local posts."},
 		{Key: "language_code", Label: "Language", Type: "text", Control: "language", Default: "en-US"},
 		{Key: "call_to_action", Label: "Button", Type: "select", Default: "none", Options: []string{"none", "book", "order", "shop", "learn_more", "sign_up", "call"}, Help: "Offer posts carry no button because Google ignores it on that type."},
-		{Key: "action_url", Label: "Button link", Type: "url", Dependencies: []SettingCondition{{Key: "call_to_action", Operator: "present"}, {Key: "call_to_action", Operator: "not_equals", Value: "none"}}},
+		{Key: "action_url", Label: "Button link", Type: "url", Dependencies: []SettingCondition{{Key: "call_to_action", Operator: "in", Value: []string{"book", "order", "shop", "learn_more", "sign_up"}}}},
 		{Key: "event_title", Label: "Event name", Type: "text", Constraints: SettingConstraint{MaxLength: 58}, Dependencies: eventOrOffer},
 		{Key: "event_start_date", Label: "Start date", Type: "date", Dependencies: eventOrOffer},
 		{Key: "event_start_time", Label: "Start time", Type: "time", Dependencies: eventOrOffer},

@@ -30,4 +30,6 @@
   --openpost-preview-accent-reddit: #ff4500;
   --openpost-preview-accent-googlebusiness: #4285f4;
   --openpost-preview-accent-googlebusiness-dark: #8ab4f8;
+  --openpost-preview-accent-twitch-name: light-dark(#6b3fd4, #b79bff);
+  --openpost-preview-accent-kick-name: light-dark(#1f7a0c, #53fc18);
 }

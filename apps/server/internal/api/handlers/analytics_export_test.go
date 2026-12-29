@@ -95,6 +95,9 @@ func TestAnalyticsExportWorkbookHasSheetsAndCharts(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, charts, "the grouped chart; the daily chart needs snapshots")
+	heading, err := file.GetCellValue("Summary", "A1")
+	require.NoError(t, err)
+	require.Equal(t, "PostCC analytics export", heading)
 	timezone, err := file.GetCellValue("Summary", "B3")
 	require.NoError(t, err)
 	require.Equal(t, "America/New_York", timezone)

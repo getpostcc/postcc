@@ -27,7 +27,7 @@ func (s *Service) followReconnectWaits(ctx context.Context, now time.Time) error
 	}
 	var failed error
 	for _, candidate := range candidates {
-		if err := s.checkAccount(ctx, []upcomingCandidate{candidate}, now); err != nil {
+		if _, err := s.checkAccount(ctx, []upcomingCandidate{candidate}, now); err != nil {
 			failed = errors.Join(failed, err)
 		}
 	}
