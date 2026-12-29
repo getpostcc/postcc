@@ -57,6 +57,7 @@ import (
 	"github.com/openpost/backend/internal/services/auth"
 	"github.com/openpost/backend/internal/services/billing"
 	"github.com/openpost/backend/internal/services/botingress"
+	"github.com/openpost/backend/internal/services/byhand"
 	cliauth "github.com/openpost/backend/internal/services/cli_auth"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/contentreview"
@@ -421,6 +422,7 @@ func main() {
 		log.Printf("Failed to apply SSO break-glass account configuration: %v", err)
 	}
 	platformquota.SetYouTubeUnits(cfg.YouTubeDailyQuota)
+	byhand.SetPlatforms(cfg.PersonOnlyProviders)
 	platform.CountYouTubeQuota(func(ctx context.Context, units int) {
 		// What was asked for is asked for, even when nobody waits for the answer.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -566,6 +568,9 @@ func main() {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if err := validateLimitedProviders(cfg); err != nil {
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+	if err := validatePersonOnlyProviders(cfg); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	providerEnvironment := providerreadiness.ProviderEnvironmentDevelopment
@@ -1385,6 +1390,9 @@ func runCheckConfigCommand(cfg *config.Config, diagnosticsReporter *diagnostics.
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if err := validateLimitedProviders(cfg); err != nil {
+		fatalWithDiagnostics(diagnosticsReporter, err)
+	}
+	if err := validatePersonOnlyProviders(cfg); err != nil {
 		fatalWithDiagnostics(diagnosticsReporter, err)
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(map[string]string{

@@ -23,6 +23,15 @@ func validateLimitedProviders(cfg *config.Config) error {
 	return nil
 }
 
+// validatePersonOnlyProviders stops start-up on a mistyped provider, which
+// would otherwise stay open to assistants.
+func validatePersonOnlyProviders(cfg *config.Config) error {
+	if err := providerreadiness.ValidateLimitedProviders(cfg.PersonOnlyProviders); err != nil {
+		return fmt.Errorf("OPENPOST_PERSON_ONLY_PROVIDERS: %w", err)
+	}
+	return nil
+}
+
 // mayConnectLimitedProviders tells whether the member behind a request is one
 // of accounts. The address must be verified: an unverified one is only a claim.
 func mayConnectLimitedProviders(db *bun.DB, accounts []string) func(context.Context) bool {

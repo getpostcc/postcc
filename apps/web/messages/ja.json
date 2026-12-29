@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "入力するアドレス",
 	"settings_ai_assistant_step_add": "アシスタントでカスタムコネクター（MCP サーバーとも呼ばれます）を追加し、このアドレスを入力します。",
 	"settings_ai_assistant_step_sign_in": "求められたら PostCC にログインし、ワークスペースと権限を選んで認可します。",
-	"settings_ai_assistant_step_ask": "あとは頼むだけです。例：「最新の動画を明日の午後 8 時に YouTube と Bluesky に投稿して」",
+	"settings_ai_assistant_step_ask": "あとは頼むだけです。例：「最新の動画を明日の午後 8 時に Discord と Bluesky に投稿して」",
 	"settings_ai_assistant_guide": "アシスタント別の手順",
 	"settings_ai_assistant_access": "アクセス中のアシスタント",
 	"settings_ai_assistant_access_hint": "ログインさせたアシスタントは、トークンと一緒に一覧表示されます。そこで削除するとアクセスできなくなります。",

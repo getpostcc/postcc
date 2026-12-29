@@ -14,6 +14,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
@@ -313,6 +314,9 @@ func (h *CommentHandler) loadCommentContext(ctx context.Context, renditionID, us
 	var account models.SocialAccount
 	if err := h.db.NewSelect().Model(&account).Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).Scan(ctx); err != nil {
 		return nil, nil, nil, huma.Error404NotFound("social account not found")
+	}
+	if err := byHandProblem(byhand.Require(ctx, account.Platform)); err != nil {
+		return nil, nil, nil, err
 	}
 	return &rendition, &publication, &account, nil
 }

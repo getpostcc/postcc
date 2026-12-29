@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/services/accountavatar"
 	"github.com/openpost/backend/internal/services/accountfeatures"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/mediastore"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -471,7 +472,7 @@ func (h *OAuthHandler) getAccessibleAccount(ctx context.Context, accountID, user
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, userID, workspaceaccess.LevelRead); err != nil {
 		return account, err
 	}
-	return account, nil
+	return account, byHandProblem(byhand.Require(ctx, account.Platform))
 }
 
 func (h *OAuthHandler) getEditableAccount(ctx context.Context, accountID, userID string) (models.SocialAccount, error) {
@@ -516,6 +517,7 @@ func accountResponse(acc models.SocialAccount, disableLinkedInThreadReplies bool
 		ID:                     acc.ID,
 		Slug:                   acc.Slug,
 		Alias:                  acc.Alias,
+		PersonOnly:             byhand.LeftToPeople(acc.Platform),
 		Platform:               acc.Platform,
 		AccountID:              acc.AccountID,
 		AccountUsername:        acc.AccountUsername,

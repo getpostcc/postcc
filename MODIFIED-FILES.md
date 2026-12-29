@@ -1,8 +1,8 @@
 # Files changed from upstream
 
-Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-12-29). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
+Compared with OpenPost commit `cb537bd5`, at PostCC commit `5108f3ef00c2` (2026-12-29). Files that only concern how we deploy and run our own service are not part of this source and are not listed. README.md is the public one written for this copy; upstream's is README.upstream.md.
 
-## Added (686)
+## Added (691)
 
 - `NOTICE.md`
 - `apps/developer-docs/.gitignore`
@@ -62,6 +62,8 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/api/handlers/billing_plan_change_test.go`
 - `apps/server/internal/api/handlers/billing_stores.go`
 - `apps/server/internal/api/handlers/billing_stores_test.go`
+- `apps/server/internal/api/handlers/by_hand.go`
+- `apps/server/internal/api/handlers/by_hand_test.go`
 - `apps/server/internal/api/handlers/collections.go`
 - `apps/server/internal/api/handlers/collections_test.go`
 - `apps/server/internal/api/handlers/deployment_features_test.go`
@@ -143,6 +145,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/api/handlers/workspace_starter_tasks_test.go`
 - `apps/server/internal/api/handlers/workspace_webhooks.go`
 - `apps/server/internal/api/handlers/workspace_webhooks_test.go`
+- `apps/server/internal/api/middleware/by_hand_test.go`
 - `apps/server/internal/api/middleware/client_test.go`
 - `apps/server/internal/api/outage.go`
 - `apps/server/internal/api/outage_test.go`
@@ -261,6 +264,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/services/accountpreflight/tokens_test.go`
 - `apps/server/internal/services/accountpreflight/waiting.go`
 - `apps/server/internal/services/accountpreflight/waiting_test.go`
+- `apps/server/internal/services/analytics/by_hand_test.go`
 - `apps/server/internal/services/analytics/derived.go`
 - `apps/server/internal/services/analytics/derived_test.go`
 - `apps/server/internal/services/analytics/recommended_times.go`
@@ -304,6 +308,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/services/billing/trial_extensions_test.go`
 - `apps/server/internal/services/billing/trial_milestone_test.go`
 - `apps/server/internal/services/billing/trials.go`
+- `apps/server/internal/services/byhand/byhand.go`
 - `apps/server/internal/services/collections/service.go`
 - `apps/server/internal/services/dataretention/removed_account.go`
 - `apps/server/internal/services/disabledaccounts/disabledaccounts.go`
@@ -691,7 +696,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `tests/plans/plans.spec.ts`
 - `tests/plans/playwright.config.ts`
 
-## Modified (893)
+## Modified (903)
 
 - `.env.example`
 - `.fallowrc.jsonc`
@@ -720,6 +725,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/docs/content/docs/automate/api/publications.mdx`
 - `apps/docs/content/docs/automate/cli/publishing.mdx`
 - `apps/docs/content/docs/automate/cli/reference.mdx`
+- `apps/docs/content/docs/automate/index.mdx`
 - `apps/docs/content/docs/automate/sdk/resources.mdx`
 - `apps/docs/content/docs/guides/accounts.mdx`
 - `apps/docs/content/docs/guides/analytics.mdx`
@@ -731,6 +737,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/docs/content/docs/guides/settings.mdx`
 - `apps/docs/content/docs/guides/tracked-links.mdx`
 - `apps/docs/content/docs/index.mdx`
+- `apps/docs/content/docs/mcp/index.mdx`
 - `apps/docs/content/docs/mcp/mcp-guide/index.mdx`
 - `apps/docs/content/docs/mcp/mcp-guide/tool-reference.mdx`
 - `apps/docs/content/docs/self-hosting/configuration.mdx`
@@ -894,8 +901,10 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/api/handlers/themes_test.go`
 - `apps/server/internal/api/handlers/waitlist.go`
 - `apps/server/internal/api/handlers/waitlist_test.go`
+- `apps/server/internal/api/handlers/workflow_actions.go`
 - `apps/server/internal/api/handlers/workflows.go`
 - `apps/server/internal/api/handlers/workflows_test.go`
+- `apps/server/internal/api/handlers/workspace_access.go`
 - `apps/server/internal/api/handlers/workspaces.go`
 - `apps/server/internal/api/handlers/workspaces_delete_test.go`
 - `apps/server/internal/api/handlers/workspaces_test.go`
@@ -988,9 +997,11 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/services/analytics/actionable.go`
 - `apps/server/internal/services/analytics/export.go`
 - `apps/server/internal/services/analytics/insights.go`
+- `apps/server/internal/services/analytics/observation.go`
 - `apps/server/internal/services/analytics/overview.go`
 - `apps/server/internal/services/analytics/overview_trends.go`
 - `apps/server/internal/services/analytics/repurpose.go`
+- `apps/server/internal/services/analytics/service.go`
 - `apps/server/internal/services/analytics/service_test.go`
 - `apps/server/internal/services/analytics/visibility.go`
 - `apps/server/internal/services/apitokens/service.go`
@@ -1009,10 +1020,13 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/server/internal/services/emailverification/service.go`
 - `apps/server/internal/services/encryptionrotation/service.go`
 - `apps/server/internal/services/engagement/account_persistence.go`
+- `apps/server/internal/services/engagement/account_sync.go`
 - `apps/server/internal/services/engagement/action_state_test.go`
 - `apps/server/internal/services/engagement/admission.go`
 - `apps/server/internal/services/engagement/automation.go`
 - `apps/server/internal/services/engagement/automation_test.go`
+- `apps/server/internal/services/engagement/bulk_read.go`
+- `apps/server/internal/services/engagement/details.go`
 - `apps/server/internal/services/engagement/own_comments_test.go`
 - `apps/server/internal/services/engagement/service.go`
 - `apps/server/internal/services/entitlements/service.go`
@@ -1413,6 +1427,7 @@ Compared with OpenPost commit `cb537bd5`, at PostCC commit `c7cdac22093f` (2026-
 - `apps/web/src/routes/video-editor/new/+page.svelte`
 - `apps/web/src/routes/voice-profiles/+page.svelte`
 - `apps/web/src/routes/workflows/+page.svelte`
+- `apps/web/src/routes/workflows/[id]/+page.svelte`
 - `apps/web/static/offline.html`
 - `apps/web/turbo.json`
 - `apps/web/vite.config.ts`

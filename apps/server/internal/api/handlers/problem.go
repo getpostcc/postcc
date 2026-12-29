@@ -47,6 +47,7 @@ const (
 	problemWorkspaceOutsideScope     = "workspace_outside_token_scope"
 	problemAccountNotGranted         = "account_not_granted"
 	problemAccountGrantsUnverified   = "account_grants_unverified"
+	problemPersonOnlyPlatform        = "person_only_platform"
 )
 
 var statusProblemCodes = map[int]string{

@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "입력할 주소",
 	"settings_ai_assistant_step_add": "어시스턴트에서 사용자 지정 커넥터(MCP 서버라고도 함)를 추가하고 이 주소를 입력하세요.",
 	"settings_ai_assistant_step_sign_in": "요청이 나오면 PostCC에 로그인하고 워크스페이스와 권한을 선택한 다음 승인하세요.",
-	"settings_ai_assistant_step_ask": "그런 다음 요청하기만 하면 됩니다. 예: “최신 동영상을 내일 오후 8시에 YouTube와 Bluesky에 게시해 줘.”",
+	"settings_ai_assistant_step_ask": "그런 다음 요청하기만 하면 됩니다. 예: “최신 동영상을 내일 오후 8시에 Discord와 Bluesky에 게시해 줘.”",
 	"settings_ai_assistant_guide": "어시스턴트별 설정 방법",
 	"settings_ai_assistant_access": "액세스 권한이 있는 어시스턴트",
 	"settings_ai_assistant_access_hint": "로그인해 연결한 어시스턴트는 모두 토큰과 함께 목록에 표시됩니다. 액세스를 해제하려면 거기에서 제거하세요.",

@@ -12,6 +12,7 @@ import (
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
 )
@@ -97,14 +98,8 @@ func (h *DestinationOptionsHandler) RegisterRoutes(api huma.API) {
 		Middlewares: huma.Middlewares{middleware.AuthMiddleware(api, h.auth)},
 		Errors:      []int{400, 403, 404, 502},
 	}, func(ctx context.Context, input *DestinationOptionsInput) (*DestinationOptionsOutput, error) {
-		var account models.SocialAccount
-		if err := h.db.NewSelect().
-			Model(&account).
-			Where("id = ? AND is_active = ?", input.AccountID, true).
-			Scan(ctx); err != nil {
-			return nil, huma.Error404NotFound("connected account not found")
-		}
-		if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
+		account, err := h.loadDestinationAccount(ctx, input.AccountID)
+		if err != nil {
 			return nil, err
 		}
 
@@ -294,7 +289,7 @@ func (h *DestinationOptionsHandler) loadDestinationAccount(ctx context.Context, 
 	if err := requireWorkspaceLevel(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return models.SocialAccount{}, err
 	}
-	return account, nil
+	return account, byHandProblem(byhand.Require(ctx, account.Platform))
 }
 
 func (h *DestinationOptionsHandler) adapterForDestinationAccount(account models.SocialAccount) platform.Adapter {

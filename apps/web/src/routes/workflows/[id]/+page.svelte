@@ -20,6 +20,8 @@
 		workflowQueryOptions(workflowQueryAPI, workspaceID, page.params.id ?? '')
 	);
 	const accountsQuery = createQuery(() => workspaceAccountsQueryOptions(queryAPI, workspaceID));
+	// A workflow runs without a person, so it is not offered accounts only a person can use.
+	const accounts = $derived((accountsQuery.data ?? []).filter((account) => !account.person_only));
 	const connectionsQuery = createQuery(() => ({
 		...workflowConnectionsQueryOptions(workflowQueryAPI, workspaceID),
 		enabled: Boolean(workspaceID) && workspaceCtx.currentWorkspace?.role !== 'viewer'
@@ -39,7 +41,7 @@
 {#if workflowQuery.data && !loading}
 	{#key `${workspaceID}:${workflowQuery.data.id}`}<Editor
 			initial={workflowQuery.data}
-			accounts={accountsQuery.data ?? []}
+			{accounts}
 			connections={connectionsQuery.data ?? []}
 		/>{/key}
 {:else}<PageContainer title={m.nav_automations()} themeIconRole="repeat" loading={loading && !error}

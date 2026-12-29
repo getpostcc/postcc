@@ -898,6 +898,10 @@
 		"The shot stays public but does not appear on your Dribbble profile.": "作品仍然公开，但不会出现在你的 Dribbble 主页上。"
 	},
 	"patterns": [
+		[
+			"^(.+) is not available to AI assistants, access keys or workflows\\. Open PostCC and do this step for .+ there yourself; the other platforms work as usual\\.?$",
+			"AI 助手、访问密钥和工作流都不能使用 {1}。请打开 PostCC，由你自己完成 {1} 的这一步；其他平台照常。"
+		],
 		["^(\\d+) subscribers$", "{1} 位订阅者"],
 		[
 			"^Instagram accepts alt text up to (\\d+) characters\\.$",

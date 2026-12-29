@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/providerwrite"
 	"github.com/uptrace/bun"
@@ -77,7 +78,7 @@ func (s *Service) refreshAccountActivity(ctx context.Context, workspaceID string
 	queued := 0
 	for _, account := range accounts {
 		adapter := s.activityAdapter(account)
-		if adapter == nil {
+		if adapter == nil || byhand.Withholds(ctx, account.Platform) {
 			continue
 		}
 		for _, support := range adapter.AccountActivitySupport() {

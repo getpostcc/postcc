@@ -1131,6 +1131,10 @@
 						"enum": ["account_limit", "platform"],
 						"type": "string"
 					},
+					"person_only": {
+						"description": "Whether only a person working in PostCC can use this account. AI assistants, access keys and workflows cannot see or use it.",
+						"type": "boolean"
+					},
 					"platform": {
 						"description": "Platform name",
 						"type": "string"
@@ -1265,6 +1269,10 @@
 						"description": "Why the plan does not cover the account: more accounts are connected than it includes, or its platform is not part of it",
 						"enum": ["account_limit", "platform"],
 						"type": "string"
+					},
+					"person_only": {
+						"description": "Whether only a person working in PostCC can use this account. AI assistants, access keys and workflows cannot see or use it.",
+						"type": "boolean"
 					},
 					"platform": {
 						"description": "Platform name",

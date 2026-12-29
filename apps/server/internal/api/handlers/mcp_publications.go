@@ -1079,8 +1079,8 @@ func (h *MCPHandler) listPublicationEvents(ctx context.Context, userID string, a
 // listPublicationHistory serves: lifecycle events, draft revision changes,
 // and the creation item.
 func (h *MCPHandler) countPublicationHistoryEvents(ctx context.Context, publicationID string) (int, error) {
-	lifecycleCount, err := h.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).
-		Where("publication_id = ?", publicationID).
+	lifecycleCount, err := historyWithinReach(ctx, h.db.NewSelect().Model((*models.PublicationLifecycleEvent)(nil)).
+		Where("publication_id = ?", publicationID)).
 		Count(ctx)
 	if err != nil {
 		return 0, err

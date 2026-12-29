@@ -24,7 +24,7 @@ func mcpRecommendTimesTool() mcpOperationDefinition {
 		"title": "Recommend posting times",
 		"description": "Propose up to three upcoming times to schedule a post for these accounts, in the workspace time zone. " +
 			"basis own means earlier posts of these accounts did better than usual at that hour (stored results of the last 90 days; an account needs 10 measured posts); " +
-			"basis common is a customary hour, offered when their results say nothing yet. Say which it is when you suggest a time. YouTube results are never scored.",
+			"basis common is a customary hour, offered when their results say nothing yet. Say which it is when you suggest a time.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

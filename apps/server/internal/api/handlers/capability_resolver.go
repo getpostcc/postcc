@@ -200,6 +200,9 @@ func (h *CapabilityResolverHandler) resolve(ctx context.Context, input *ResolveC
 	if err := requireWorkspaceLevel(ctx, h.db, workspaceID, middleware.GetUserID(ctx), workspaceaccess.LevelRead); err != nil {
 		return nil, err
 	}
+	if err := requireAccountsWithinReach(ctx, h.db, input.Body.AccountIDs); err != nil {
+		return nil, err
+	}
 	segments, err := h.resolveSegments(ctx, workspaceID, input.Body.Segments)
 	if err != nil {
 		return nil, err

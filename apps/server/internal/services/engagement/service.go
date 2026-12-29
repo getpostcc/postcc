@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/lifecycle"
@@ -272,7 +274,7 @@ func (s *Service) refreshWorkspace(ctx context.Context, workspaceID string, forc
 		if err != nil {
 			return queued, err
 		}
-		if account.ID == "" {
+		if account.ID == "" || byhand.Withholds(ctx, account.Platform) {
 			continue
 		}
 		if !s.isEngagementEnabled(ctx, account.ID) {
@@ -925,6 +927,23 @@ func (s *Service) QueueEngagementAction(ctx context.Context, actor Actor, itemID
 	return err
 }
 
+// requireAccountWithinReach refuses a platform that is left to people when no
+// person makes the request.
+func requireAccountWithinReach(ctx context.Context, db bun.IDB, accountID string) error {
+	if len(byhand.Withheld(ctx)) == 0 {
+		return nil
+	}
+	var name string
+	err := db.NewSelect().Model((*models.SocialAccount)(nil)).Column("platform").Where("id = ?", accountID).Scan(ctx, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return byhand.Require(ctx, name)
+}
+
 func validateEngagementAction(item models.EngagementItem, action, message string) (string, error) {
 	message = strings.TrimSpace(message)
 	if item.Kind == "review" {
@@ -973,6 +992,9 @@ func QueueProviderCommentAction(ctx context.Context, db *bun.DB, gate FeatureGat
 	if input.WorkspaceID == "" || input.PublicationID == "" || input.RenditionID == "" ||
 		input.SocialAccountID == "" || input.ProviderCommentID == "" || input.Actor.UserID == "" {
 		return "", fmt.Errorf("provider comment action ownership is required")
+	}
+	if err := requireAccountWithinReach(ctx, db, input.SocialAccountID); err != nil {
+		return "", err
 	}
 	if gate == nil {
 		return "", fmt.Errorf("engagement is disabled for this account")
@@ -1460,14 +1482,14 @@ func (s *Service) listEngagement(ctx context.Context, input Query) (Page, error)
 		input.Limit = 50
 	}
 	query := s.db.NewSelect().Model((*models.EngagementItem)(nil)).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input)
+	query = engagementFilters(ctx, query, input)
 	count, err := query.Count(ctx)
 	if err != nil {
 		return Page{}, err
 	}
 	var items []models.EngagementItem
 	query = s.db.NewSelect().Model(&items).Where("workspace_id = ?", input.WorkspaceID).Where("(platform <> ? OR last_seen_at > ?)", "youtube", s.now().Add(-dataretention.YouTubeCacheAge))
-	query = engagementFilters(query, input)
+	query = engagementFilters(ctx, query, input)
 	if input.Cursor != nil {
 		query = query.Where(
 			"("+engagementOccurredAtSQL+" < ? OR ("+engagementOccurredAtSQL+" = ? AND (created_at < ? OR (created_at = ? AND id < ?))))",
@@ -1661,8 +1683,11 @@ func (s *Service) resolveRenditionAccount(ctx context.Context, accountID string)
 	return replacement, nil
 }
 
-func engagementFilters(query *bun.SelectQuery, input Query) *bun.SelectQuery {
+func engagementFilters(ctx context.Context, query *bun.SelectQuery, input Query) *bun.SelectQuery {
 	query = query.Where("is_ours = ?", false)
+	if withheld := byhand.Withheld(ctx); len(withheld) > 0 {
+		query = query.Where("platform NOT IN (?)", bun.List(withheld))
+	}
 	if input.TriageFilter != "" {
 		query = filterTriage(query, input.TriageFilter)
 	}
@@ -1718,7 +1743,7 @@ func (s *Service) ListEngagementSyncStates(ctx context.Context, actor Actor, wor
 	for _, feed := range feeds {
 		states = append(states, models.EngagementSyncState{ID: "engagement:account:" + feed.SocialAccountID + ":" + feed.Feed, Feed: feed.Feed, WorkspaceID: feed.WorkspaceID, SocialAccountID: feed.SocialAccountID, Platform: feed.Platform, Status: feed.Status, ErrorCode: feed.ErrorCode, ErrorMessage: feed.ErrorMessage, LastAttemptedAt: feed.LastAttemptedAt, LastSuccessAt: feed.LastSuccessAt, NextSyncAt: feed.NextSyncAt})
 	}
-	return states, nil
+	return slices.DeleteFunc(states, func(state models.EngagementSyncState) bool { return byhand.Withholds(ctx, state.Platform) }), nil
 }
 
 // StateChange sets the Workspace-shared inbox state of items. Nil fields keep
@@ -1749,6 +1774,9 @@ func (s *Service) SetEngagementState(ctx context.Context, actor Actor, workspace
 		}
 		query := tx.NewUpdate().Model((*models.EngagementItem)(nil)).
 			Where("workspace_id = ? AND id IN (?)", workspaceID, bun.List(ids))
+		if withheld := byhand.Withheld(txCtx); len(withheld) > 0 {
+			query = query.Where("platform NOT IN (?)", bun.List(withheld))
+		}
 		read, archived := change.Read, change.Archived
 		if read != nil {
 			if *read {

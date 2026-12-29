@@ -20,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/productbrand"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
 	"github.com/openpost/backend/internal/services/apitokens"
+	"github.com/openpost/backend/internal/services/byhand"
 	servicecrypto "github.com/openpost/backend/internal/services/crypto"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/entitlements"
@@ -758,6 +759,8 @@ func (h *MCPHandler) mcpInstructions(scope string, mode mcpToolMode) string {
 type mcpWorkspaceScopeContextKey struct{}
 
 func contextWithMCPPrincipal(ctx context.Context, principal *middleware.Principal) context.Context {
+	// Whatever signs the connection in, an assistant is on the other end.
+	ctx = byhand.WithoutPerson(ctx)
 	if principal == nil {
 		return ctx
 	}

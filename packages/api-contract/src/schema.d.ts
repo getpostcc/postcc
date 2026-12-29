@@ -8735,6 +8735,8 @@ export interface components {
              * @enum {string}
              */
             paused_reason?: "account_limit" | "platform";
+            /** @description Whether only a person working in PostCC can use this account. AI assistants, access keys and workflows cannot see or use it. */
+            person_only?: boolean;
             /** @description Platform name */
             platform: string;
             /** @description Operator connector installation used by this account */
@@ -8809,6 +8811,8 @@ export interface components {
              * @enum {string}
              */
             paused_reason?: "account_limit" | "platform";
+            /** @description Whether only a person working in PostCC can use this account. AI assistants, access keys and workflows cannot see or use it. */
+            person_only?: boolean;
             /** @description Platform name */
             platform: string;
             /** @description Operator connector installation used by this account */

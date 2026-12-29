@@ -97,8 +97,12 @@ func workspaceLevelProblem(ctx context.Context, db bun.IDB, workspaceID, userID 
 }
 
 // requireExternalAccountGrants enforces external application account grants
-// for the request's installation. Other credentials pass through.
+// for the request's installation, and keeps every request without a person
+// behind it away from the platforms left to people.
 func requireExternalAccountGrants(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) error {
+	if err := requireAccountsWithinReach(ctx, db, accountIDs); err != nil {
+		return err
+	}
 	installationID := middleware.GetInstallationID(ctx)
 	if installationID == "" {
 		return nil
@@ -114,11 +118,23 @@ func requireExternalAccountGrants(ctx context.Context, db bun.IDB, workspaceID s
 }
 
 // grantedExternalAccountIDs returns the accounts an external application
-// installation may see. It returns nil when the request is not from one.
+// installation, or another request without a person behind it, may see. It
+// returns nil when the request may see all of them.
 func grantedExternalAccountIDs(ctx context.Context, db bun.IDB, workspaceID string, accountIDs []string) (map[string]struct{}, error) {
+	accountIDs, narrowed, err := accountsWithinReach(ctx, db, accountIDs)
+	if err != nil {
+		return nil, err
+	}
 	installationID := middleware.GetInstallationID(ctx)
 	if installationID == "" {
-		return nil, nil
+		if !narrowed {
+			return nil, nil
+		}
+		visible := make(map[string]struct{}, len(accountIDs))
+		for _, id := range accountIDs {
+			visible[id] = struct{}{}
+		}
+		return visible, nil
 	}
 	granted, err := externalapps.GrantedAccountIDs(ctx, db, installationID, workspaceID, accountIDs)
 	if err != nil {

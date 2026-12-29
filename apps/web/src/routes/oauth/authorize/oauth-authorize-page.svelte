@@ -322,7 +322,7 @@
 					await dependencies.cache.fetchQuery(
 						workspaceAccountsQueryOptions(accountsQueryAPI, workspaceID)
 					)
-				).filter((account) => account.is_active);
+				).filter((account) => account.is_active && !account.person_only);
 				accountsByWorkspace = { ...accountsByWorkspace, [workspaceID]: accounts };
 				selectedAccountIDs = {
 					...selectedAccountIDs,

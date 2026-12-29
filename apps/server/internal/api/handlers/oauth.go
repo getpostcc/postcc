@@ -380,6 +380,7 @@ type AccountResponse struct {
 	ProviderInstallationID string     `json:"provider_installation_id,omitempty" doc:"Operator connector installation used by this account"`
 	PausedByPlan           bool       `json:"paused_by_plan,omitempty" doc:"Whether posting to this account waits because the plan does not cover it"`
 	PausedReason           string     `json:"paused_reason,omitempty" enum:"account_limit,platform" doc:"Why the plan does not cover the account: more accounts are connected than it includes, or its platform is not part of it"`
+	PersonOnly             bool       `json:"person_only,omitempty" doc:"Whether only a person working in PostCC can use this account. AI assistants, access keys and workflows cannot see or use it."`
 	Alias                  string     `json:"alias,omitempty" doc:"Internal account label. Does not change the provider identity."`
 	Slug                   string     `json:"slug" doc:"User-editable account slug for CLI selectors"`
 	Platform               string     `json:"platform" doc:"Platform name"`

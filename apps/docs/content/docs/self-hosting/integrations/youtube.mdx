@@ -85,6 +85,10 @@ To let YouTube publish a video at a set time, choose **Private** and fill **YouT
 
 OpenPost reports the post as published once the upload completes, even if YouTube's public release is later. First comments and repost automation follow that upload completion, not YouTube's publish time. Test public visibility separately: Google can keep API uploads private even when OpenPost requests another privacy level. Optional Comments and replies and Analytics start disabled per channel, so enable them only with the required permissions.
 
+### Assistants, access keys and workflows
+
+Only a person working in OpenPost can use a YouTube channel. AI assistants, access keys and workflows do not see it, and a request that names it is refused with the code `person_only_platform`. Google does not let an app offer YouTube through an AI assistant, or upload, post or reply there without the person approving each action. `OPENPOST_PERSON_ONLY_PROVIDERS` holds the list of platforms; read Google's terms before you change it.
+
 ### Troubleshoot
 
 #### Google blocks consent

@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/messaging"
 )
@@ -498,6 +499,9 @@ func (h *EngagementMessagingHandler) queueEngagementAction(ctx context.Context, 
 		if refusal := planRequired(err); refusal != nil {
 			return nil, refusal
 		}
+		if errors.Is(err, byhand.ErrWithheld) {
+			return nil, byHandProblem(err)
+		}
 		if errors.Is(err, engagement.ErrOperationConflict) || errors.Is(err, engagement.ErrReviewReplyBusy) {
 			return nil, huma.Error409Conflict(err.Error())
 		}
@@ -700,6 +704,9 @@ func messagingHTTPError(err error, fallback string) error {
 }
 
 func engagementHTTPError(err error, fallback string) error {
+	if errors.Is(err, byhand.ErrWithheld) {
+		return byHandProblem(err)
+	}
 	switch {
 	case errors.Is(err, engagement.ErrAccessDenied):
 		return huma.Error403Forbidden("workspace access denied")

@@ -94,6 +94,9 @@ func (h *MCPHandler) listPostingPlans(ctx context.Context, userID string, args m
 	if err != nil {
 		return nil, mcpPlanError(postingPlanError(err))
 	}
+	if plans, err = plansWithinReach(ctx, h.db, plans); err != nil {
+		return nil, mcpPlanError(err)
+	}
 	lines := make([]string, 0, len(plans))
 	for _, plan := range plans {
 		lines = append(lines, mcpPlanSummary(plan))

@@ -12,6 +12,7 @@ import (
 
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 )
 
 type mcpWorkspace struct {
@@ -107,6 +108,7 @@ func (h *MCPHandler) listProviderCatalog(ctx context.Context, userID string) any
 			return leftOutOfHostedCatalog(provider.Platform, provider.Readiness.Connectable, false)
 		})
 	}
+	providers = slices.DeleteFunc(providers, func(provider ProviderInfo) bool { return byhand.Withholds(ctx, provider.Platform) })
 	available := make([]string, 0)
 	needsConfiguration := make([]string, 0)
 	planned := make([]string, 0)
@@ -182,6 +184,9 @@ func (h *MCPHandler) listAccounts(ctx context.Context, userID string, args map[s
 	accounts := make([]mcpAccount, 0, len(rows))
 	labels := make([]string, 0, len(rows))
 	for _, row := range rows {
+		if byhand.Withholds(ctx, row.Platform) {
+			continue
+		}
 		accounts = append(accounts, mcpAccount{
 			ID:              row.ID,
 			Platform:        row.Platform,
@@ -323,6 +328,7 @@ func (h *MCPHandler) providerReadiness(ctx context.Context, userID string, args 
 	if err != nil {
 		return nil, &mcpError{Code: -32603, Message: "failed to load connected accounts"}
 	}
+	providers = slices.DeleteFunc(providers, func(item ProviderReadinessItem) bool { return byhand.Withholds(ctx, item.Provider) })
 	return map[string]any{
 		"content": []mcpContent{{Type: "text", Text: fmt.Sprintf("Loaded provider readiness for %d providers.", len(providers))}},
 		"structuredContent": map[string]any{

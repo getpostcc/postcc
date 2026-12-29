@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 )
@@ -28,6 +29,9 @@ func (s *Service) GetEngagement(ctx context.Context, actor Actor, workspaceID, i
 		return result, ErrNotFound
 	} else if err != nil {
 		return result, err
+	}
+	if err := byhand.Require(ctx, result.Item.Platform); err != nil {
+		return EngagementDetail{Parents: []models.EngagementItem{}}, err
 	}
 	all := []models.EngagementItem{result.Item}
 	seen := map[string]bool{result.Item.RemoteID: true}

@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
+	"github.com/openpost/backend/internal/services/byhand"
 	engagementservice "github.com/openpost/backend/internal/services/engagement"
 	"github.com/uptrace/bun"
 )
@@ -195,6 +196,9 @@ func mcpCommentActionError(err error) *mcpError {
 	if refusal := planRequired(err); refusal != nil {
 		return mcpErrorFromProblem(refusal)
 	}
+	if errors.Is(err, byhand.ErrWithheld) {
+		return mcpErrorFromProblem(byHandProblem(err))
+	}
 	return &mcpError{Code: mcpCodeInternal, Message: "failed to queue provider comment action"}
 }
 
@@ -216,6 +220,9 @@ func (h *MCPHandler) loadMCPCommentContext(ctx context.Context, userID, renditio
 		Where("id = ? AND workspace_id = ? AND is_active = ?", rendition.SocialAccountID, publication.WorkspaceID, true).
 		Scan(ctx); err != nil {
 		return nil, nil, nil, &mcpError{Code: mcpCodeInvalidParams, Kind: problemNotFound, Message: "social account not found"}
+	}
+	if err := byHandProblem(byhand.Require(ctx, account.Platform)); err != nil {
+		return nil, nil, nil, mcpErrorFromProblem(err)
 	}
 	return &rendition, &publication, &account, nil
 }
@@ -308,6 +315,9 @@ func (h *MCPHandler) getPostMetrics(ctx context.Context, userID string, args map
 	var totalEngagements int64
 	measuredAny, reportedOnly := false, false
 	for _, rendition := range renditions {
+		if byhand.Withholds(ctx, rendition.Platform) {
+			continue
+		}
 		metrics := mcpVariantMetrics{
 			VariantID: rendition.ID, Platform: rendition.Platform,
 			SocialAccountID: rendition.SocialAccountID, Measured: []string{},

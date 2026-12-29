@@ -18,6 +18,7 @@ import (
 	"github.com/openpost/backend/internal/capabilities"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/textcards"
 	"github.com/uptrace/bun"
 )
@@ -336,6 +337,9 @@ func (h *SocialSetHandler) resolveSettings(ctx context.Context, input *ResolveSo
 		return nil, huma.Error500InternalServerError("failed to load Social Set account")
 	}
 	if err := requireSocialSetWorkspaceAccess(ctx, h.db, account.WorkspaceID, middleware.GetUserID(ctx), false); err != nil {
+		return nil, err
+	}
+	if err := byHandProblem(byhand.Require(ctx, account.Platform)); err != nil {
 		return nil, err
 	}
 	resolved, err := h.resolvePresetCapability(ctx, account, input.Body.DefaultOutputProfile, input.Body.Settings, input.Body.Locale, input.Body.Region)

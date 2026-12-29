@@ -249,6 +249,55 @@ describe('OAuth authorization request validation', () => {
 		});
 	});
 
+	it('does not offer an account that only a person can use', async () => {
+		mocks.pageValue.url = new URL(
+			'http://localhost/oauth/authorize?response_type=code&client_id=op_app_1&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback&scope=workspace%3Aread+accounts%3Aread&code_challenge=challenge&code_challenge_method=S256'
+		);
+		mocks.get.mockImplementation(async (path, options) => {
+			if (path === '/external-applications/oauth/request') {
+				return { data: { application: { name: 'Workflow app' } }, error: undefined };
+			}
+			const workspaceID = options?.params?.query?.workspace_id;
+			return {
+				data: [
+					{
+						id: `discord-${workspaceID}`,
+						account_username: `discord-${workspaceID}`,
+						platform: 'discord',
+						is_active: true
+					},
+					{
+						id: `youtube-${workspaceID}`,
+						account_username: `youtube-${workspaceID}`,
+						platform: 'youtube',
+						is_active: true,
+						person_only: true
+					}
+				],
+				error: undefined
+			};
+		});
+		mocks.post.mockResolvedValue({ data: undefined, error: { detail: 'stop redirect' } });
+
+		const screen = await renderAuthorizePage();
+		await expect.element(screen.getByText('Workflow app', { exact: true })).toBeVisible();
+		await screen.getByText('Select all eligible workspaces').click();
+		await expect.element(screen.getByText('discord-workspace-2')).toBeVisible();
+		expect(screen.getByText('youtube-workspace-2').query()).toBeNull();
+		await screen.getByRole('button', { name: 'Authorize' }).click();
+
+		expect(mocks.post).toHaveBeenCalledWith('/external-applications/oauth/authorize', {
+			body: expect.objectContaining({
+				workspace_grants: expect.arrayContaining([
+					expect.objectContaining({
+						workspace_id: 'workspace-2',
+						account_ids: ['discord-workspace-2']
+					})
+				])
+			})
+		});
+	});
+
 	it('blocks approval until every selected workspace account list is loaded', async () => {
 		mocks.pageValue.url = new URL(
 			'http://localhost/oauth/authorize?response_type=code&client_id=op_app_1&redirect_uri=https%3A%2F%2Fclient.example%2Fcallback&scope=workspace%3Aread+accounts%3Aread&code_challenge=challenge&code_challenge_method=S256'

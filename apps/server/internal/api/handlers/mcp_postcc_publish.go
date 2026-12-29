@@ -13,6 +13,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
 	"github.com/openpost/backend/internal/productbrand"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/uptrace/bun"
 )
@@ -253,6 +254,9 @@ func mcpPublishInstructions(scope string) string {
 		"5) Schedule with schedule_post or publish with publish_post_now. For the time: when the user names a posting plan (list_posting_plans), pass posting_plan_id to update_post and schedule each post before placing the next; otherwise recommend_post_times proposes good hours for these accounts and suggest_next_slot gives the next free slot. Before scheduling several posts, get_allowance says whether a plan is running, so that posts can go out at all. " +
 		"A post stays a draft until one of those two succeeds. After publishing, list_post_events and get_post explain a failure, and retry_failed_variants retries it. " +
 		"Times are RFC 3339 with an offset. Every call is checked against the user's own access, plan limits and platform rules."
+	if kept := byhand.PlatformNames(); len(kept) > 0 {
+		base += " " + strings.Join(kept, " and ") + " is not available here: no tool shows those accounts or acts on them. When the user asks for it, say that they do that step themselves in " + productbrand.Name + ", and go on with the other platforms."
+	}
 	if mcpScopeIsReadOnly(scope) {
 		return base + " This connection is read-only: it can look but not change anything."
 	}
@@ -716,7 +720,7 @@ func mcpListSettingOptionsTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":  mcpToolListSettingOptions,
 		"title": "List setting options",
-		"description": "Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a YouTube channel's categories or who a TikTok account may show a video to. Returns options, each with the value to send and the name the platform shows, and next_cursor when there are more. " +
+		"description": "Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a Pinterest account's boards or who a TikTok account may show a video to. Returns options, each with the value to send and the name the platform shows, and next_cursor when there are more. " +
 			"It asks the platform, so the account has to be connected and authorized.",
 		"inputSchema": map[string]any{
 			"type": "object",

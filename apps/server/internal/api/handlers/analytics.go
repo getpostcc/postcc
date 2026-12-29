@@ -148,6 +148,9 @@ func (h *AnalyticsHandler) RegisterRoutes(api huma.API) {
 		case err != nil:
 			return nil, huma.Error500InternalServerError("failed to prepare repurpose source")
 		}
+		if err := requirePublicationWithinReach(ctx, h.db, input.Body.Reference.PublicationID); err != nil {
+			return nil, err
+		}
 		return &RepurposeAnalyticsOutput{Body: handoff}, nil
 	})
 
@@ -193,6 +196,9 @@ func (h *AnalyticsHandler) registerFreshnessRoute(api huma.API) {
 		Errors:      []int{400, 403, 404, 503},
 	}, func(ctx context.Context, input *CheckContentFreshnessInput) (*CheckContentFreshnessOutput, error) {
 		if err := h.requireWorkspaceAccess(ctx, input.Body.WorkspaceID, true); err != nil {
+			return nil, err
+		}
+		if err := requirePublicationWithinReach(ctx, h.db, input.Body.Reference.PublicationID); err != nil {
 			return nil, err
 		}
 		result, err := h.service.CheckFreshness(ctx, input.Body.WorkspaceID, middleware.GetUserID(ctx), input.Body.Reference)

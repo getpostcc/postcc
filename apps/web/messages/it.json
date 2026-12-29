@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Indirizzo da inserire",
 	"settings_ai_assistant_step_add": "Nel tuo assistente, aggiungi un connettore personalizzato (chiamato anche server MCP) e inserisci questo indirizzo.",
 	"settings_ai_assistant_step_sign_in": "Quando richiesto, accedi a PostCC, scegli l’area di lavoro e il tipo di accesso, poi autorizza.",
-	"settings_ai_assistant_step_ask": "Poi basta chiedere, per esempio: «Pubblica il video più recente su YouTube e Bluesky domani alle 20».",
+	"settings_ai_assistant_step_ask": "Poi basta chiedere, per esempio: «Pubblica il video più recente su Discord e Bluesky domani alle 20».",
 	"settings_ai_assistant_guide": "Passaggi per ogni assistente",
 	"settings_ai_assistant_access": "Assistenti con accesso",
 	"settings_ai_assistant_access_hint": "Ogni assistente con cui accedi è elencato insieme ai tuoi token. Rimuovilo da lì per togliergli l’accesso.",

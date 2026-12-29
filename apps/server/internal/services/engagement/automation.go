@@ -11,6 +11,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/organizationguard"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/uptrace/bun"
@@ -142,6 +143,9 @@ func (s *Service) automationContext(ctx context.Context, tx bun.Tx, in Automatio
 	return item, s.automationEligibility(ctx, tx, item, in)
 }
 func (s *Service) automationEligibility(ctx context.Context, db bun.IDB, item models.EngagementItem, in AutomationReplyRequest) error {
+	if err := byhand.Require(byhand.WithoutPerson(ctx), item.Platform); err != nil {
+		return err
+	}
 	if err := validateAutomationReplyInputs(item, in); err != nil {
 		return err
 	}
@@ -335,6 +339,11 @@ func (s *Service) checkAutomationWrite(ctx context.Context, db bun.IDB, item mod
 	if optedOut {
 		return errors.New("this person opted out of automatic replies")
 	}
+	// The reply goes out on its own, whatever approved it, so it stays off a
+	// platform that is left to people.
+	if err := byhand.Require(byhand.WithoutPerson(ctx), item.Platform); err != nil {
+		return err
+	}
 	authority, err := s.loadActivityAuthority(ctx, db, item.SocialAccountID)
 	if err != nil {
 		return err
@@ -398,6 +407,9 @@ func (s *Service) CheckAutomationAccount(ctx context.Context, authority workspac
 	}
 	if current.Account.WorkspaceID != authority.WorkspaceID {
 		return ErrAccessDenied
+	}
+	if err := byhand.Require(byhand.WithoutPerson(ctx), current.Account.Platform); err != nil {
+		return err
 	}
 	if current.Account.Platform == "x" {
 		return errors.New("automatic X reply automation is unavailable")

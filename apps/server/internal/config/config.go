@@ -240,6 +240,9 @@ type Config struct {
 	// verified email addresses of members such as a platform's reviewers.
 	LimitedProviders        []string
 	LimitedProviderAccounts []string
+	// PersonOnlyProviders are out of reach for AI assistants, access keys and
+	// workflows: only a person in the app sees these accounts and posts there.
+	PersonOnlyProviders []string
 
 	StorageDriver     string
 	MediaPath         string
@@ -499,6 +502,7 @@ func Load() *Config {
 		ProviderCertificationWaived:   parseStringList(strings.ToLower(getEnvDefault("OPENPOST_PROVIDER_CERTIFICATION_WAIVED", ""))),
 		LimitedProviders:              parseStringList(strings.ToLower(getEnvDefault("OPENPOST_LIMITED_PROVIDERS", ""))),
 		LimitedProviderAccounts:       parseStringList(strings.ToLower(getEnvDefault("OPENPOST_LIMITED_PROVIDER_ACCOUNTS", ""))),
+		PersonOnlyProviders:           personOnlyProviders(getEnvDefault("OPENPOST_PERSON_ONLY_PROVIDERS", "youtube")),
 
 		StorageDriver:     getEnvEnum("OPENPOST_STORAGE_DRIVER", StorageDriverLocal, StorageDriverLocal, StorageDriverS3),
 		MediaPath:         getEnvDefault("OPENPOST_MEDIA_PATH", "./media"),
@@ -794,6 +798,11 @@ func parseStringList(raw string) []string {
 		}
 	}
 	return values
+}
+
+// personOnlyProviders reads the providers kept for people. "none" keeps none.
+func personOnlyProviders(raw string) []string {
+	return slices.DeleteFunc(parseStringList(strings.ToLower(raw)), func(name string) bool { return name == "none" })
 }
 
 func loadPreviousEncryptionKeys(cfg *Config) {

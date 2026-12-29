@@ -123,7 +123,7 @@ func mcpCreatePublicationTool() mcpOperationDefinition {
 	return mcpOperationDescriptor(map[string]any{
 		"name":        mcpToolCreatePub,
 		"title":       "Create post",
-		"description": "Create a format-first post draft when one source needs provider-specific outputs, such as a YouTube title and TikTok caption. Returns the post ID, profile, state, schedule, and variant count. The optional scheduled_at value only stores a desired time and never enqueues the post; call schedule_post after create_post to validate and enqueue, or publish_post_now to queue immediately.",
+		"description": "Create a format-first post draft when one source needs provider-specific outputs, such as a TikTok caption and an Instagram caption. Returns the post ID, profile, state, schedule, and variant count. The optional scheduled_at value only stores a desired time and never enqueues the post; call schedule_post after create_post to validate and enqueue, or publish_post_now to queue immediately.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -165,7 +165,7 @@ func mcpCreatePublicationTool() mcpOperationDefinition {
 				},
 				"variants": map[string]any{
 					"type":        "array",
-					"description": "Explicit account/provider outputs. Use fields by output role: body/caption as body, YouTube title as title, YouTube description as description, provider settings such as privacy.",
+					"description": "Explicit account/provider outputs. Use fields by output role: body/caption as body, a video title as title, a separate long description as description, provider settings such as privacy.",
 					"items":       mcpPublicationRenditionSchema(),
 				},
 			},
@@ -187,7 +187,7 @@ func mcpListPublicationsTool() mcpOperationDefinition {
 				"search":            map[string]any{"type": "string", "description": "Search for words in a post title or source text."},
 				"status":            map[string]any{"type": "string", "enum": []string{"draft", "ready", "scheduled", "publishing", "published", "failed"}, "description": "Optional post status filter."},
 				"content_profile":   map[string]any{"type": "string", "enum": []string{"short_text", "thread", "link_share", "image_post", "carousel", "story", "short_video", "long_video"}, "description": "Optional content profile filter."},
-				"platform":          map[string]any{"type": "string", "description": "Optional destination platform filter, such as x, linkedin, or youtube."},
+				"platform":          map[string]any{"type": "string", "description": "Optional destination platform filter, such as x, linkedin, or tiktok."},
 				"social_account_id": map[string]any{"type": "string", "description": "Only posts with a destination on this connected account. Use an account ID returned by list_accounts."},
 				"calendar_from":     map[string]any{"type": "string", "format": "date-time", "description": "Include calendar occurrences at or after this RFC3339 timestamp."},
 				"calendar_before":   map[string]any{"type": "string", "format": "date-time", "description": "Include calendar occurrences before this RFC3339 timestamp."},

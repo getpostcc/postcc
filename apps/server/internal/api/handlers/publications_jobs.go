@@ -174,6 +174,9 @@ func (h *PublicationHandler) queuePublicationWithRunAtTx(
 	} else {
 		publication.RandomDelayMinutes = 0
 	}
+	if err := requirePublicationWithinReach(ctx, tx, publication.ID); err != nil {
+		return publicationEnqueueResult{}, err
+	}
 	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
 		return publicationEnqueueResult{}, err
 	}

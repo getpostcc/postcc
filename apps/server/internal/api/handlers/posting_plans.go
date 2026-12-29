@@ -141,6 +141,9 @@ func (h *PostingScheduleHandler) listPlans(ctx context.Context, input *ListPosti
 	if err != nil {
 		return nil, postingPlanError(err)
 	}
+	if plans, err = plansWithinReach(ctx, h.db, plans); err != nil {
+		return nil, err
+	}
 	output := &PostingPlansOutput{}
 	output.Body.Timezone = workspace.Timezone
 	output.Body.Plans = plans
@@ -181,11 +184,15 @@ func savePostingPlan(ctx context.Context, db *bun.DB, planID string, body Postin
 		}
 		save.Times = &times
 	}
+	if err := keepPlanTimesOutOfReach(ctx, db, body.WorkspaceID, &save); err != nil {
+		return postingplans.Plan{}, err
+	}
 	plan, err := postingplans.Save(ctx, db, body.WorkspaceID, save)
 	if err != nil {
 		return postingplans.Plan{}, postingPlanError(err)
 	}
-	return plan, nil
+	plan, _, err = planWithinReach(ctx, db, plan)
+	return plan, err
 }
 
 // suggestedPlanTimes builds the suggested times for posts_per_day. With an
@@ -200,6 +207,9 @@ func suggestedPlanTimes(ctx context.Context, db bun.IDB, planID string, body Pos
 		current, err := postingplans.Get(ctx, db, body.WorkspaceID, planID)
 		if err != nil {
 			return nil, postingPlanError(err)
+		}
+		if current, _, err = planWithinReach(ctx, db, current); err != nil {
+			return nil, err
 		}
 		for _, slot := range current.Times {
 			if slot.AccountID != body.AccountID {

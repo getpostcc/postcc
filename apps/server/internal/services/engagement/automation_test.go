@@ -8,6 +8,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/workflows"
 	"github.com/openpost/backend/internal/services/workspaceaccess"
 	"github.com/stretchr/testify/require"
@@ -302,4 +303,24 @@ func automationReplyState(t *testing.T, s *Service, id string) string {
 	var state string
 	require.NoError(t, s.db.NewSelect().Model((*AutomationReply)(nil)).Column("state").Where("id = ?", id).Scan(t.Context(), &state))
 	return state
+}
+
+// A platform left to people gets no reply that goes out on its own, also not
+// one that was already on its way when the platform was left to them.
+func TestAutomaticRepliesStayOffAPlatformLeftToPeople(t *testing.T) {
+	s, in, p := campaignTest(t)
+	in.Channel, in.Body = "public", "Thanks!"
+	reply, err := s.AdvanceAutomationReply(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "sending", reply.State)
+
+	byhand.SetPlatforms([]string{"instagram"})
+	t.Cleanup(func() { byhand.SetPlatforms(nil) })
+	var job models.Job
+	require.NoError(t, s.db.NewSelect().Model(&job).Where("id=?", reply.JobID).Scan(t.Context()))
+	var input engagementActionJob
+	require.NoError(t, json.Unmarshal([]byte(job.Payload), &input))
+	_ = s.performEngagementAction(t.Context(), input)
+	require.Zero(t, p.public)
+	require.ErrorIs(t, s.CheckAutomationAccount(t.Context(), in.Authority, "a", false), byhand.ErrWithheld)
 }

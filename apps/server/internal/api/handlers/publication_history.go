@@ -179,6 +179,7 @@ func (h *PublicationHandler) loadLifecycleHistoryItems(
 		Where(historyOmitsCompletedParts, lifecycle.EventPublished, models.RenditionStatusPublished).
 		Order("created_at DESC", "id DESC").
 		Limit(int64(limit))
+	query = historyWithinReach(ctx, query)
 	query = applyStringPublicationHistoryCursor(
 		query,
 		"created_at",

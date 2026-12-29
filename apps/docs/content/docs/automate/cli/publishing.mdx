@@ -73,12 +73,14 @@ Use `post create` with `--content-profile` for link shares, carousels, stories, 
 ```sh
 openpost post create \
   --content-profile long_video \
-  --accounts youtube \
+  --accounts peertube \
   --video-title "Import walkthrough" \
   --video-description "A complete walkthrough of the new flow." \
   --privacy private \
   --media ./walkthrough.mp4
 ```
+
+YouTube is not available to the CLI: publish there yourself in OpenPost.
 
 Before a new network, run `openpost provider readiness --json`. Run `openpost provider capabilities --provider <key> --json` to see which formats and settings it accepts.
 

@@ -19,6 +19,7 @@ import (
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/services/apitokens"
 	"github.com/openpost/backend/internal/services/auth"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/sessions"
 	"github.com/openpost/backend/internal/userlanguage"
 )
@@ -436,7 +437,16 @@ func withHumaPrincipal(ctx huma.Context, principal *Principal) huma.Context {
 		ctx = huma.WithValue(ctx, sessionAppKey, principal.App)
 	}
 	client := principalClient(principal, ctx.Header(appclient.Header))
-	return huma.WithContext(ctx, appclient.NewContext(ctx.Context(), client))
+	return huma.WithContext(ctx, withoutPerson(appclient.NewContext(ctx.Context(), client), principal))
+}
+
+// withoutPerson marks what comes in with an access token: an assistant, a
+// script or an external application, not somebody signed in to the app.
+func withoutPerson(ctx context.Context, principal *Principal) context.Context {
+	if principal.TokenID == "" && principal.Scope == "" {
+		return ctx
+	}
+	return byhand.WithoutPerson(ctx)
 }
 
 // principalClient tells which client sent a signed-in request. The credential
@@ -691,7 +701,7 @@ func AttachPrincipal(c echo.Context, principal *Principal) {
 		c.Set(string(DelegatedScopesKey), principal.DelegatedScopes)
 		requestCtx = context.WithValue(requestCtx, DelegatedScopesKey, principal.DelegatedScopes)
 	}
-	c.SetRequest(c.Request().WithContext(requestCtx))
+	c.SetRequest(c.Request().WithContext(withoutPerson(requestCtx, principal)))
 }
 
 func isAuthenticationUnavailable(err error) bool {

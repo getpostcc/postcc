@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/openpost/backend/internal/api/middleware"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
@@ -427,7 +428,7 @@ func requireExternalDelegatedScope(ctx context.Context, required string) error {
 // requireExternalPublicationAccounts checks every stored destination of the
 // publication, including ones the request omits or removes.
 func (h *PublicationHandler) requireExternalPublicationAccounts(ctx context.Context, publicationID string) error {
-	if middleware.GetInstallationID(ctx) == "" {
+	if middleware.GetInstallationID(ctx) == "" && len(byhand.Withheld(ctx)) == 0 {
 		return nil
 	}
 	publicationID = publicationPathID(publicationID)
@@ -463,7 +464,7 @@ func (h *PublicationHandler) filterExternalPublicationRenditions(ctx context.Con
 
 // Resolve installation grants once per workspace page, before any summaries are built.
 func (h *PublicationHandler) filterExternalPublicationPage(ctx context.Context, page []PublicationResponse) error {
-	if len(page) == 0 || middleware.GetInstallationID(ctx) == "" {
+	if len(page) == 0 || (middleware.GetInstallationID(ctx) == "" && len(byhand.Withheld(ctx)) == 0) {
 		return nil
 	}
 	workspaceID := page[0].WorkspaceID

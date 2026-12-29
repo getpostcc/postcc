@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/notifications"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -30,6 +31,9 @@ func (s *Service) QueueEngagementActionReceipt(ctx context.Context, actor Actor,
 		return "", err
 	}
 	if err := s.authorize(ctx, item.WorkspaceID, actor, workspaceaccess.LevelEdit); err != nil {
+		return "", err
+	}
+	if err := byhand.Require(ctx, item.Platform); err != nil {
 		return "", err
 	}
 	if !s.isEngagementEnabled(ctx, item.SocialAccountID) {

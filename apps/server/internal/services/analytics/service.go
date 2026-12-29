@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/services/dataretention"
 	"github.com/openpost/backend/internal/services/organizationguard"
@@ -232,7 +234,7 @@ func (s *Service) listAnalyticsAccounts(ctx context.Context, workspaceID string)
 		Scan(ctx); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, fmt.Errorf("list analytics accounts: %w", err)
 	}
-	return accounts, nil
+	return slices.DeleteFunc(accounts, func(account models.SocialAccount) bool { return byhand.Withholds(ctx, account.Platform) }), nil
 }
 
 func (s *Service) enqueueAccountJobs(ctx context.Context, accounts []models.SocialAccount, force bool, now time.Time) (int, error) {
@@ -311,6 +313,9 @@ func (s *Service) enqueueRenditionJobs(
 ) (int, error) {
 	queued := 0
 	for _, rendition := range renditions {
+		if byhand.Withholds(ctx, rendition.Platform) {
+			continue
+		}
 		account, ok := accountByID[rendition.SocialAccountID]
 		if !ok {
 			var err error

@@ -10,6 +10,7 @@ import (
 
 	"github.com/openpost/backend/internal/idempotency"
 	analyticsservice "github.com/openpost/backend/internal/services/analytics"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/engagement"
 	"github.com/openpost/backend/internal/services/providerreadiness"
 	"github.com/openpost/backend/internal/services/publicationauth"
@@ -28,7 +29,7 @@ type workflowActions struct {
 }
 
 func (a workflowActions) Execute(ctx context.Context, input workflows.EffectRequest) (workflows.EffectResult, error) {
-	ctx = workspaceaccess.WithStoredAuthority(ctx, input.Authority)
+	ctx = byhand.WithoutPerson(workspaceaccess.WithStoredAuthority(ctx, input.Authority))
 	ctx = publicationauth.WithActor(ctx, publicationauth.Actor{Origin: publicationauth.OriginWorker, UserID: input.Authority.UserID})
 	level := workspaceaccess.LevelAdminister
 	if input.Kind == workflows.KindApproval {

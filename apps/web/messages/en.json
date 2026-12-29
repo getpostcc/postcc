@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Address to enter",
 	"settings_ai_assistant_step_add": "In your assistant, add a custom connector (also called an MCP server) and enter this address.",
 	"settings_ai_assistant_step_sign_in": "Sign in to PostCC when asked, choose the workspace and the access, then authorize.",
-	"settings_ai_assistant_step_ask": "Then just ask, for example: “Post the newest video to YouTube and Bluesky tomorrow at 8 pm.”",
+	"settings_ai_assistant_step_ask": "Then just ask, for example: “Post the newest video to Discord and Bluesky tomorrow at 8 pm.”",
 	"settings_ai_assistant_guide": "Steps for each assistant",
 	"settings_ai_assistant_access": "Assistants with access",
 	"settings_ai_assistant_access_hint": "Every assistant you sign in is listed with your tokens. Remove it there to take its access away.",

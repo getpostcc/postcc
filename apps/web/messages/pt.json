@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Endereço a introduzir",
 	"settings_ai_assistant_step_add": "No teu assistente, adiciona um conector personalizado (também chamado servidor MCP) e introduz este endereço.",
 	"settings_ai_assistant_step_sign_in": "Quando te for pedido, inicia sessão no PostCC, escolhe o espaço de trabalho e o acesso e autoriza.",
-	"settings_ai_assistant_step_ask": "Depois basta pedir, por exemplo: “Publica o vídeo mais recente no YouTube e no Bluesky amanhã às 20h.”",
+	"settings_ai_assistant_step_ask": "Depois basta pedir, por exemplo: “Publica o vídeo mais recente no Discord e no Bluesky amanhã às 20h.”",
 	"settings_ai_assistant_guide": "Passos para cada assistente",
 	"settings_ai_assistant_access": "Assistentes com acesso",
 	"settings_ai_assistant_access_hint": "Cada assistente em que inicias sessão aparece na lista com os teus tokens. Remove-o lá para lhe retirares o acesso.",

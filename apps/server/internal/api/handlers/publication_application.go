@@ -17,6 +17,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/lifecycle"
 	"github.com/openpost/backend/internal/services/milestones"
@@ -1174,6 +1175,9 @@ func (commands publicationApplication) retryRenditionTx(
 	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, []string{rendition.ID}); err != nil {
 		return err
 	}
+	if err := byHandProblem(byhand.Require(ctx, rendition.Platform)); err != nil {
+		return err
+	}
 	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {
 		return err
 	}
@@ -1337,6 +1341,9 @@ func (commands publicationApplication) retryFailedRenditionsTx(
 		retryRenditionIDs = append(retryRenditionIDs, retryRenditions[index].ID)
 	}
 	if err := commands.handler.rejectUnresolvedPublicationTargetsTx(ctx, tx, publication.ID, retryRenditionIDs); err != nil {
+		return "", err
+	}
+	if err := requirePublicationWithinReach(ctx, tx, publication.ID); err != nil {
 		return "", err
 	}
 	if err := requirePlanToSend(ctx, tx, publication.WorkspaceID); err != nil {

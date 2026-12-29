@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Girilecek adres",
 	"settings_ai_assistant_step_add": "Asistanında özel bir bağlayıcı (MCP sunucusu da denir) ekle ve bu adresi gir.",
 	"settings_ai_assistant_step_sign_in": "İstendiğinde PostCC'ta oturum aç, çalışma alanını ve erişimi seç, sonra yetkilendir.",
-	"settings_ai_assistant_step_ask": "Sonra yalnızca iste, örneğin: “En yeni videoyu yarın akşam 8'de YouTube ve Bluesky'da paylaş.”",
+	"settings_ai_assistant_step_ask": "Sonra yalnızca iste, örneğin: “En yeni videoyu yarın akşam 8'de Discord ve Bluesky'da paylaş.”",
 	"settings_ai_assistant_guide": "Her asistan için adımlar",
 	"settings_ai_assistant_access": "Erişimi olan asistanlar",
 	"settings_ai_assistant_access_hint": "Giriş yaptığın her asistan, jetonlarınla birlikte listelenir. Erişimini almak için oradan kaldır.",

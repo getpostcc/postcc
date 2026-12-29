@@ -16,6 +16,7 @@ import (
 	"github.com/openpost/backend/internal/idempotency"
 	"github.com/openpost/backend/internal/jobregistry"
 	"github.com/openpost/backend/internal/models"
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/drafts"
 	"github.com/openpost/backend/internal/services/entitlements"
 	"github.com/openpost/backend/internal/services/milestones"
@@ -506,6 +507,9 @@ func (h *PublicationHandler) queueRenditionReplyCommand(
 	var err error
 	persist := func(txCtx context.Context, tx bun.Tx) error {
 		if err := lockReplyTargetTx(txCtx, tx, publication.ID, rendition.ID, parentID); err != nil {
+			return err
+		}
+		if err := byHandProblem(byhand.Require(txCtx, rendition.Platform)); err != nil {
 			return err
 		}
 		if err := requirePlanToSend(txCtx, tx, publication.WorkspaceID); err != nil {

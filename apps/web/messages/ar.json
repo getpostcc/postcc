@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "العنوان المطلوب إدخاله",
 	"settings_ai_assistant_step_add": "في مساعدك، أضف موصّلًا مخصصًا (يسمى أيضًا خادم MCP) وأدخل هذا العنوان.",
 	"settings_ai_assistant_step_sign_in": "سجّل الدخول إلى PostCC عند الطلب، واختر مساحة العمل ومستوى الوصول، ثم امنح التفويض.",
-	"settings_ai_assistant_step_ask": "بعد ذلك اطلب فقط، مثلًا: «انشر أحدث فيديو على YouTube وBluesky غدًا في الساعة 8 مساءً».",
+	"settings_ai_assistant_step_ask": "بعد ذلك اطلب فقط، مثلًا: «انشر أحدث فيديو على Discord وBluesky غدًا في الساعة 8 مساءً».",
 	"settings_ai_assistant_guide": "الخطوات لكل مساعد",
 	"settings_ai_assistant_access": "المساعدون الذين لديهم وصول",
 	"settings_ai_assistant_access_hint": "كل مساعد سجّلت دخوله يظهر مع رموزك. أزله من هناك لسحب وصوله.",

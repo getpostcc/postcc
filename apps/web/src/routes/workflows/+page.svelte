@@ -374,7 +374,7 @@
 		{:else if tab === 'templates'}
 			{#if replyTemplate}{#key replyTemplate}<CommentCampaignSetup
 						template={replyTemplate}
-						accounts={accountsQuery.data ?? []}
+						accounts={(accountsQuery.data ?? []).filter((account) => !account.person_only)}
 						{workspaceID}
 						outreach={outreach.offered}
 						{busy}

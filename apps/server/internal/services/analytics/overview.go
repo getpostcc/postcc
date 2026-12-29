@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openpost/backend/internal/services/byhand"
 	"github.com/openpost/backend/internal/services/contentfreshness"
 	"github.com/openpost/backend/internal/textutil"
 
@@ -206,7 +207,10 @@ type OverviewOptions struct {
 var ErrInvalidOverviewCursor = errors.New("invalid analytics overview cursor")
 
 func (s *Service) OverviewWithOptions(ctx context.Context, workspaceID string, days int, options OverviewOptions) (Overview, error) {
-	options = normalizeOverviewOptions(options)
+	options, err := s.withinReach(ctx, workspaceID, normalizeOverviewOptions(options))
+	if err != nil {
+		return Overview{}, err
+	}
 	if err := s.admitOverviewRead(ctx, workspaceID, days, options); err != nil {
 		return Overview{}, err
 	}
@@ -353,6 +357,33 @@ func normalizeOverviewOptions(options OverviewOptions) OverviewOptions {
 	return options
 }
 
+// withinReach narrows the options to the accounts the request may see. Without
+// a person behind it, those of a platform left to people are left out.
+func (s *Service) withinReach(ctx context.Context, workspaceID string, options OverviewOptions) (OverviewOptions, error) {
+	withheld := byhand.Withheld(ctx)
+	if len(withheld) == 0 {
+		return options, nil
+	}
+	query := s.db.NewSelect().Model((*models.SocialAccount)(nil)).Column("id").
+		Where("workspace_id = ? AND platform NOT IN (?)", workspaceID, bun.List(withheld)).Order("id ASC")
+	if len(options.AccountIDs) > 0 {
+		query = query.Where("id IN (?)", bun.List(options.AccountIDs))
+	}
+	var ids []string
+	if err := query.Scan(ctx, &ids); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return options, fmt.Errorf("list analytics accounts within reach: %w", err)
+	}
+	if len(ids) == 0 {
+		// An empty list means every account, so name one that does not exist.
+		ids = []string{"none"}
+	}
+	options.AccountIDs, options.AccountID = ids, ""
+	if len(ids) == 1 {
+		options.AccountID = ids[0]
+	}
+	return options, nil
+}
+
 func (s *Service) loadOverviewAccounts(
 	ctx context.Context,
 	workspaceID string,
@@ -368,6 +399,9 @@ func (s *Service) loadOverviewAccounts(
 	accountByID := make(map[string]models.SocialAccount, len(accounts))
 	activeAccounts := make([]models.SocialAccount, 0, len(accounts))
 	for _, account := range accounts {
+		if byhand.Withholds(ctx, account.Platform) {
+			continue
+		}
 		accountByID[account.ID] = account
 		if account.IsActive {
 			activeAccounts = append(activeAccounts, account)

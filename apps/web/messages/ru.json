@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Адрес для ввода",
 	"settings_ai_assistant_step_add": "В ассистенте добавьте свой коннектор (его ещё называют MCP-сервером) и введите этот адрес.",
 	"settings_ai_assistant_step_sign_in": "Когда появится запрос, войдите в PostCC, выберите рабочее пространство и доступ и нажмите «Разрешить».",
-	"settings_ai_assistant_step_ask": "Дальше просто попросите, например: «Опубликуй самое новое видео в YouTube и Bluesky завтра в 20:00».",
+	"settings_ai_assistant_step_ask": "Дальше просто попросите, например: «Опубликуй самое новое видео в Discord и Bluesky завтра в 20:00».",
 	"settings_ai_assistant_guide": "Инструкции для ассистентов",
 	"settings_ai_assistant_access": "Ассистенты с доступом",
 	"settings_ai_assistant_access_hint": "Каждый ассистент, в котором вы выполнили вход, показан вместе с вашими токенами. Чтобы отозвать у него доступ, удалите его там.",

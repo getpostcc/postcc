@@ -280,6 +280,9 @@ func (h *MCPHandler) callDiscoveredMCPOperation(ctx context.Context, userID stri
 }
 
 func (h *MCPHandler) callMCPOperation(ctx context.Context, userID, operation string, args map[string]any) (any, *mcpError) {
+	if rpcErr := h.requireMCPCallWithinReach(ctx, userID, operation, args); rpcErr != nil {
+		return nil, rpcErr
+	}
 	switch operation {
 	case mcpToolListScratchpad, mcpToolGetScratchpad, mcpToolCreateScratchpad, mcpToolUpdateScratchpad, mcpToolPlanScratchpad, mcpToolLinkScratchpad, mcpToolDraftScratchpad, mcpToolWritingContext:
 		return h.callScratchpadTool(ctx, userID, operation, args)

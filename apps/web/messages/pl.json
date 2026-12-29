@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "Adres do wpisania",
 	"settings_ai_assistant_step_add": "W swoim asystencie dodaj własny łącznik (nazywany też serwerem MCP) i wpisz ten adres.",
 	"settings_ai_assistant_step_sign_in": "Gdy pojawi się prośba, zaloguj się do PostCC, wybierz przestrzeń roboczą i zakres dostępu, a potem autoryzuj.",
-	"settings_ai_assistant_step_ask": "Potem po prostu poproś, na przykład: „Opublikuj najnowszy film na YouTube i Bluesky jutro o 20:00”.",
+	"settings_ai_assistant_step_ask": "Potem po prostu poproś, na przykład: „Opublikuj najnowszy film na Discordzie i Bluesky jutro o 20:00”.",
 	"settings_ai_assistant_guide": "Instrukcje dla asystentów",
 	"settings_ai_assistant_access": "Asystenci z dostępem",
 	"settings_ai_assistant_access_hint": "Każdy zalogowany asystent jest na liście razem z Twoimi tokenami. Usuń go tam, aby odebrać mu dostęp.",

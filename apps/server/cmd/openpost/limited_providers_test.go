@@ -48,3 +48,20 @@ func TestOnlyNamedVerifiedMembersMayConnectLimitedProviders(t *testing.T) {
 	require.False(t, may(t.Context()))
 	require.False(t, mayConnectLimitedProviders(db, nil)(as("reviewer")))
 }
+
+func TestYouTubeIsLeftToPeopleUnlessTheServerSaysOtherwise(t *testing.T) {
+	t.Setenv("OPENPOST_PERSON_ONLY_PROVIDERS", "")
+	cfg := config.Load()
+	require.Equal(t, []string{"youtube"}, cfg.PersonOnlyProviders)
+	require.NoError(t, validatePersonOnlyProviders(cfg))
+
+	t.Setenv("OPENPOST_PERSON_ONLY_PROVIDERS", "none")
+	cfg = config.Load()
+	require.Empty(t, cfg.PersonOnlyProviders)
+	require.NoError(t, validatePersonOnlyProviders(cfg))
+
+	t.Setenv("OPENPOST_PERSON_ONLY_PROVIDERS", "YouTube, tiktock")
+	err := validatePersonOnlyProviders(config.Load())
+	require.ErrorContains(t, err, "OPENPOST_PERSON_ONLY_PROVIDERS")
+	require.ErrorContains(t, err, "tiktock")
+}

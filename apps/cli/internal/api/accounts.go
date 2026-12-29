@@ -23,6 +23,7 @@ type SocialAccount struct {
 	IsActive               bool   `json:"is_active"`
 	PausedByPlan           bool   `json:"paused_by_plan,omitempty"`
 	PausedReason           string `json:"paused_reason,omitempty"`
+	PersonOnly             bool   `json:"person_only,omitempty"`
 	ThreadRepliesSupported bool   `json:"thread_replies_supported"`
 	// messaging_supported and messages_enabled are deprecated
 	// compatibility shims (use GET /account-features), but the server

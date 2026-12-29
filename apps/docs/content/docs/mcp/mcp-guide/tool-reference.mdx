@@ -36,7 +36,7 @@ Find the workspace and the connected accounts a post can target, and check wheth
 | [`list_workspaces`](#list_workspaces)               | Read                    | List workspaces before any workspace-scoped task when no workspace ID is known.                                                                                                                                   |
 | [`list_accounts`](#list_accounts)                   | Read                    | List connected destinations before drafting or scheduling for a workspace.                                                                                                                                        |
 | [`describe_destinations`](#describe_destinations)   | Read                    | What each account asks for before a post can be published there: the format it will use, the text fields with their limits, and every setting with whether it is required, its default and the values it accepts. |
-| [`list_setting_options`](#list_setting_options)     | Read, reaches a network | Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a YouTube channel's categories or who a TikTok account may show a video to.                       |
+| [`list_setting_options`](#list_setting_options)     | Read, reaches a network | Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a Pinterest account's boards or who a TikTok account may show a video to.                         |
 | [`get_allowance`](#get_allowance)                   | Read                    | Read the workspace's plan: whether posts can go out now (can_publish), whether a free trial runs and until when, and how much of the connected accounts, team members, AI actions and stored media is used.       |
 | [`list_provider_catalog`](#list_provider_catalog)   | Read                    | Inspect the provider catalog before choosing a social platform.                                                                                                                                                   |
 | [`get_provider_readiness`](#get_provider_readiness) | Read                    | Check whether configured providers are ready before scheduling or publishing.                                                                                                                                     |
@@ -76,7 +76,7 @@ Access: Read.
 
 ### list_setting_options
 
-**List setting options.** Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a YouTube channel's categories or who a TikTok account may show a video to. Returns options, each with the value to send and the name the platform shows, and next_cursor when there are more. It asks the platform, so the account has to be connected and authorized.
+**List setting options.** Read the values one account accepts for a setting that describe_destinations lists with options_source, such as a Pinterest account's boards or who a TikTok account may show a video to. Returns options, each with the value to send and the name the platform shows, and next_cursor when there are more. It asks the platform, so the account has to be connected and authorized.
 
 Access: Read, reaches a network.
 
@@ -277,27 +277,27 @@ Access: Full.
 
 Create a post, adjust each network's variant, and schedule or publish it.
 
-| Tool                                            | Access                  | What it does                                                                                                                  |
-| ----------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`create_post`](#create_post)                   | Full                    | Create a format-first post draft when one source needs provider-specific outputs, such as a YouTube title and TikTok caption. |
-| [`list_posts`](#list_posts)                     | Read                    | Find format-first posts before reading, editing, validating, or scheduling one.                                               |
-| [`get_post`](#get_post)                         | Read                    | Read one format-first post when its full source and destination state is needed.                                              |
-| [`update_post`](#update_post)                   | Full                    | Edit a post's shared text, media and source fields or its proposed schedule while preserving omitted values.                  |
-| [`set_post_variants`](#set_post_variants)       | Full                    | Replace every destination output after post accounts, provider fields, media roles, or captions change.                       |
-| [`preview_text_card`](#preview_text_card)       | Read                    | Preview Instagram or Pixelfed text cards with the publishing renderer.                                                        |
-| [`validate_post`](#validate_post)               | Read                    | Validate a post before scheduling or immediate publishing.                                                                    |
-| [`suggest_next_slot`](#suggest_next_slot)       | Read                    | Find a free configured time before scheduling when the user has not chosen an exact timestamp.                                |
-| [`recommend_post_times`](#recommend_post_times) | Read                    | Propose up to three upcoming times to schedule a post for these accounts, in the workspace time zone.                         |
-| [`list_posting_plans`](#list_posting_plans)     | Read                    | List the workspace's posting plans: named weekly posting times a post is queued into with update_post's posting_plan_id.      |
-| [`save_posting_plan`](#save_posting_plan)       | Full                    | Create a posting plan, or rename one and replace its times.                                                                   |
-| [`schedule_post`](#schedule_post)               | Full, reaches a network | Validate and enqueue a post after its future scheduled_at value is set.                                                       |
-| [`cancel_post`](#cancel_post)                   | Full, reaches a network | Cancel a scheduled post and its pending durable delivery work.                                                                |
-| [`publish_post_now`](#publish_post_now)         | Full, reaches a network | Validate and queue a post when it should publish as soon as a worker is available.                                            |
-| [`delete_post`](#delete_post)                   | Full                    | Permanently delete an editable post, its destination variants, and any linked draft.                                          |
+| Tool                                            | Access                  | What it does                                                                                                                         |
+| ----------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| [`create_post`](#create_post)                   | Full                    | Create a format-first post draft when one source needs provider-specific outputs, such as a TikTok caption and an Instagram caption. |
+| [`list_posts`](#list_posts)                     | Read                    | Find format-first posts before reading, editing, validating, or scheduling one.                                                      |
+| [`get_post`](#get_post)                         | Read                    | Read one format-first post when its full source and destination state is needed.                                                     |
+| [`update_post`](#update_post)                   | Full                    | Edit a post's shared text, media and source fields or its proposed schedule while preserving omitted values.                         |
+| [`set_post_variants`](#set_post_variants)       | Full                    | Replace every destination output after post accounts, provider fields, media roles, or captions change.                              |
+| [`preview_text_card`](#preview_text_card)       | Read                    | Preview Instagram or Pixelfed text cards with the publishing renderer.                                                               |
+| [`validate_post`](#validate_post)               | Read                    | Validate a post before scheduling or immediate publishing.                                                                           |
+| [`suggest_next_slot`](#suggest_next_slot)       | Read                    | Find a free configured time before scheduling when the user has not chosen an exact timestamp.                                       |
+| [`recommend_post_times`](#recommend_post_times) | Read                    | Propose up to three upcoming times to schedule a post for these accounts, in the workspace time zone.                                |
+| [`list_posting_plans`](#list_posting_plans)     | Read                    | List the workspace's posting plans: named weekly posting times a post is queued into with update_post's posting_plan_id.             |
+| [`save_posting_plan`](#save_posting_plan)       | Full                    | Create a posting plan, or rename one and replace its times.                                                                          |
+| [`schedule_post`](#schedule_post)               | Full, reaches a network | Validate and enqueue a post after its future scheduled_at value is set.                                                              |
+| [`cancel_post`](#cancel_post)                   | Full, reaches a network | Cancel a scheduled post and its pending durable delivery work.                                                                       |
+| [`publish_post_now`](#publish_post_now)         | Full, reaches a network | Validate and queue a post when it should publish as soon as a worker is available.                                                   |
+| [`delete_post`](#delete_post)                   | Full                    | Permanently delete an editable post, its destination variants, and any linked draft.                                                 |
 
 ### create_post
 
-**Create post.** Create a format-first post draft when one source needs provider-specific outputs, such as a YouTube title and TikTok caption. Returns the post ID, profile, state, schedule, and variant count. The optional scheduled_at value only stores a desired time and never enqueues the post; call schedule_post after create_post to validate and enqueue, or publish_post_now to queue immediately.
+**Create post.** Create a format-first post draft when one source needs provider-specific outputs, such as a TikTok caption and an Instagram caption. Returns the post ID, profile, state, schedule, and variant count. The optional scheduled_at value only stores a desired time and never enqueues the post; call schedule_post after create_post to validate and enqueue, or publish_post_now to queue immediately.
 
 Access: Full.
 
@@ -316,7 +316,7 @@ Access: Full.
 | `social_account_ids`         | string[] | Destination account IDs returned by list_accounts. Used to create default variants when variants is omitted.                                                                                                                    |
 | `source_url`                 | string   | Optional source URL for link shares.                                                                                                                                                                                            |
 | `title`                      | string   | Internal post title.                                                                                                                                                                                                            |
-| `variants`                   | object[] | Explicit account/provider outputs. Use fields by output role: body/caption as body, YouTube title as title, YouTube description as description, provider settings such as privacy.                                              |
+| `variants`                   | object[] | Explicit account/provider outputs. Use fields by output role: body/caption as body, a video title as title, a separate long description as description, provider settings such as privacy.                                      |
 
 ### list_posts
 
@@ -333,7 +333,7 @@ Access: Read.
 | `content_profile`         | string  | Optional content profile filter. One of `short_text`, `thread`, `link_share`, `image_post`, `carousel`, `story`, `short_video`, `long_video`. |
 | `cursor`                  | string  | Opaque cursor from a previous response's next_cursor. Repeat all other filters unchanged while paging.                                        |
 | `limit`                   | integer | Maximum posts to return. Defaults to 20.                                                                                                      |
-| `platform`                | string  | Optional destination platform filter, such as x, linkedin, or youtube.                                                                        |
+| `platform`                | string  | Optional destination platform filter, such as x, linkedin, or tiktok.                                                                         |
 | `search`                  | string  | Search for words in a post title or source text.                                                                                              |
 | `social_account_id`       | string  | Only posts with a destination on this connected account. Use an account ID returned by list_accounts.                                         |
 | `status`                  | string  | Optional post status filter. One of `draft`, `ready`, `scheduled`, `publishing`, `published`, `failed`.                                       |
@@ -426,7 +426,7 @@ Access: Read.
 
 ### recommend_post_times
 
-**Recommend posting times.** Propose up to three upcoming times to schedule a post for these accounts, in the workspace time zone. basis own means earlier posts of these accounts did better than usual at that hour (stored results of the last 90 days; an account needs 10 measured posts); basis common is a customary hour, offered when their results say nothing yet. Say which it is when you suggest a time. YouTube results are never scored. Returns time_zone, sample, times in the structured result.
+**Recommend posting times.** Propose up to three upcoming times to schedule a post for these accounts, in the workspace time zone. basis own means earlier posts of these accounts did better than usual at that hour (stored results of the last 90 days; an account needs 10 measured posts); basis common is a customary hour, offered when their results say nothing yet. Say which it is when you suggest a time. Returns time_zone, sample, times in the structured result.
 
 Access: Read.
 

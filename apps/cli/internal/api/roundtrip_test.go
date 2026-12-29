@@ -399,6 +399,7 @@ func TestSocialAccountJSONProjectionMatchesOpenAPI(t *testing.T) {
 		"is_active": true,
 		"paused_by_plan": true,
 		"paused_reason": "account_limit",
+		"person_only": true,
 		"thread_replies_supported": false,
 		"messaging_supported": false,
 		"messages_enabled": false,

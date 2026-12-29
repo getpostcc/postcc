@@ -8998,7 +8998,7 @@
 	"settings_ai_assistant_address": "要填的地址",
 	"settings_ai_assistant_step_add": "在 AI 助手里添加自定义连接器（也叫 MCP 服务器），填上这个地址。",
 	"settings_ai_assistant_step_sign_in": "按提示登录 PostCC，选好工作区和权限，然后点「授权」。",
-	"settings_ai_assistant_step_ask": "之后直接说，例如：「把素材库里最新的视频明天晚上 8 点发到 YouTube 和 Bluesky。」",
+	"settings_ai_assistant_step_ask": "之后直接说，例如：「把素材库里最新的视频明天晚上 8 点发到 Discord 和 Bluesky。」",
 	"settings_ai_assistant_guide": "各个 AI 助手的接入步骤",
 	"settings_ai_assistant_access": "已接入的 AI 助手",
 	"settings_ai_assistant_access_hint": "接入过的 AI 助手和令牌列在一起，在那里删掉就收回它的权限。",

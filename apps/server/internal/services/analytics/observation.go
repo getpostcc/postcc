@@ -7,6 +7,7 @@ import (
 
 	"github.com/openpost/backend/internal/models"
 	"github.com/openpost/backend/internal/platform"
+	"github.com/openpost/backend/internal/services/byhand"
 )
 
 type ContentObservation struct {
@@ -21,6 +22,9 @@ func (s *Service) ObserveContent(ctx context.Context, workspaceID, renditionID s
 	var state models.AnalyticsSyncState
 	if err := s.db.NewSelect().Model(&state).Where("workspace_id = ? AND subject_type = ? AND subject_id = ?", workspaceID, "rendition", renditionID).Scan(ctx); err != nil {
 		return ContentObservation{}, errors.New("no collected metrics are available for this variant")
+	}
+	if err := byhand.Require(ctx, state.Platform); err != nil {
+		return ContentObservation{}, err
 	}
 	if state.Status != string(platform.AnalyticsStatusOK) || state.LastSuccessAt.IsZero() || time.Since(state.LastSuccessAt) > maxAge {
 		return ContentObservation{}, errors.New("metrics are unavailable or older than the permitted age. Check Analytics before running again")
